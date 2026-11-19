@@ -17,7 +17,7 @@ ROOT = Path(ue.Paths.project_dir()).resolve()
 RIG = '/Game/EclipseRecoil/Characters/FirstPerson/SKEL_ER_FirstPerson'
 MARKER = 'ERCompressedFirstPersonPoseVersion'
 skeleton = ue.load_asset(RIG)
-mesh = ue.load_asset('/Game/EclipseRecoil/Characters/Teams/Alpha/FirstPerson/SK_ER_Twinblast_Alpha_Officer_Forearms')
+mesh = ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
 if not skeleton or not mesh:
     raise RuntimeError('Missing independent FPS rig')
 migrated = ue.EditorAssetLibrary.get_metadata_tag(skeleton, MARKER) == '1'

@@ -57,8 +57,10 @@ def geometry():
     # Bodies must follow the rendered bones in every state; soles touch flat floors when still.
     bodies=bool(pose) and all(number(r,'body_max_cm')<1 for r in pose)
     soles=bool(pose) and all(number(r,'sole_gap')>=-1 if r['posture']=='prone' else abs(number(r,'sole_gap'))<1 for r in pose if r['moving']=='0')
-    print(f'ER_HIT_FIDELITY_RESULT bodies={int(bodies)} soles={int(soles)}')
-    raise SystemExit(0 if code==0 and complete and bodies and soles else 1)
+    running=[r for r in pose if r['moving']=='1' and r['posture']=='stand' and number(r,'speed')>=50]
+    running_clear=bool(running) and all(number(r,'sole_gap')>=-.2 for r in running)
+    print(f'ER_HIT_FIDELITY_RESULT bodies={int(bodies)} soles={int(soles)} running_clear={int(running_clear)}')
+    raise SystemExit(0 if code==0 and complete and bodies and soles and running_clear else 1)
 
 def lag(ms):
     suffix=f'-j{args.jitter}-l{args.loss}-fps{args.client_fps}' if args.jitter or args.loss or args.client_fps!=60 else ''

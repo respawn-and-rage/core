@@ -110,7 +110,13 @@ void AERCorpse::BeginPlay()
         for(FName Bone:Appearance.HiddenBones)PoseBody->HideBoneByName(Bone,EPhysBodyOp::PBO_None);
         Body->SetVisibility(false,false);
     }
-    else SetActorTickEnabled(false);
+    else
+    {
+        // All anatomical bodies are initialized. Standard ragdolls can now
+        // render at the mesh's screen-size LOD as the camera moves.
+        if (Appearance.HiddenBones.IsEmpty()) Body->SetForcedLOD(0);
+        SetActorTickEnabled(false);
+    }
     Wounds->SetBody(PoseBody ? static_cast<USkinnedMeshComponent*>(PoseBody.Get()) : Body.Get());
     UE_LOG(LogTemp, Display, TEXT("ER_CORPSE_CREATED team=%d physics=%d mesh=%s"), static_cast<int32>(Team), Body->IsSimulatingPhysics(), *GetPathNameSafe(Body->GetSkeletalMeshAsset()));
 }

@@ -1,5 +1,5 @@
-"""Stable English menu labels; skin indices and asset identities are unchanged."""
-NAMES = {
+"""Player-facing operator roles and the identifiers stored in older loadouts."""
+LEGACY_IDS = {
     'Alpha': ['Wraith · Officer', 'Wraith · Assault', 'Wraith · Patrol',
               'Twinblast · Recon', 'Twinblast · Support', 'Belica · Infantry',
               'Belica · Arctic Patrol', 'Belica · NBC Defense', 'Belica · Armored',
@@ -9,3 +9,9 @@ NAMES = {
               'Gadget · Mechanic', 'Gadget · Patrol', 'Gadget · Field Engineer',
               'Gadget · Veteran'],
 }
+
+NAMES = {
+    team: ['Field Operator · ' + legacy.split(' · ')[1] for legacy in names]
+    for team, names in LEGACY_IDS.items()
+}
+NAMES['Alpha'][9] = 'Field Operator · Heavy Support'

@@ -70,6 +70,8 @@ public:
     UFUNCTION(BlueprintCallable, Category="First person|Editor")
     static bool PrepareFirstPersonSkeleton(class USkeleton* Skeleton, class USkeletalMesh* PreviewMesh);
     UFUNCTION(BlueprintCallable, Category="First person|Editor")
+    static bool SetFirstPersonSkeletonPreview(class USkeleton* Skeleton, class USkeletalMesh* PreviewMesh);
+    UFUNCTION(BlueprintCallable, Category="First person|Editor")
     static bool ConfigureFirstPersonTranslationTracks(class USkeleton* Skeleton, const TArray<FName>& Bones);
     UFUNCTION(BlueprintCallable, Category="Respawn & Rage|Editor")
     static bool PrepareTeamSkeleton(class USkeleton* Skeleton, class USkeletalMesh* PreviewMesh);
@@ -97,6 +99,8 @@ public:
     UFUNCTION(BlueprintCallable, Category="First person|Editor")
     static bool BuildFirstPersonForearms(class USkeletalMesh* Destination, class USkeletalMesh* SkinMesh,
         class USkeletalMesh* FirstPersonRig, const TArray<int32>& ExcludedMaterials, const TArray<FName>& ExcludedBones);
+    UFUNCTION(BlueprintCallable, Category="First person|Editor")
+    static bool BuildGloveGripPostProcess(class UAnimBlueprint* Blueprint, class USkeletalMesh* GloveMesh);
     UPROPERTY(Replicated) TObjectPtr<AERCharacter> DeathFocus;
     UPROPERTY(Replicated) FVector DeathFocusPosition = FVector::ZeroVector;
     UPROPERTY(Replicated) bool bHasDeathFocus = false;

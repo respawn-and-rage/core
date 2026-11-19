@@ -15,7 +15,7 @@ def fit(settings):
     xyz, quat, rotate = h['xyz'], h['quat'], h['rotate']
     add, sub, mul = h['add'], h['sub'], h['mul']
     qmul, inverse = h['qmul'], h['inverse']
-    skin = ue.load_asset('/Game/EclipseRecoil/Characters/Teams/Alpha/FirstPerson/SK_ER_Twinblast_Alpha_Officer_Forearms')
+    skin = ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
     defaults = ue.get_default_object(ue.load_asset('/Game/EclipseRecoil/Core/BP_ERCharacter').generated_class())
     body = ue.Transform(location=defaults.first_person_body.get_editor_property('relative_location')+settings['view_offset'],
                         rotation=ue.Rotator(pitch=0,yaw=-90,roll=0))

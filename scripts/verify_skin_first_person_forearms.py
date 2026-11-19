@@ -1,8 +1,10 @@
 """Read saved skin FPS assets and compare both grips with the old weapon poses."""
+import json
 import math
+from pathlib import Path
 import unreal as ue
 
-rig = ue.load_asset('/Game/EclipseRecoil/Characters/Teams/Alpha/FirstPerson/SK_ER_Twinblast_Alpha_Officer_Forearms')
+rig = ue.load_asset('/Game/EclipseRecoil/Characters/Teams/Studies/FieldOperator/SK_FieldOperator_Forearms')
 assert rig.skeleton.get_path_name() == '/Game/EclipseRecoil/Characters/FirstPerson/SKEL_ER_FirstPerson.SKEL_ER_FirstPerson'
 catalog = ue.get_default_object(ue.EditorAssetLibrary.load_blueprint_class('/Game/EclipseRecoil/Core/BP_ERCharacter'))
 reference = ue.AnimPoseEvaluationOptions()
@@ -12,14 +14,28 @@ samples = 0
 def point(vector):
     return vector.x, vector.y, vector.z
 
+frame = json.loads(Path(__file__).with_name('field_operator_fps_frame.json').read_text())
+authored = ue.Transform()
+authored.import_text(frame['palm'])
+def socket_frame(socket):
+    return ue.Transform(socket.relative_location,socket.relative_rotation,socket.relative_scale)
+
 for team in ['alpha', 'omega']:
     for index, appearance in enumerate(catalog.get_editor_property(team + '_skins')):
         mesh = appearance.first_person_mesh
         assert mesh and mesh.skeleton == rig.skeleton, (team, index, 'FPS rig')
         assert len(mesh.materials) == len(appearance.materials), (team, index, 'skin materials')
-        expected_bounds, actual_bounds = rig.get_imported_bounds(), mesh.get_imported_bounds()
-        assert math.dist(point(expected_bounds.origin),point(actual_bounds.origin)) < .01, (team,index,'culling origin')
-        assert math.dist(point(expected_bounds.box_extent),point(actual_bounds.box_extent)) < .01, (team,index,'culling extent')
+        palm = mesh.find_socket('ER_Palm_R')
+        assert palm and str(palm.bone_name) == 'hand_r', (team,index,'FPS palm attachment')
+        assert socket_frame(palm).is_near_equal(authored), (team,index,'FPS palm frame')
+        actual = mesh.get_bounds()
+        frame_origin = ue.Vector(*frame['bounds_origin'])
+        frame_extent = ue.Vector(*frame['bounds_extent'])
+        imported = mesh.get_imported_bounds()
+        for origin, extent in ((frame_origin, frame_extent), (imported.origin, imported.box_extent)):
+            lo,hi=origin-extent,origin+extent
+            assert all(a<=b+.01 for a,b in zip(point(actual.origin-actual.box_extent),point(lo))), (team,index,'culling min')
+            assert all(a>=b-.01 for a,b in zip(point(actual.origin+actual.box_extent),point(hi))), (team,index,'culling max')
         evaluation = ue.AnimPoseEvaluationOptions()
         evaluation.set_editor_property('optional_skeletal_mesh', mesh)
         for data in catalog.arsenal:

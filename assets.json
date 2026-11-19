@@ -5,12 +5,7 @@
       "path": "Assets/characters",
       "mounts": [
         "Content/Characters",
-        "Content/ParagonDrongo",
-        "Content/ParagonTwinblast",
-        "Content/ParagonLtBelica",
-        "Content/EclipseRecoil/Characters",
-        "Content/ParagonGadget",
-        "Content/ParagonWraith"
+        "Content/EclipseRecoil/Characters"
       ]
     },
     "weapons": {

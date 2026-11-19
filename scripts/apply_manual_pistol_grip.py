@@ -42,7 +42,7 @@ if approved and approved.get_path_name().startswith('/Temp/'):
 if not all((data,baseline,approved)):raise RuntimeError('Missing pistol pose assets')
 options=ue.AnimPoseEvaluationOptions();options.should_retarget=False
 options.evaluation_type=ue.AnimDataEvalType.RAW
-options.optional_skeletal_mesh=ue.load_asset('/Game/EclipseRecoil/Characters/Teams/Alpha/FirstPerson/SK_ER_Belica_Alpha_BelicaArmor_Forearms')
+options.optional_skeletal_mesh=ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
 def evaluate(a,t=0):return ue.AnimPoseExtensions.get_anim_pose_at_time(a,t,options)
 def bone(p,n,space=ue.AnimPoseSpaces.LOCAL):return ue.AnimPoseExtensions.get_bone_pose(p,n,space)
 def different(a,b):

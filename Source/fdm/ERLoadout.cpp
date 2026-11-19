@@ -46,7 +46,7 @@ FERResolvedLoadout ERLoadouts::Resolve(FName Preset,FName Variant,bool Omega,con
     if(Catalog)
     {
         const auto& Skins=Omega?Catalog->OmegaSkins:Catalog->AlphaSkins;
-        const int32 Found=Skins.IndexOfByPredicate([&](const auto& A){return A.DisplayName==SkinId;});
+        const int32 Found=Skins.IndexOfByPredicate([&](const auto& A){return A.DisplayName==SkinId || A.LegacyLoadoutId==SkinId;});
         if(Found!=INDEX_NONE)R.Skin=Found;
         else UE_LOG(LogTemp,Error,TEXT("ER_LOADOUT_SKIN_MISSING preset=%s skin=%s"),*Preset.ToString(),*SkinId);
     }

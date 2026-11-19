@@ -250,7 +250,10 @@ void AERReferenceWeaponProbe::Tick(float DeltaTime)
             UE_LOG(LogTemp,Display,TEXT("ER_WORLD_GRIP slot=%d error=%.3f contact=%s palm=%s gun=%s class=%s"),Phase-1,
                 Error,*Contact.ToString(),*Palm.ToString(),*H->WorldRifle->GetComponentLocation().ToString(),
                 *H->GetMesh()->GetClass()->GetName());
-            Check(Error<1.5f,FString::Printf(TEXT("world_reference_support_palm_contact_%d"),Phase-1));
+            if (Data->bOneHanded && Data->Payload==EERPayload::Bullet)
+                Check(Error>12.f,TEXT("world_pistol_left_hand_clear_of_grip"));
+            else
+                Check(Error<1.5f,FString::Printf(TEXT("world_reference_support_palm_contact_%d"),Phase-1));
         }
         else if(H->Weapon->Data->bFitSupportHand)
         {

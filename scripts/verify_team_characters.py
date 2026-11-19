@@ -1,25 +1,32 @@
-"""Read saved team assets in a fresh Unreal process; fail on missing bindings."""
+"""Check saved runtime defaults, rig, physics, grip sockets and world LODs."""
 import unreal as u
 
-root = '/Game/EclipseRecoil/Characters/Teams/'
-for path in ['/Game/EclipseRecoil/Core/BP_ERCharacter', '/Game/EclipseRecoil/Core/BP_ERTrainingTarget', '/Game/EclipseRecoil/Core/BP_ERCorpse']:
-    bp = u.load_asset(path)
-    defaults = u.get_default_object(bp.generated_class())
-    for team in ['Alpha', 'Omega']:
-        appearance = defaults.get_editor_property(team.lower() + '_appearance')
-        canonical = defaults.get_editor_property(team.lower() + '_skins')[0].mesh
-        assert appearance.mesh == canonical, (path,team,'canonical fallback mesh')
-        assert appearance.animation_class and appearance.corpse_pose, (path,team,'animation')
-        assert appearance.mesh.get_editor_property('physics_asset').get_path_name().startswith(root+team+'/Skins/'), (path,team,'physics')
-        assert appearance.mesh.find_socket('HandGrip_R'), (path,team,'grip')
-        assert len(appearance.materials) == len(appearance.mesh.get_editor_property('materials')), (path,team,'slots')
-        weapon_slots = {i for i, slot in enumerate(appearance.mesh.materials)
-                        if any(word in str(slot.material_slot_name).lower() for word in ['weapon', 'pistol'])}
-        assert weapon_slots and weapon_slots.issubset(set(appearance.hidden_material_slots)), (path,team,'hidden weapons')
-        for material in appearance.materials:
-            if not material or not material.get_path_name().startswith(root): continue
-            assert not material.get_editor_property('use_material_attributes'), material.get_path_name()
-            emissive = u.MaterialEditingLibrary.get_material_property_input_node(material, u.MaterialProperty.MP_EMISSIVE_COLOR)
-            assert emissive and emissive.get_editor_property('r') == 0, material.get_path_name()
-        u.log('ER_TEAM_SAVED_PASS class=%s team=%s mesh=%s anim=%s' % (path,team,appearance.mesh.get_name(),appearance.animation_class.get_name()))
+A = u.EditorAssetLibrary
+root = '/Game/EclipseRecoil/Characters/Teams/FieldOperator/'
+body = A.load_asset(root+'SK_FieldOperator')
+arms = A.load_asset(root+'SK_FieldOperator_Forearms')
+assert body.physics_asset == A.load_asset(root+'PA_FieldOperator')
+assert all(body.find_socket(n) for n in ('HandGrip_R','HandGrip_L','ER_Palm_R','ER_Palm_L'))
+assert u.SkeletalMeshEditorSubsystem.get_lod_count(body)==4
+for i,n in enumerate((28380,17595,9081,3973)):
+    mesh = u.DynamicMesh()
+    _,result = u.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(body,mesh,
+        u.GeometryScriptCopyMeshFromAssetOptions(),u.GeometryScriptMeshReadLOD(lod_type=u.GeometryScriptLODType.RENDER_DATA,lod_index=i))
+    assert result==u.GeometryScriptOutcomePins.SUCCESS and mesh.get_triangle_count()==n,(i,n)
+assert u.SkeletalMeshEditorSubsystem.get_lod_count(arms)==1
+for name in ('Character','TrainingTarget','Corpse'):
+    cdo = u.get_default_object(A.load_blueprint_class('/Game/EclipseRecoil/Core/BP_ER'+name))
+    component = cdo.body if name=='Corpse' else cdo.mesh
+    assert component.get_skeletal_mesh_asset()==body,(name,'world template',component.get_skeletal_mesh_asset())
+    assert component.get_editor_property('physics_asset_override')==body.physics_asset
+    if name=='Corpse':
+        assert component.get_editor_property('animation_data').get_editor_property('anim_to_play')==cdo.alpha_appearance.corpse_pose
+    if name!='Corpse':
+        assert cdo.first_person_body.get_skeletal_mesh_asset()==arms,(name,'FPS template')
+    for team in ('alpha','omega'):
+        a = cdo.get_editor_property(team+'_appearance')
+        assert a.export_text()==cdo.get_editor_property(team+'_skins')[0].export_text(),(name,team)
+        assert a.mesh==body and a.first_person_mesh==arms
+        assert a.corpse_pose.get_editor_property('skeleton')==body.skeleton==a.preview_walk.get_editor_property('skeleton')
+        assert a.animation_class==A.load_blueprint_class('/Game/Variant_Shooter/Anims/ABP_TP_Rifle')
 u.log('ER_TEAM_SAVED_COMPLETE')

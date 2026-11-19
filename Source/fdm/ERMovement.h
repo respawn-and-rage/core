@@ -115,6 +115,7 @@ private:
     bool bAcceptedNetworkMove=false;
     TWeakObjectPtr<class USkeletalMesh> GroundingMesh;
     float CachedProneFloorOffset = 0;
+    float CachedCrouchFloorOffset = 0;
     bool bSendMoveNow = false;
     bool bMeasuringFall=false;
     float FallFrameZ=0,FallFrameVelocityZ=0;

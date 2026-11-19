@@ -42,6 +42,31 @@ void UERPostureMesh::RefreshRigCache()
     CachedRigMesh=RigMesh;RigCache.Initialize(RigMesh->GetRefSkeleton());
     CachedKneeOffset=CachedToeOffset=0;CachedPelvisDepth=4;CachedContactsLeft=CachedContactsRight=FVector::ZeroVector;
     const FString MeshPath=RigMesh->GetPathName();
+    TArray<FString> HeelPoints,ToePoints;
+    GConfig->GetArray(TEXT("RespawnAndRage.RunningHeel"),*MeshPath,HeelPoints,GGameIni);
+    GConfig->GetArray(TEXT("RespawnAndRage.RunningToe"),*MeshPath,ToePoints,GGameIni);
+    for(int32 Side=0;Side<2;++Side)
+    {
+        auto& Boot=RunningBoots[Side];
+        Boot.Foot=RigCache.FindBoneIndex(Side==0 ? TEXT("foot_l"):TEXT("foot_r"));
+        Boot.Ball=RigCache.FindBoneIndex(Side==0 ? TEXT("ball_l"):TEXT("ball_r"));
+        Boot.Thigh=RigCache.FindBoneIndex(Side==0 ? TEXT("thigh_l"):TEXT("thigh_r"));
+        Boot.Calf=RigCache.FindBoneIndex(Side==0 ? TEXT("calf_l"):TEXT("calf_r"));
+        auto CachePoints=[&](const TArray<FString>& Strings,int32 Bone,TArray<FVector>& Points)
+        {
+            Points.Reset();
+            if(!RigCache.ReferenceComponentPose.IsValidIndex(Bone))return;
+            for(const FString& Entry:Strings)
+            {
+                FVector Point;
+                if(!Point.InitFromString(Entry))continue;
+                if(Side==1)Point.X=-Point.X;
+                Points.Add(RigCache.ReferenceComponentPose[Bone].InverseTransformPosition(Point));
+            }
+        };
+        CachePoints(HeelPoints,Boot.Foot,Boot.HeelPoints);
+        CachePoints(ToePoints,Boot.Ball,Boot.ToePoints);
+    }
     GConfig->GetFloat(TEXT("RespawnAndRage.KneelingKnee"),*MeshPath,CachedKneeOffset,GGameIni);
     GConfig->GetFloat(TEXT("RespawnAndRage.KneelingToe"),*MeshPath,CachedToeOffset,GGameIni);
     GConfig->GetVector(TEXT("RespawnAndRage.ProneContactsLeft"),*MeshPath,CachedContactsLeft,GGameIni);
@@ -138,6 +163,45 @@ void UERPostureMesh::TickComponent(float DeltaTime,ELevelTick TickType,FActorCom
     Super::TickComponent(DeltaTime,TickType,ThisTickFunction);
 }
 
+void UERPostureMesh::GroundRunningBoots(const UERMovement& Movement)
+{
+    if(RunningBoots[0].HeelPoints.IsEmpty() || !Movement.IsMovingOnGround() ||
+        Movement.Locomotion.HalfHeight<92.49f || Movement.Locomotion.ProneBlend>0.f)return;
+    const float Weight=FMath::Clamp(Movement.Velocity.Size2D()/50.,0.,1.);
+    if(Weight<=0.f)return;
+
+    const auto& Floor=Movement.CurrentFloor;
+    if(!Floor.IsWalkableFloor())return;
+    const FVector Normal=Floor.HitResult.ImpactNormal;
+    if(Normal.Z<=UE_SMALL_NUMBER)return;
+    const FTransform& Frame=GetComponentTransform();
+    auto& Pose=GetEditableComponentSpaceTransforms();
+    for(int32 Side=0;Side<2;++Side)
+    {
+        const auto& Boot=RunningBoots[Side];
+        if(!Pose.IsValidIndex(Boot.Foot) || !Pose.IsValidIndex(Boot.Ball) ||
+            !Pose.IsValidIndex(Boot.Calf) || !Pose.IsValidIndex(Boot.Thigh))continue;
+        double Gap=DBL_MAX;
+        auto Measure=[&](int32 Bone,const TArray<FVector>& Points)
+        {
+            const FTransform WorldBone=Pose[Bone]*Frame;
+            for(const FVector& Point:Points)
+                Gap=FMath::Min(Gap,FVector::DotProduct(WorldBone.TransformPosition(Point)-Floor.HitResult.ImpactPoint,Normal)/Normal.Z);
+        };
+        Measure(Boot.Foot,Boot.HeelPoints);
+        Measure(Boot.Ball,Boot.ToePoints);
+        // Only correct shallow penetration. Preserve the authored ankle rotation and knee plane.
+        // Leave less than 1 mm for the rounded tread between the sampled vertices.
+        const double Lift=Weight*FMath::Clamp(.09-Gap,0.,4.);
+        if(Lift<=UE_SMALL_NUMBER)continue;
+        const FVector Target=Pose[Boot.Foot].GetLocation()+Frame.InverseTransformVector(FVector(0,0,Lift));
+        const FVector KneeDirection=Pose[Boot.Calf].GetLocation()-Pose[Boot.Thigh].GetLocation();
+        ERPosturePose::FitLimb(RigCache,Pose,Side==0 ? TEXT("thigh_l"):TEXT("thigh_r"),
+            Side==0 ? TEXT("calf_l"):TEXT("calf_r"),Side==0 ? TEXT("foot_l"):TEXT("foot_r"),
+            Target,Pose[Boot.Foot].GetRotation(),KneeDirection);
+    }
+}
+
 void UERPostureMesh::FinalizeBoneTransform()
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(ERPostureFinalize);
@@ -145,6 +209,7 @@ void UERPostureMesh::FinalizeBoneTransform()
     const auto* M = C ? Cast<UERMovement>(C->GetCharacterMovement()) : nullptr;
     const auto* Mesh = GetSkeletalMeshAsset();
     RefreshRigCache();
+    if(Mesh && M && C->Health && !C->Health->bDead)GroundRunningBoots(*M);
     const float Blend = M ? M->Locomotion.ProneBlend : 0.f;
     if (Mesh && M && Blend < 1.f && M->Locomotion.HalfHeight < 92.5f)
     {
@@ -441,14 +506,34 @@ void UERPostureMesh::FinalizeBoneTransform()
                 FitLimb(Ref,Pose,LeftHand ? TEXT("upperarm_l"):TEXT("upperarm_r"),LeftHand ? TEXT("lowerarm_l"):TEXT("lowerarm_r"),LeftHand ? TEXT("hand_l"):TEXT("hand_r"),Wrist,Rotation,Bend);
             };
             FitPalm(false,Data->WorldRightPalmContact,Data->WorldRightPalmRotation.Quaternion());
-            // The physical right hand owns the attachment; resolve support from
-            // its actual reachable result, rather than an independent gun target.
-            const int32 RH=Ref.FindBoneIndex(PalmR->BoneName);
-            const float ParentScale=BodyScale*(PalmR->GetSocketLocalTransform()*Pose[RH]).GetScale3D().X;
-            Gun=ERWorldWeaponPose::Attachment(*Data,ParentScale)*PalmR->GetSocketLocalTransform()*Pose[RH];Gun.SetScale3D(FVector(Data->WorldWeaponScale*Unit));
-            const FVector Contact=ERWorldWeaponPose::SupportContact(*Data,C ? C->GetTeamAppearance():PreviewAppearance);
-            const FQuat PalmRotation=Pistol && !SourcePistolPose ? FRotationMatrix::MakeFromXZ(FVector::ForwardVector,FVector::RightVector).ToQuat():Data->WorldLeftPalmRotation.Quaternion();
-            FitPalm(true,Contact,PalmRotation);
+            if (Pistol)
+            {
+                const int32 Elbow = Ref.FindBoneIndex(TEXT("lowerarm_l"));
+                const int32 Wrist = Ref.FindBoneIndex(TEXT("hand_l"));
+                if (Pose.IsValidIndex(Elbow) && Pose.IsValidIndex(Wrist))
+                {
+                    const FVector Forward = FVector::CrossProduct(Right,Up).GetSafeNormal();
+                    const FVector Shoulder = Pose[ShoulderL].GetLocation();
+                    const FVector AtHip = Shoulder + (Forward*8.f-Right*4.f-Up*46.f)*Unit;
+                    const FVector BesideChest = Shoulder + (Forward*23.f-Right*9.f+Up*2.f)*Unit;
+                    const FVector Target = FMath::Lerp(AtHip,BesideChest,Blend);
+                    const FVector Previous = (Pose[Wrist].GetLocation()-Pose[Elbow].GetLocation()).GetSafeNormal();
+                    FVector Pole = -Forward*.8f-Right*.4f;
+                    if (GroundedProne)
+                        Pole = FMath::Lerp(Pole,GroundedArmPole(Shoulder,Pose[Elbow].GetLocation(),Pose[Wrist].GetLocation(),Target,Up,-Right,ElbowGround(true),C,GetComponentTransform(),ProneFloorZ),Blend);
+                    FitLimb(Ref,Pose,TEXT("upperarm_l"),TEXT("lowerarm_l"),TEXT("hand_l"),Target,Pose[Wrist].GetRotation(),Pole);
+                    const FVector Forearm = (Pose[Wrist].GetLocation()-Pose[Elbow].GetLocation()).GetSafeNormal();
+                    RotateBranch(Ref,Pose,TEXT("hand_l"),FQuat(Forearm,FMath::DegreesToRadians(90.f*(1.f-Blend)))*FQuat::FindBetweenNormals(Previous,Forearm));
+                }
+            }
+            else
+            {
+                const int32 RH=Ref.FindBoneIndex(PalmR->BoneName);
+                const float ParentScale=BodyScale*(PalmR->GetSocketLocalTransform()*Pose[RH]).GetScale3D().X;
+                Gun=ERWorldWeaponPose::Attachment(*Data,ParentScale)*PalmR->GetSocketLocalTransform()*Pose[RH];
+                Gun.SetScale3D(FVector(Data->WorldWeaponScale*Unit));
+                FitPalm(true,ERWorldWeaponPose::SupportContact(*Data,C ? C->GetTeamAppearance():PreviewAppearance),Data->WorldLeftPalmRotation.Quaternion());
+            }
         }
     }
     if(Mesh && C && Data && !Data->bWorldReferencePose && !C->Health->bDead && !C->IsWeaponStowed() && Blend<1.f)

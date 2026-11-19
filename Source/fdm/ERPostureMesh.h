@@ -47,5 +47,12 @@ private:
     FERPostureRigCache RigCache;
     float CachedKneeOffset=0,CachedToeOffset=0,CachedPelvisDepth=4;
     FVector CachedContactsLeft=FVector::ZeroVector,CachedContactsRight=FVector::ZeroVector;
+    struct FBootContacts
+    {
+        int32 Foot=INDEX_NONE, Ball=INDEX_NONE, Thigh=INDEX_NONE, Calf=INDEX_NONE;
+        TArray<FVector> HeelPoints, ToePoints;
+    };
+    FBootContacts RunningBoots[2];
     void RefreshRigCache();
+    void GroundRunningBoots(const class UERMovement& Movement);
 };

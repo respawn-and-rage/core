@@ -29,9 +29,8 @@ def apply():
             if any(archive.read(p.name) != p.read_bytes() for p in owned):
                 raise RuntimeError('Knife clip backup failed')
 
-    alpha = '/Game/EclipseRecoil/Characters/Teams/Alpha/FirstPerson'
     options = ue.AnimPoseEvaluationOptions()
-    options.optional_skeletal_mesh = ue.load_asset(alpha + '/SK_ER_Twinblast_Alpha_Officer_Forearms')
+    options.optional_skeletal_mesh = ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
     options.should_retarget = False
     options.evaluation_type = ue.AnimDataEvalType.RAW
     ext = ue.AnimPoseExtensions

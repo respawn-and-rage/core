@@ -42,9 +42,9 @@ bool FERLoadoutCatalogTests::RunTest(const FString&)
     for(const FName Variant:ERLoadouts::Variants())
     {
         const auto Sniper=ERLoadouts::Resolve("sniper",Variant,false,C);
-        TestTrue(TEXT("Alpha Sniper uses Wraith Officer"),Sniper.Skin==0 && C->AlphaSkins.IsValidIndex(Sniper.Skin) && C->AlphaSkins[Sniper.Skin].DisplayName==TEXT("Wraith · Officer"));
+        TestTrue(TEXT("Alpha Sniper uses Officer"),Sniper.Skin==0 && C->AlphaSkins.IsValidIndex(Sniper.Skin) && C->AlphaSkins[Sniper.Skin].LegacyLoadoutId==TEXT("Wraith · Officer"));
         const auto OmegaSniper=ERLoadouts::Resolve("sniper",Variant,true,C);
-        TestTrue(TEXT("Omega Sniper uses gallery model8 Gadget Patrol"),OmegaSniper.Skin==7 && C->OmegaSkins.IsValidIndex(OmegaSniper.Skin) && C->OmegaSkins[OmegaSniper.Skin].DisplayName==TEXT("Gadget · Patrol"));
+        TestTrue(TEXT("Omega Sniper uses Patrol"),OmegaSniper.Skin==7 && C->OmegaSkins.IsValidIndex(OmegaSniper.Skin) && C->OmegaSkins[OmegaSniper.Skin].LegacyLoadoutId==TEXT("Gadget · Patrol"));
     }
     for(const FName P:ERLoadouts::Presets())for(const FName V:ERLoadouts::Variants())for(bool Team:{false,true})
     {

@@ -96,10 +96,13 @@ void AERMenuPreview::ShowLoadout(const FERTeamAppearance& Appearance,const FERRe
     for(auto Part:Equipment)if(Part)Part->DestroyComponent();Equipment.Empty();
     ShowAppearance(Appearance);
     if(!bPreviewAvailable || Kit.Items.IsEmpty())return;
-    // Resolve the existing retargeted walk from this appearance's authored animation family.
-    FString WalkPath=Appearance.CorpsePose ? Appearance.CorpsePose->GetPathName():FString();
-    WalkPath.ReplaceInline(TEXT("MF_Rifle_Idle_ADS"),TEXT("MF_Unarmed_Walk_Fwd"));
-    WalkAnimation=LoadObject<UAnimSequence>(nullptr,*WalkPath);
+    WalkAnimation=Appearance.PreviewWalk;
+    if (!WalkAnimation && Appearance.CorpsePose)
+    {
+        FString WalkPath=Appearance.CorpsePose->GetPathName();
+        WalkPath.ReplaceInline(TEXT("MF_Rifle_Idle_ADS"),TEXT("MF_Unarmed_Walk_Fwd"));
+        WalkAnimation=LoadObject<UAnimSequence>(nullptr,*WalkPath);
+    }
     const auto* Data=Kit.Items[0].Data.Get();
     bPreviewAvailable=WalkAnimation && Data && Data->Mesh;
     if(!bPreviewAvailable)return;

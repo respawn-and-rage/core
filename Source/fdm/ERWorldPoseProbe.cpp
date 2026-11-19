@@ -246,7 +246,9 @@ bool AERWorldPoseProbe::CheckPose(bool Client)
         if(!Clearance)UE_LOG(LogTemp,Display,TEXT("ER_PRONE_OBSTRUCTION sample=%d body=%d weapon=%d bounds=%s"),Sample,BodyClear,WeaponClear,*BodyBounds.ToString());
         UE_LOG(LogTemp,Display,TEXT("ER_PRONE_CLEARANCE sample=%d elbows=%.3f clear=%d client=%d"),Sample,ElbowZ,Clearance,Client);
     }
-    const bool Good=R<.5f && L<1.5f && (Dot>.995 || (ProneGallery() && !FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseWall")))) && WristAngle<1.f && (ProneGallery() || D->bOneHanded || LeftContinuation>0.f) && Scale && SkinSeat && Clearance && D->bWorldReferencePose && Subject->GetTeamAppearance().Matches(Body);
+    const bool FreePistolHand=D->bOneHanded && D->Payload==EERPayload::Bullet;
+    const bool LeftPlacement=FreePistolHand ? L>12.f : L<1.5f;
+    const bool Good=R<.5f && LeftPlacement && (Dot>.995 || (ProneGallery() && !FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseWall")))) && WristAngle<1.f && (ProneGallery() || D->bOneHanded || LeftContinuation>0.f) && Scale && SkinSeat && Clearance && D->bWorldReferencePose && Subject->GetTeamAppearance().Matches(Body);
     if(!Good && !Client)
     {
         const FVector Shoulder=Body->GetSocketLocation(TEXT("upperarm_l")),Elbow=Body->GetSocketLocation(TEXT("lowerarm_l"));

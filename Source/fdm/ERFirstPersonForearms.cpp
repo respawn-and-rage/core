@@ -112,6 +112,19 @@ bool AERCharacter::PrepareTeamSkeleton(USkeleton* Skeleton, USkeletalMesh* Previ
 #endif
 }
 
+bool AERCharacter::SetFirstPersonSkeletonPreview(USkeleton* Skeleton, USkeletalMesh* PreviewMesh)
+{
+#if WITH_EDITOR
+    if (!Skeleton || !PreviewMesh || PreviewMesh->GetSkeleton() != Skeleton ||
+        !Skeleton->GetPathName().StartsWith(TEXT("/Game/EclipseRecoil/Characters/FirstPerson/"))) return false;
+    Skeleton->Modify();
+    Skeleton->SetPreviewMesh(PreviewMesh);
+    return true;
+#else
+    return false;
+#endif
+}
+
 bool AERCharacter::PrepareFirstPersonSkeleton(USkeleton* Skeleton, USkeletalMesh* PreviewMesh)
 {
 #if WITH_EDITOR

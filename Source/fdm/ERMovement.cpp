@@ -548,10 +548,17 @@ void UERMovement::ApplyPosturePresentation()
     auto* SkinMesh=C->GetTeamAppearance().Mesh.Get();
     if(GroundingMesh.IsStale() || GroundingMesh.Get()!=SkinMesh)
     {
-        GroundingMesh=SkinMesh;CachedProneFloorOffset=0;
-        if(SkinMesh)GConfig->GetFloat(TEXT("RespawnAndRage.ProneGrounding"),*SkinMesh->GetPathName(),CachedProneFloorOffset,GGameIni);
+        GroundingMesh=SkinMesh;CachedProneFloorOffset=0;CachedCrouchFloorOffset=0;
+        if(SkinMesh)
+        {
+            const FString Path=SkinMesh->GetPathName();
+            GConfig->GetFloat(TEXT("RespawnAndRage.ProneGrounding"),*Path,CachedProneFloorOffset,GGameIni);
+            GConfig->GetFloat(TEXT("RespawnAndRage.CrouchGrounding"),*Path,CachedCrouchFloorOffset,GGameIni);
+        }
     }
-    const FVector MeshLocation = FMath::Lerp(FVector(0,0,FeetOffset + 92.5f - Locomotion.HalfHeight), FVector(-55,0,-18+FMath::Clamp(CachedProneFloorOffset,0.f,30.f)), Blend);
+    const float CrouchFraction=FMath::Clamp((92.5f-Locomotion.HalfHeight)/30.f,0.f,1.f);
+    const float StandingOrCrouchingZ=FeetOffset+92.5f-Locomotion.HalfHeight+CrouchFraction*CachedCrouchFloorOffset;
+    const FVector MeshLocation = FMath::Lerp(FVector(0,0,StandingOrCrouchingZ), FVector(-55,0,-18+FMath::Clamp(CachedProneFloorOffset,0.f,30.f)), Blend);
     const FQuat Rotation = FQuat(FVector::YAxisVector, Blend * PI * .5f) * FRotator(0,-90,0).Quaternion();
     C->GetMesh()->SetRelativeLocationAndRotation(MeshLocation, Rotation);
     C->CacheInitialMeshOffset(MeshLocation, Rotation.Rotator());

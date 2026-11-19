@@ -19,7 +19,7 @@ manual=ue.load_asset(folder+'/A_Pistol_ReloadStart_Manual')
 preview_path='/Game/EclipseRecoil/Characters/FirstPerson/KnifeGripEditing/PistolReloadStart/SK_ReloadStart_Preview'
 preview=ue.load_asset(preview_path)
 if not preview:
-    skin=ue.load_asset('/Game/EclipseRecoil/Characters/Teams/Alpha/FirstPerson/SK_ER_Belica_Alpha_BelicaArmor_Forearms')
+    skin=ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
     preview=assets.duplicate_asset(skin.get_path_name(),preview_path)
 if not preview:raise RuntimeError('Cannot create reload-start preview')
 options=ue.AnimPoseEvaluationOptions();options.should_retarget=False

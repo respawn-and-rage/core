@@ -44,7 +44,7 @@ for index,item in enumerate(catalog):
     idle=data.get_editor_property('idle_animation')
     check(idle and idle.get_editor_property('skeleton')==fitted,'existing_fps_skeleton_'+key)
     hand_options=ue.AnimPoseEvaluationOptions();hand_options.set_editor_property('should_retarget',False)
-    hand_options.set_editor_property('optional_skeletal_mesh',ue.load_asset('/Game/EclipseRecoil/Characters/Teams/Alpha/FirstPerson/SK_ER_Twinblast_Alpha_Officer_Forearms'))
+    hand_options.set_editor_property('optional_skeletal_mesh',ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms'))
     idle_pose=ue.AnimPoseExtensions.get_anim_pose_at_time(idle,0,hand_options)
     arm=ue.AnimPoseExtensions.get_bone_pose(idle_pose,'lowerarm_r',ue.AnimPoseSpaces.WORLD)
     check(min(arm.scale3d.y,arm.scale3d.z)>=.8,'thicker_fps_forearm_'+key)

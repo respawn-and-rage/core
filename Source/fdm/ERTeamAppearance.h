@@ -20,6 +20,8 @@ struct FDM_API FERTeamAppearance
     GENERATED_BODY()
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FString DisplayName;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class USkeletalMesh> Mesh;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) FString LegacyLoadoutId;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class UAnimSequence> PreviewWalk;
     // Skin geometry containing only forearms/hands, rebound to the existing FPS rig.
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class USkeletalMesh> FirstPersonMesh;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TSubclassOf<class UAnimInstance> AnimationClass;
@@ -38,7 +40,7 @@ struct FDM_API FERTeamAppearance
     bool Matches(class USkeletalMeshComponent* Component, bool bCorpse = false) const;
 };
 
-// Every team uses the same fifteen selection indices (original ten unchanged); references remain in BP defaults.
+// Keep selection indices stable across character art changes.
 namespace ERSkins
 {
     constexpr int32 Count = 10;
