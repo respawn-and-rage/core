@@ -11,7 +11,10 @@ for script in ['verify_team_skins.py','verify_team_characters.py','verify_skin_f
 R=u.AssetRegistryHelpers.get_asset_registry();R.search_all_assets(True);R.wait_for_completion()
 options=u.AssetRegistryDependencyOptions(include_hard_package_references=True,include_soft_package_references=True,include_searchable_names=False,include_soft_management_references=True,include_hard_management_references=True)
 removed=set(state['removed_packages'])
-for rel in state['asset_hashes']:
- package='/Game/'+rel.split('/Content/',1)[1].removesuffix('.uasset').removesuffix('.umap')
- assert not removed.intersection(map(str,R.get_dependencies(package,options))),package
+for package in removed:
+ referencers=sorted(map(str,R.get_referencers(package,options) or ()))
+ assert not referencers,(package,referencers)
+assert not any(str(asset.package_name).startswith('/Game/Paragon')
+               for asset in R.get_assets_by_path('/Game',recursive=True))
+u.log('ER_RETIRED_CHARACTER_REFERENCES_VERIFIED packages=%d incoming=0'%len(removed))
 u.log('ER_RUNTIME_CHARACTERS_VERIFIED packages=%d skins=20'%state['character_packages'])
