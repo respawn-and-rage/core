@@ -34,6 +34,10 @@ def load(path):
 def save(obj):
     if not a.save_loaded_asset(obj,False):raise RuntimeError('Cannot save '+obj.get_path_name())
 recipes={n:load(base+'DA_'+n) for n in names}
+for recipe in recipes.values():
+    library=recipe.get_editor_property('theme_library')
+    if library and library.get_editor_property('shared_surfaces'):
+        raise RuntimeError('Legacy palettes require archived recipes. Use setup_shared_material_library.py for the current maps.')
 protected=[disk(art+'Destruction/DA_ER_BlockMaterials'),disk(stone),disk(brick)]+list((private/'Content/EclipseRecoil/Maps').glob('*.umap'))
 before={str(p):sha(p) for p in protected}
 backup=root/'Saved/MapPalettesBackup/before-map-palettes.zip';backup.parent.mkdir(parents=True,exist_ok=True)

@@ -309,9 +309,16 @@ Never execute supplied scripts or reacquire removed sets through pipeline reruns
 
 Each template has one setup script (`setup_central_building.py`, `setup_middle_eastern_alleys.py`,
 `setup_fire_training_procedural.py`, `setup_village.py`, ...) plus versioned migrations (`setup_alley_*`,
-`setup_village_*`, `setup_map_variety.py`, `setup_map_palettes.py`). They validate 516 seeds, keep
+`setup_village_*`, `setup_map_variety.py`). They validate seeds, keep
 a verified rollback and save only owned packages. Completed markers stop older
 scripts from downgrading. Do not recreate retired levels (Killhouse, Dust, laboratories).
+
+`setup_retire_map_generator_assets.py` retires the Factory imports,
+pre-procedural Alley houses and structures, and unreferenced finishes and
+Village scenery. Set `ER_RETIRE_MAP_GENERATOR_ASSETS=detach` to archive packages
+and compare generated PCG transforms before saving the recipes. Run `prune`
+and then the default `verify` mode in fresh Unreal sessions. The older Factory
+and map-palette setup scripts apply to archived pre-catalog recipes.
 
 ## Verify
 

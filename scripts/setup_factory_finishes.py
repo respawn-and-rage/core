@@ -4,6 +4,10 @@ import hashlib,json,runpy
 import unreal as ue
 assets=ue.EditorAssetLibrary;edit=ue.MaterialEditingLibrary;tools=ue.AssetToolsHelpers.get_asset_tools()
 root=Path(ue.Paths.project_dir());folder='/Game/EclipseRecoil/Art/Industrial/Materials'
+template=assets.load_asset('/Game/EclipseRecoil/Art/MapTemplates/DA_CentralBuilding')
+library=template.get_editor_property('theme_library')
+if library and library.get_editor_property('shared_surfaces'):
+    raise RuntimeError('Factory finishes require the archived pre-catalog recipe.')
 protected=['Content/EclipseRecoil/Maps/L_Depot.umap','Content/EclipseRecoil/Art/Destruction/DA_ER_BlockMaterials.uasset']
 private=root/'Assets/maps';before={p:hashlib.sha256((private/p).read_bytes()).hexdigest() for p in protected}
 assets.make_directory(folder)
@@ -70,7 +74,6 @@ for name,color in colors.items():
  edit.set_material_instance_parent(mi,paint);edit.set_material_instance_vector_parameter_value(mi,'PaintColor',ue.LinearColor(*color));edit.update_material_instance(mi)
  if not assets.save_loaded_asset(mi):raise RuntimeError('Cannot save '+name)
  palette.append(mi)
-template=assets.load_asset('/Game/EclipseRecoil/Art/MapTemplates/DA_CentralBuilding')
 recipe=template.get_editor_property('central_building');recipe.set_editor_property('steel_surface',steel);recipe.set_editor_property('deck_surface',steel);recipe.set_editor_property('container_surfaces',palette);template.set_editor_property('central_building',recipe)
 for seed in list(range(512))+[7919,-17,2147483647,-2147483648]:
  if not template.validate_layout(seed):raise RuntimeError('Invalid visual recipe '+str(seed))

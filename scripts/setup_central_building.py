@@ -14,10 +14,6 @@ if not template:
     candidate.set_editor_property('symmetry',ue.ERTemplateSymmetry.HALF_TURN)
     candidate.set_editor_property('arena_size',ue.Vector(8000,10000,1600))
     recipe=candidate.get_editor_property('central_building')
-    for prop,name in [('container_mesh','SM_Container01_01'),('tank_mesh','SM_WaterContainer01'),('barrel_mesh','SM_Barrel02')]:
-        obj=assets.load_asset('/Game/EclipseRecoil/Art/FactoryEnvironment/Meshes/'+name)
-        if not obj:raise RuntimeError('Missing industrial asset '+name)
-        recipe.set_editor_property(prop,obj)
     recipe.set_editor_property('deck_surface',assets.load_asset('/Game/EclipseRecoil/Art/ProceduralTextures/M_ER_PBR_rusty_metal_04'))
     candidate.set_editor_property('central_building',recipe)
     seeds=list(range(512))+[7919,-17,2147483647,-2147483648]

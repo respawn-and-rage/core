@@ -85,26 +85,6 @@ if a.get_metadata_tag(ground,'ERVillagePathsRevision')!='1':
     a.set_metadata_tag(ground,'ERVillagePathsRevision','1');e.recompile_material(ground);save(ground)
 
 
-def flat(name,color):
-    path=folder+'/'+name
-    if a.does_asset_exist(path):return load(path)
-    mat=tools.create_asset(name,folder,ue.Material,ue.MaterialFactoryNew())
-    c=e.create_material_expression(mat,ue.MaterialExpressionConstant3Vector,0,0);c.set_editor_property('constant',ue.LinearColor(*color,1));output(c,'',ue.MaterialProperty.MP_BASE_COLOR)
-    r=e.create_material_expression(mat,ue.MaterialExpressionConstant,0,200);r.set_editor_property('r',.95);output(r,'',ue.MaterialProperty.MP_ROUGHNESS)
-    mat.set_editor_property('used_with_instanced_static_meshes',True);e.recompile_material(mat);save(mat);return mat
-trunk=flat('M_ER_Jungle_Trunk',(.16,.085,.035));leaves=flat('M_ER_Jungle_Leaves',(.07,.19,.065))
-trees=[]
-for i in range(2):
-    name='SM_ER_VillageTree_'+str(i);path=folder+'/Meshes/'+name
-    if a.does_asset_exist(path):mesh=load(path)
-    else:
-        task=ue.AssetImportTask();task.filename=str(root/'Assets/maps/SourceAssets/Village/derived'/(name+'.fbx'));task.destination_path=folder+'/Meshes';task.destination_name=name;task.automated=True;task.save=False
-        options=ue.FbxImportUI();options.import_mesh=True;options.import_materials=False;options.import_textures=False;options.import_as_skeletal=False;options.static_mesh_import_data.combine_meshes=True;options.static_mesh_import_data.auto_generate_collision=False
-        task.options=options;task.factory=ue.FbxFactory();tools.import_asset_tasks([task]);mesh=load(path)
-        for slot in range(len(mesh.get_editor_property('static_materials'))):mesh.set_material(slot,trunk if slot==0 else leaves)
-        a.set_metadata_tag(mesh,'ERSource','Original project-generated backdrop tree, bake_village_trees.py; no third-party geometry');save(mesh)
-    trees.append(mesh)
-
 library=load(base+'/DA_MapThemes')
 if not any(str(p.get_editor_property('name'))=='Jungle' for p in library.get_editor_property('themes')):
     file=root/'Assets/maps/Content/EclipseRecoil/Art/MapTemplates/DA_MapThemes.uasset'
@@ -123,7 +103,7 @@ if a.does_asset_exist(path):
     template=load(path)
     if template.get_editor_property('template_id')!='village.jungle':raise RuntimeError('Unowned Village recipe')
 else:
-    recipe=ue.ERVillageRecipe();recipe.set_editor_property('exterior_trees',trees);recipe.set_editor_property('foliage_surface',leaves);recipe.set_editor_property('trunk_surface',trunk)
+    recipe=ue.ERVillageRecipe()
     candidate=ue.new_object(ue.ERMapTemplate)
     for key,value in [('template_id','village.jungle'),('revision',1),('archetype',ue.ERMapArchetype.VILLAGE),('symmetry',ue.ERTemplateSymmetry.HALF_TURN),('theme_library',library),('village',recipe),('source_reference','Shoots screenshots/red playable rectangle and owner-supplied ar-shoots-csgo-map.zip; original timber/metal gameplay geometry')]:candidate.set_editor_property(key,value)
     for seed in list(range(512))+[7919,-17,2147483647,-2147483648]:

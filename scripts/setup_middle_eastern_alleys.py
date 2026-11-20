@@ -108,13 +108,17 @@ def mesh(path,name):
     task.options=opts;tools.import_asset_tasks([task]);obj=load(target)
     assets.set_metadata_tag(obj,'ERSourceSHA256',digest(path));save(obj);return obj
 
+template_path='/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys'
+saved_template=load(template_path) if assets.does_asset_exist(template_path) else None
+uses_procedural_houses=saved_template and saved_template.get_editor_property('town').get_editor_property('procedural_houses')
 houses=[]
-for entry in json.loads((source/'prepared_houses/manifest.json').read_text()):
-    obj=mesh(source/'prepared_houses'/(entry['name']+'.fbx'),entry['name'])
-    if not assets.get_metadata_tag(obj,'ERHouseMaterial'):
-        for slot in range(len(obj.get_editor_property('static_materials'))):obj.set_material(slot,house_materials[entry['material']])
-        assets.set_metadata_tag(obj,'ERHouseMaterial','1');save(obj)
-    houses.append(obj)
+if not uses_procedural_houses:
+    for entry in json.loads((source/'prepared_houses/manifest.json').read_text()):
+        obj=mesh(source/'prepared_houses'/(entry['name']+'.fbx'),entry['name'])
+        if not assets.get_metadata_tag(obj,'ERHouseMaterial'):
+            for slot in range(len(obj.get_editor_property('static_materials'))):obj.set_material(slot,house_materials[entry['material']])
+            assets.set_metadata_tag(obj,'ERHouseMaterial','1');save(obj)
+        houses.append(obj)
 arches=[mesh(source/(name+'.obj'),name) for name in ['SM_ER_DustArch','SM_ER_DustDoorLeft','SM_ER_DustDoorRight']]
 
 def tinted(name,tint):
@@ -129,9 +133,8 @@ wall=tinted('M_ER_AlleyPlaster',(1.13,.85,.58));roof=tinted('M_ER_AlleyRoof',(.8
 wood=load('/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_wood_05')
 iron=load('/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_steel_irregular')
 
-template_path='/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys'
-if assets.does_asset_exist(template_path):
-    template=load(template_path)
+if saved_template:
+    template=saved_template
     if assets.get_metadata_tag(template,'ERAlleyRecipeSHA256')!=digest(source/'recipe.json'):
         raise RuntimeError('Completed alley recipe changed; use an explicit versioned migration')
 else:

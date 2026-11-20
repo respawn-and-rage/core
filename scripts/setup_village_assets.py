@@ -64,13 +64,14 @@ def material(name,masked=False):
         e.connect_material_property(sample,'A',ue.MaterialProperty.MP_OPACITY_MASK)
     a.set_metadata_tag(mat,'ERVillageImportRevision','3');e.recompile_material(mat);save(mat);return mat
 
-materials={n:material(n,n=='LeavesColor') for n in ['JungleColor','RustyColor','StorageColor','BridgeColor','BarkColor','LeavesColor']}
-bindings={'SM_Village_JungleHouse':['JungleColor'],'SM_Village_RustyHouse':['RustyColor'],
-          'SM_Village_StorageBody':['StorageColor'],'SM_Village_Bridge':['BridgeColor'],
-          'SM_Village_Tree':['BarkColor','LeavesColor']}
+materials={n:material(n) for n in ('StorageColor','BridgeColor')}
+bindings={'SM_Village_StorageBody':['StorageColor'],'SM_Village_Bridge':['BridgeColor']}
 meshes={};structures={}
 for item in json.loads((derived/'manifest.json').read_text()):
-    name=item['name'];path=folder+'/'+name
+    name=item['name']
+    if name not in bindings:
+        continue
+    path=folder+'/'+name
     mesh=load(path) if a.does_asset_exist(path) else None
     if not mesh or a.get_metadata_tag(mesh,'ERVillageImportRevision')!='3':
         task=ue.AssetImportTask();task.filename=str(derived/(name+'.fbx'));task.destination_path=folder;task.destination_name=name;task.automated=True
@@ -96,8 +97,6 @@ if a.get_metadata_tag(template,'ERVillageImportRevision')!='3':
     recipe=template.get_editor_property('village')
     recipe.set_editor_property('storage_structure',structures['SM_Village_StorageBody'])
     recipe.set_editor_property('bridge_structure',structures['SM_Village_Bridge'])
-    recipe.set_editor_property('exterior_houses',[meshes['SM_Village_JungleHouse'],meshes['SM_Village_RustyHouse']])
-    recipe.set_editor_property('exterior_trees',[meshes['SM_Village_Tree']])
     candidate=ue.new_object(ue.ERMapTemplate)
     for key in ['template_id','revision','archetype','symmetry','theme_library','source_reference']:
         candidate.set_editor_property(key,template.get_editor_property(key))
@@ -114,6 +113,6 @@ for name,digest in before.items():
 receipt=json.loads((src/'recipe.json').read_text())
 receipt.update(revision=template.get_editor_property('revision'),imported_assets='import-receipt.json',
     source='Original Shoots-inspired gameplay layout with derived Sketchfab bridge/storage skins',
-    trees='64 exterior instances of the supplied Ricardo Sanchez 850-triangle tree; two original fallback meshes preserved')
+    trees='No exterior trees in the active Village recipe')
 (src/'recipe.json').write_text(json.dumps(receipt,indent=2)+'\n')
 print('ER_VILLAGE_IMPORT_COMPLETE seeds=516 protected='+str(len(before)))
