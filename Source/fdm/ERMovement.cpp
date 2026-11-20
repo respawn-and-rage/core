@@ -497,7 +497,10 @@ bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& Ne
     const auto* Player = Cast<AERCharacter>(CharacterOwner);
     const auto* Data = Player && Player->Weapon ? Player->Weapon->Data.Get() : nullptr;
     const bool HoldingWeapon=Data && Data->Mesh && !Player->Health->bDead && !Player->IsWeaponStowed();
-    if (HoldingWeapon && Data->bWorldReferencePose)
+    // During ladder traversal the capsule sweeps the rung path. A carried sidearm
+    // can overlap a rung while the pawn aligns to the ladder or crosses the top.
+    const bool OnLadderPath=IsOnLadder() || (IsMantling() && CustomMovementMode==3);
+    if (HoldingWeapon && !OnLadderPath && Data->bWorldReferencePose)
     {
         const FVector Forward = Rotation.GetForwardVector();
         const auto Bounds = Data->Mesh->GetBounds();
@@ -543,7 +546,7 @@ bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& Ne
         {
             const auto* Box=Player->HeldWeaponClearance.Get();
             const auto Shape=FCollisionShape::MakeBox(Box->GetScaledBoxExtent());
-            SweepClearance(Box->GetComponentLocation(),Box->GetComponentQuat(),Shape,Capsule->GetCollisionObjectType());
+            if(!OnLadderPath)SweepClearance(Box->GetComponentLocation(),Box->GetComponentQuat(),Shape,Capsule->GetCollisionObjectType());
             SweepClearance(Box->GetComponentLocation(),Box->GetComponentQuat(),Shape,ECC_GameTraceChannel2);
         }
     }
@@ -716,6 +719,8 @@ bool UERMovement::IsWeaponAtRock() const
 
 bool UERMovement::IsWeaponAtLadder() const
 {
+    // Rung proximity only stows gear on approach. Once attached, the ladder carry rules apply.
+    if(IsOnLadder())return false;
     const auto* Player=Cast<AERCharacter>(CharacterOwner);
     const auto* Data=Player && Player->Weapon ? Player->Weapon->Data.Get():nullptr;
     if(!Data || !Data->Mesh || !CanClimbLadder() || !UpdatedComponent ||
