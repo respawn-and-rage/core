@@ -8,5 +8,4 @@ namespace ERWorldWeaponPose
 {
     FTransform Attachment(const UERWeaponData& Data,float ParentScale);
     FVector SupportContact(const UERWeaponData& Data,const FERTeamAppearance& Appearance);
-    FTransform ClearObstacles(const UERWeaponData& Data, const AActor& Character, const FTransform& Desired);
 }

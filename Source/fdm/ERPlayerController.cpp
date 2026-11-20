@@ -15,6 +15,10 @@
 #include "ERHUDLayout.h"
 #include "Fonts/FontMeasure.h"
 #include "Rendering/SlateRenderer.h"
+#include "RenderingThread.h"
+#include "RHICommandList.h"
+#include "Slate/SlateViewportProvider.h"
+#include "Widgets/SViewport.h"
 #include "ERMenuPreview.h"
 #include "Containers/Ticker.h"
 #include "ERMapCatalog.h"
@@ -483,8 +487,8 @@ void AERPlayerController::PlayerTick(float DeltaTime)
 void AERPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
     SetUnderwaterAudio(false);
-    FScreenshotRequest::OnScreenshotRequestProcessed().Remove(ScreenshotProcessedHandle);
-    ScreenshotProcessedHandle.Reset();
+    UGameViewportClient::OnViewportRendered().Remove(ScreenshotRenderedHandle);
+    ScreenshotRenderedHandle.Reset();
     if (ScreenshotCamera) { ScreenshotCamera->Destroy(); ScreenshotCamera = nullptr; }
     if (MenuMusicComponent)
     {
@@ -506,9 +510,10 @@ void AERPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 void AERPlayerController::CapturePlayerScreenshots()
 {
     AERCharacter* Subject = Cast<AERCharacter>(GetPawn());
-    if (!IsLocalController() || !Subject || bMenuOpen || !GEngine || !GEngine->GameViewport ||
-        ScreenshotCamera || ScreenshotProcessedHandle.IsValid() || FScreenshotRequest::IsScreenshotRequested()) return;
-    FViewport* GameViewport = GEngine->GameViewport->Viewport;
+    UGameViewportClient* ViewportClient = GetWorld()->GetGameViewport();
+    if (!IsLocalController() || !Subject || bMenuOpen || !ViewportClient ||
+        ScreenshotCamera || ScreenshotRenderedHandle.IsValid()) return;
+    FViewport* GameViewport = ViewportClient->Viewport;
     if (!GameViewport) return;
     const FIntPoint Size = GameViewport->GetSizeXY();
     if (Size.X <= 0 || Size.Y <= 0) return;
@@ -538,7 +543,7 @@ void AERPlayerController::CapturePlayerScreenshots()
         Capture->bMainViewResolution = true;
         Capture->bIgnoreScreenPercentage = false;
         Capture->bInheritMainViewCameraPostProcessSettings = true;
-        Capture->ShowFlags = GEngine->GameViewport->EngineShowFlags;
+        Capture->ShowFlags = ViewportClient->EngineShowFlags;
         UTextureRenderTarget2D* Target = NewObject<UTextureRenderTarget2D>(ScreenshotCamera);
         // FinalColorLDR already contains the display gamma from the tonemapper.
         // An sRGB render-target view would encode it a second time on GPU writes.
@@ -579,16 +584,60 @@ void AERPlayerController::CapturePlayerScreenshots()
         ScreenshotReadFrame = GFrameCounter + 4; // Render and warm up temporal effects before readback.
     }
 
-    const FString ScreenFile = FPaths::Combine(ScreenshotDirectory, TEXT("screen.png"));
-    ScreenshotProcessedHandle = FScreenshotRequest::OnScreenshotRequestProcessed().AddWeakLambda(this, [this]()
+    ScreenshotRenderedHandle = UGameViewportClient::OnViewportRendered().AddUObject(this, &AERPlayerController::CaptureRenderedScreen);
+}
+
+static bool SaveScreenshotPng(const FString& Filename, FIntPoint Size, TArray<FColor>& Pixels)
+{
+    if (Size.X <= 0 || Size.Y <= 0 || Pixels.Num() != static_cast<int64>(Size.X) * Size.Y) return false;
+    for (FColor& Pixel : Pixels) Pixel.A = 255;
+    TArray64<uint8> Png;
+    FImageUtils::PNGCompressImageArray(Size.X, Size.Y, Pixels, Png);
+    return !Png.IsEmpty() && FFileHelper::SaveArrayToFile(Png, *Filename);
+}
+
+static bool SaveGameViewportScreenshot(UGameViewportClient& ViewportClient, const FString& Filename)
+{
+    const TSharedPtr<SViewport> Widget = ViewportClient.GetGameViewportWidget();
+    const TSharedPtr<SWindow> Window = ViewportClient.GetWindow();
+    if (!Widget || !Window || !FSlateApplication::IsInitialized()) return false;
+    FSlateApplication& Slate = FSlateApplication::Get();
+    ISlateViewportProvider* Provider = Slate.GetRenderer()->GetViewportProvider(*Window);
+    if (!Provider) return false;
+
+    // A fullscreen Slate widget can extend past the drawable on a Retina display.
+    // Slate rejects a truncated readback, so intersect with the real texture first.
+    FIntPoint Extent = FIntPoint::ZeroValue;
+    ENQUEUE_RENDER_COMMAND(ERGetScreenshotExtent)([Provider, &Extent](FRHICommandListImmediate&)
     {
-        FScreenshotRequest::OnScreenshotRequestProcessed().Remove(ScreenshotProcessedHandle);
-        ScreenshotProcessedHandle.Reset();
-        FinishPlayerScreenshots();
+        if (const FRHITexture* Buffer = Provider->GetBackBufferResource()) Extent = Buffer->GetDesc().Extent;
     });
-    // Let Unreal/Slate read the completed frame, including HUD, rather than reading
-    // the swapchain during input (which can return a black backbuffer on Metal).
-    FScreenshotRequest::RequestScreenshot(ScreenFile, true, false, false, FIntRect(), true);
+    FlushRenderingCommands();
+
+    const FGeometry& Geometry = Widget->GetTickSpaceGeometry();
+    const FVector2f Offset = FVector2f(Geometry.GetAbsolutePosition()) - FVector2f(Window->GetPositionInScreen());
+    const FIntPoint Origin = FIntPoint(FMath::RoundToInt32(Offset.X), FMath::RoundToInt32(Offset.Y));
+    const FVector2f DrawSize = Geometry.GetDrawSize();
+    FIntRect Rect(Origin, Origin + FIntPoint(FMath::RoundToInt32(DrawSize.X), FMath::RoundToInt32(DrawSize.Y)));
+    Rect.Clip(FIntRect(FIntPoint::ZeroValue, Extent));
+    if (Rect.IsEmpty()) return false;
+
+    TArray<FColor> Pixels;
+    FIntVector Size = FIntVector::ZeroValue;
+    return Slate.TakeScreenshot(Window.ToSharedRef(), Rect, Pixels, Size) &&
+        SaveScreenshotPng(Filename, Rect.Size(), Pixels);
+}
+
+void AERPlayerController::CaptureRenderedScreen(FViewport* RenderedViewport)
+{
+    UGameViewportClient* ViewportClient = GetWorld()->GetGameViewport();
+    if (!ViewportClient || ViewportClient->Viewport != RenderedViewport) return;
+    UGameViewportClient::OnViewportRendered().Remove(ScreenshotRenderedHandle);
+    ScreenshotRenderedHandle.Reset();
+    const FString Filename = FPaths::Combine(ScreenshotDirectory, TEXT("screen.png"));
+    if (SaveGameViewportScreenshot(*ViewportClient, Filename)) ++SavedScreenshotCount;
+    else UE_LOG(LogTemp, Warning, TEXT("Could not save the player viewport to %s"), *Filename);
+    FinishPlayerScreenshots();
 }
 
 void AERPlayerController::TickPlayerScreenshots()
@@ -599,15 +648,11 @@ void AERPlayerController::TickPlayerScreenshots()
     TArray<FColor> Pixels;
     FReadSurfaceDataFlags ReadFlags(RCM_UNorm);
     ReadFlags.SetLinearToGamma(false); // Preserve the already display-encoded LDR bytes.
-    if (Target && Target->GameThread_GetRenderTargetResource()->ReadPixels(Pixels, ReadFlags) &&
-        Pixels.Num() == static_cast<int64>(Target->SizeX) * Target->SizeY)
+    if (Target && Target->GameThread_GetRenderTargetResource()->ReadPixels(Pixels, ReadFlags))
     {
-        for (FColor& Pixel : Pixels) Pixel.A = 255;
-        TArray64<uint8> Png;
-        FImageUtils::PNGCompressImageArray(Target->SizeX, Target->SizeY, Pixels, Png);
         const TCHAR* Labels[] = {TEXT("front"), TEXT("right"), TEXT("left"), TEXT("back"), TEXT("top")};
-        if (!Png.IsEmpty() && FFileHelper::SaveArrayToFile(Png,
-            *FPaths::Combine(ScreenshotDirectory, FString(Labels[ScreenshotIndex]) + TEXT(".png")))) ++SavedScreenshotCount;
+        const FString Filename = FPaths::Combine(ScreenshotDirectory, FString(Labels[ScreenshotIndex]) + TEXT(".png"));
+        if (SaveScreenshotPng(Filename, FIntPoint(Target->SizeX, Target->SizeY), Pixels)) ++SavedScreenshotCount;
     }
     if (++ScreenshotIndex < ScreenshotViews.Num())
     {
@@ -625,10 +670,8 @@ void AERPlayerController::TickPlayerScreenshots()
 
 void AERPlayerController::FinishPlayerScreenshots()
 {
-    if (ScreenshotCamera || ScreenshotProcessedHandle.IsValid()) return;
-    // Screenshot tracing can finish writing screen.png after the processed delegate.
-    const int32 ScreenSaved = IFileManager::Get().FileSize(*FPaths::Combine(ScreenshotDirectory, TEXT("screen.png"))) > 0 ? 1 : 0;
-    ScreenshotStatus = FString::Printf(TEXT("Screenshots saved: %d/6"), SavedScreenshotCount + ScreenSaved);
+    if (ScreenshotCamera || ScreenshotRenderedHandle.IsValid()) return;
+    ScreenshotStatus = FString::Printf(TEXT("Screenshots saved: %d/6"), SavedScreenshotCount);
     ScreenshotNoticeUntil = FPlatformTime::Seconds() + 3.0;
     UE_LOG(LogTemp, Display, TEXT("%s\n%s"), *ScreenshotStatus, *ScreenshotDirectory);
 }

@@ -166,6 +166,15 @@ void AERWorldPoseProbe::Configure()
         Subject->GetCapsuleComponent()->SetCapsuleHalfHeight(34);
         Subject->SetActorLocation(FVector(30000,0,36.15));Movement->ApplyPosturePresentation();
     }
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseCrouch")))
+    {
+        auto* Movement=CastChecked<UERMovement>(Subject->GetCharacterMovement());
+        const float Height=Movement->GetCrouchedHalfHeight();
+        Movement->Locomotion.HalfHeight=Height;
+        Subject->GetCapsuleComponent()->SetCapsuleHalfHeight(Height);
+        Subject->SetActorLocation(FVector(30000,0,Height+2.15f));
+        Movement->ApplyPosturePresentation();
+    }
     auto* State=Subject->GetPlayerState<AERPlayerState>();
     const int32 Skin=ProbeSkin(Sample),Case=ProbeCase(Sample);State->Team=Skin<10 ? EERTeam::Alpha:EERTeam::Omega;State->ActiveSkin=Skin%10;State->ForceNetUpdate();
     Subject->ServerSelectWeapon(ProbeSlot(Sample));
@@ -243,12 +252,23 @@ bool AERWorldPoseProbe::CheckPose(bool Client)
         const bool BodyClear=BodyBounds.IsValid!=0 && !GetWorld()->OverlapBlockingTestByChannel(BodyBounds.GetCenter(),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeBox(BodyBounds.GetExtent()),Query);
         const bool WeaponClear=!GetWorld()->OverlapBlockingTestByChannel(Gun.TransformPosition(Bounds.Origin),Gun.GetRotation(),ECC_Pawn,FCollisionShape::MakeBox(Bounds.BoxExtent*Gun.GetScale3D().GetAbs()),Query);
         Clearance=ElbowZ>=0 && (FParse::Param(FCommandLine::Get(),TEXT("ERProneCalibration")) || (VertexFloor>=-.5 && BodyClear)) && WeaponClear;
-        if(!Clearance)UE_LOG(LogTemp,Display,TEXT("ER_PRONE_OBSTRUCTION sample=%d body=%d weapon=%d bounds=%s"),Sample,BodyClear,WeaponClear,*BodyBounds.ToString());
+        if(!Clearance)UE_LOG(LogTemp,Display,TEXT("ER_PRONE_OBSTRUCTION sample=%d body=%d weapon=%d bounds=%s gun=%s"),Sample,BodyClear,WeaponClear,*BodyBounds.ToString(),*Bounds.GetBox().TransformBy(Gun).ToString());
         UE_LOG(LogTemp,Display,TEXT("ER_PRONE_CLEARANCE sample=%d elbows=%.3f clear=%d client=%d"),Sample,ElbowZ,Clearance,Client);
+    }
+    bool OpticAligned=true;
+    if(ProneGallery() && Subject->Weapon->HasOpticalScope() && Subject->Weapon->ScopeLevel)
+    {
+        const FVector Eye=Subject->GetPawnViewLocation();
+        const FVector Lens=Gun.TransformPosition(D->IronSightOffset);
+        const double Separation=FVector::VectorPlaneProject(Lens-Eye,Gun.GetUnitAxis(EAxis::X)).Size();
+        OpticAligned=Separation<2. && FVector::DotProduct(Lens-Eye,Gun.GetUnitAxis(EAxis::X))>0.;
+        UE_LOG(LogTemp,Display,TEXT("ER_PRONE_OPTIC sample=%d separation=%.2f eye=%s head=%s lens=%s"),Sample,Separation,
+            *(Eye-Subject->GetActorLocation()).ToCompactString(),*(Body->GetSocketLocation(TEXT("head"))-Subject->GetActorLocation()).ToCompactString(),
+            *(Lens-Subject->GetActorLocation()).ToCompactString());
     }
     const bool FreePistolHand=D->bOneHanded && D->Payload==EERPayload::Bullet;
     const bool LeftPlacement=FreePistolHand ? L>12.f : L<1.5f;
-    const bool Good=R<.5f && LeftPlacement && (Dot>.995 || (ProneGallery() && !FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseWall")))) && WristAngle<1.f && (ProneGallery() || D->bOneHanded || LeftContinuation>0.f) && Scale && SkinSeat && Clearance && D->bWorldReferencePose && Subject->GetTeamAppearance().Matches(Body);
+    const bool Good=OpticAligned && R<.5f && LeftPlacement && (Dot>.995 || (ProneGallery() && !FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseWall")))) && WristAngle<1.f && (ProneGallery() || D->bOneHanded || LeftContinuation>0.f) && Scale && SkinSeat && Clearance && D->bWorldReferencePose && Subject->GetTeamAppearance().Matches(Body);
     if(!Good && !Client)
     {
         const FVector Shoulder=Body->GetSocketLocation(TEXT("upperarm_l")),Elbow=Body->GetSocketLocation(TEXT("lowerarm_l"));
@@ -266,6 +286,21 @@ void AERWorldPoseProbe::Capture(int32 Angle)
     if(!Camera)Camera=GetWorld()->SpawnActor<ACameraActor>();
     const FVector Centre=HandDetail() ? Subject->GetMesh()->GetSocketLocation(TEXT("ER_Palm_L")):Subject->GetActorLocation()+(ProneGallery() ? FVector(35,0,0):FVector(10,0,SingleGallery() ? 42:15));
     const FVector Views[]={HandDetail() ? FVector(130,100,70):FVector(270,210,40),HandDetail() ? FVector(170,0,50):FVector(320,0,20),HandDetail() ? FVector(0,160,50):SingleGallery() ? FVector(0,300,20):FVector(-240,-210,50),HandDetail() ? FVector(35,10,175):FVector(70,25,390)};
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERFullFigureGallery")))
+    {
+        FBox Figure(ForceInit);
+        for(const TCHAR* Bone : {TEXT("head"),TEXT("ball_l"),TEXT("ball_r"),TEXT("hand_l"),TEXT("hand_r")})
+            Figure+=Subject->GetMesh()->GetSocketLocation(Bone);
+        const FVector Target=Figure.GetCenter()+FVector(0,0,4);
+        const FVector Offsets[]={FVector(240,220,65),FVector(315,0,40),FVector(0,315,35),FVector(-80,-180,270)};
+        Camera->SetActorLocation(Target+Offsets[FMath::Clamp(Angle,0,3)]);
+        Camera->SetActorRotation((Target-Camera->GetActorLocation()).Rotation());
+        Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
+        Camera->GetCameraComponent()->FieldOfView=60;
+        PC->SetViewTarget(Camera);
+        Captured=Age;
+        return;
+    }
     Camera->SetActorLocation(Centre+Views[FMath::Clamp(Angle,0,3)]);
     Camera->SetActorRotation((Centre-Camera->GetActorLocation()).Rotation());Camera->GetCameraComponent()->FieldOfView=ProneGallery() ? 60:HandDetail() ? 24:SingleGallery() ? 28:42;PC->SetViewTarget(Camera);
     Captured=Age;

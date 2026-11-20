@@ -131,7 +131,7 @@ The pistol world pose uses the first frame of the recovered original sequence.
 `setup_pistol_world_source_pose.py` extracts both palm frames, elbow bend directions
 and normalized ready reach. The right arm follows the source pose and obstacle
 tuck. The free left hand rests by the hip when standing and beside the chest
-when prone. Use `test-world-poses.py --pistol`
+when prone. Its palm follows the forearm and its fingers curl loosely at rest. Use `test-world-poses.py --pistol`
 to check this pose on all 20 skins.
 
 `setup_world_weapon_pose.py` updates only the seven firearm presentation profiles.
@@ -143,12 +143,11 @@ Items without a reference pose (knife, hand grenades, Claymore) share a two-hand
 the authored wrist rotation, so the grip on `HandGrip_R` is unchanged, and the empty left arm
 relaxed at the hip. The carry fades out with the prone blend; the grenade throw pose applies on top.
 
-Held world poses query full weapon bounds against pawn-blocking geometry and
-try a bounded rearward/upward tuck while preserving aim direction. Movement sweeps
-reserve space ahead for the ready firearm. Both palms
-are fitted afterwards; traditional grips, including the knife, move through the
-right wrist before fitting the support hand. The FPS rig uses the camera's separate FirstPerson scale. Prone carry
-keeps the stock at shoulder height and changes the elbow bend pole. The prone torso
+Drawn weapons keep their authored pose near cover. Movement reserves space for the weapon
+and sweeps against other players’ held weapons, including when the approaching player is unarmed.
+A nearby ladder or climbable rock can stow the weapon to allow the approach. The FPS rig uses the camera's separate FirstPerson scale. Prone carry
+keeps the stock at shoulder height and changes the elbow bend pole. During prone optical ADS,
+the head faces along the sights and the rear ocular follows the same line as the player’s view. The prone torso
 and per-mesh ground clearance are described in [CHARACTERS](CHARACTERS.md). These cosmetic
 queries do not change shot direction or authoritative muzzle obstruction checks.
 
@@ -225,7 +224,8 @@ Python commandlet after rebuilding either source pose. It bakes the glove fit in
 clips, then assigns the corresponding `A_*_Operator_*` sequences to the two weapon
 data assets. The pistol is held in the right hand. Its left arm is visible in first
 person during the original reload. Its FPS right wrist has a pistol-specific
-scale and orientation fitted to the animated glove. For both weapons, the right
+scale and orientation fitted to the animated glove. The right thumb curves forward and down
+along the side of the pistol in the ready, fire and reload clips. For both weapons, the right
 forearm follows the glove opening with a per-weapon sleeve width. The knife
 retains its authored wrist position and rotation through the ready and stab clips.
 Its palm offset is specific to the knife. The four finger rows wrap around the

@@ -1,6 +1,7 @@
 #include "Misc/AutomationTest.h"
 #include "ERAudio.h"
 #include "ERFootsteps.h"
+#include "ERServerSettings.h"
 #include "ERSmokeCloud.h"
 #include "ERWeapon.h"
 #include "Sound/SoundCue.h"
@@ -97,7 +98,18 @@ bool FERAudioAssetsTest::RunTest(const FString&)
     {
         const auto* Smoke=Cast<AERSmokeCloud>(SmokeBP->GeneratedClass->GetDefaultObject());
         TestTrue(TEXT("Smoke only minus ten dB from actual .65 gain"),FMath::IsNearlyEqual(Smoke->ReleaseVolume,.65f*.31622777f,.000001f));
-        TestEqual(TEXT("Cloud duration unchanged"),Smoke->Duration,12.f);
+
+        UWorld::InitializationValues Values;
+        Values.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false);
+        auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&Values);
+        if(!TestNotNull(TEXT("Smoke test world"),World))return false;
+        auto* Cloud=World->SpawnActor<AERSmokeCloud>(SmokeBP->GeneratedClass);
+        if(TestNotNull(TEXT("Spawned smoke cloud"),Cloud))
+        {
+            Cloud->DispatchBeginPlay();
+            TestEqual(TEXT("Cloud uses the configured lifetime"),Cloud->Duration,ERServer::Get(World,"Smoke.Duration"));
+        }
+        World->DestroyWorld(false);
     }
     return true;
 }

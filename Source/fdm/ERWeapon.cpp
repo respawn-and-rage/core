@@ -480,8 +480,6 @@ void AERWeapon::TryFire()
             UE_LOG(LogTemp,Display,TEXT("ER_HIT_LAG_REWOUND shot=%u target=%s yaw=%.3f rewind_ms=%.1f"),AuditShot,*Historical.ToCompactString(),Aim.Yaw,(Now-QueryTime)*1000);
         }
 #endif
-    // Camera height is explicit: no animated socket is required for authoritative collision.
-    Eye = Character->Camera->GetComponentLocation();
     FCollisionQueryParams Params(SCENE_QUERY_STAT(ERRifle), false, Character); Params.AddIgnoredActor(this);
     const double ShotTime=Tuned()->Payload==EERPayload::Bullet ? ERShotTrace::BulletTime(Character):-1;
     TOptional<ERShotTrace::FContext> ShotContext;

@@ -2,6 +2,7 @@
 #include "Misc/App.h"
 #include "ERCharacter.h"
 #include "ERMovement.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/SkeletalMeshSocket.h"
 #include "ERWeapon.h"
@@ -108,6 +109,29 @@ namespace
 {
 using ERPosturePose::RotateBranch;
 using ERPosturePose::FitLimb;
+// Rebuild only the free hand from its own relaxed skeleton pose. The incoming
+// locomotion animation closes the fingers around a rifle even for a sidearm.
+void RestPistolHand(const FERPostureRigCache& Ref,TArray<FTransform>& Pose,int32 Wrist,
+    const FVector& Forearm,const FVector& ThumbSide)
+{
+    const int32 Middle=Ref.FindBoneIndex(TEXT("middle_01_l"));
+    const int32 Index=Ref.FindBoneIndex(TEXT("index_01_l"));
+    const int32 Little=Ref.FindBoneIndex(TEXT("pinky_01_l"));
+    if(!Pose.IsValidIndex(Middle) || !Pose.IsValidIndex(Index) || !Pose.IsValidIndex(Little)) return;
+    const auto& Bind=Ref.ReferenceComponentPose;
+    const FQuat RestBasis=FRotationMatrix::MakeFromXY(Bind[Middle].GetLocation()-Bind[Wrist].GetLocation(),
+        Bind[Index].GetLocation()-Bind[Little].GetLocation()).ToQuat();
+    const FQuat HandBasis=FRotationMatrix::MakeFromXY(Forearm,ThumbSide).ToQuat();
+    FTransform Hand=Pose[Wrist];
+    Hand.SetRotation(HandBasis*RestBasis.Inverse()*Bind[Wrist].GetRotation());
+    for(int32 Bone=Wrist; Bone<Pose.Num(); ++Bone)
+        if(Ref.InSubtree(Bone,Wrist)) Pose[Bone]=Bind[Bone].GetRelativeTransform(Bind[Wrist])*Hand;
+    // Curl towards the palm, gradually more from index to little finger.
+    const FVector Across=HandBasis.GetAxisY();
+    const TCHAR* Roots[]={TEXT("index_01_l"),TEXT("middle_01_l"),TEXT("ring_01_l"),TEXT("pinky_01_l")};
+    for(int32 I=0; I<UE_ARRAY_COUNT(Roots); ++I)
+        RotateBranch(Ref,Pose,Roots[I],FQuat(Across,FMath::DegreesToRadians(8.f+I*4.f)));
+}
 FVector GroundedArmPole(const FVector& Shoulder,const FVector& Elbow,const FVector& Wrist,const FVector& Target,const FVector& Up,const FVector& Side,const FVector& Ground,const AActor* Character,const FTransform& Frame,double FloorZ)
 {
     const double A=FVector::Distance(Shoulder,Elbow),B=FVector::Distance(Elbow,Wrist);
@@ -232,7 +256,12 @@ void UERPostureMesh::FinalizeBoneTransform()
             const double ShinLength = FVector::Distance(Pose[RightKnee].GetLocation(), RightPlant.GetLocation());
             const FVector Toe = Pose.IsValidIndex(RightBall) ? Pose[RightBall].GetLocation() :
                 RightPlant.GetLocation() + Forward * 13.f - Up * 7.f;
-            const FQuat ToePlant(Frame.InverseTransformVectorNoScale(C->GetActorRightVector()), FMath::DegreesToRadians(65.f));
+            // Extend the boot behind the kneeling shin. Use the ball joint for the toe contact.
+            const FVector Lateral=Frame.InverseTransformVectorNoScale(C->GetActorRightVector());
+            const FVector BootAxis=(Toe-RightPlant.GetLocation()).GetSafeNormal();
+            const FVector BootTarget=(-Forward-Up*.45f).GetSafeNormal();
+            const FQuat BootBasis=FRotationMatrix::MakeFromXY(BootAxis,Lateral).ToQuat();
+            const FQuat ToePlant=FRotationMatrix::MakeFromXY(BootTarget,Lateral).ToQuat()*BootBasis.Inverse();
             const FVector AnkleFromToe = ToePlant.RotateVector(RightPlant.GetLocation() - Toe);
 
             const float KneeOffset=CachedKneeOffset,ToeOffset=CachedToeOffset;
@@ -240,8 +269,11 @@ void UERPostureMesh::FinalizeBoneTransform()
             // Place the knee pad just above the contact plane. Construct the
             // kneeling triangle from the rig's own thigh and shin lengths.
             const FVector Knee = Hip - Up * (FVector::DotProduct(Hip-Toe, Up)/Up.SizeSquared() - 6.f - KneeOffset) - Forward * 12.f;
+            // The source kneel puts the left foot forward and opens the grounded right thigh.
+            const FVector Outward = Frame.InverseTransformVectorNoScale(C->GetActorRightVector()).GetSafeNormal();
+            const FVector HipRun = Forward * 12.f - Outward * (ThighLength * .23);
             const FVector KneelingHip = Knee + Up.GetSafeNormal() *
-                FMath::Sqrt(FMath::Max(0.0, FMath::Square(ThighLength)-FMath::Square(12.f*Forward.Size()))) + Forward * 12.f;
+                FMath::Sqrt(FMath::Max(0.0, FMath::Square(ThighLength)-HipRun.SizeSquared())) + HipRun;
             const double AnkleRise = FVector::DotProduct(Toe + AnkleFromToe + Up*ToeOffset - Knee, Up.GetSafeNormal());
             const double ShinRun = FMath::Sqrt(FMath::Max(0.0, FMath::Square(ShinLength)-FMath::Square(AnkleRise)));
             const FVector RearAnkle = Knee - Forward.GetSafeNormal()*ShinRun + Up.GetSafeNormal()*AnkleRise;
@@ -249,11 +281,13 @@ void UERPostureMesh::FinalizeBoneTransform()
             for (FTransform& Bone : Pose)
                 Bone.AddToTranslation((KneelingHip-Hip)*Kneel);
             FitLimb(Ref, Pose, TEXT("thigh_l"), TEXT("calf_l"), TEXT("foot_l"),
-                LeftPlant.GetLocation()+Forward*(20.f*Kneel), LeftPlant.GetRotation(), Forward);
+                LeftPlant.GetLocation()+Forward*(26.f*Kneel), LeftPlant.GetRotation(), Forward);
             FitLimb(Ref, Pose, TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r"),
                 FMath::Lerp(RightPlant.GetLocation(), RearAnkle, Kneel),
                 FQuat::Slerp(RightPlant.GetRotation(), ToePlant*RightPlant.GetRotation(), Kneel),
                 FMath::Lerp(Forward.GetSafeNormal(), (Knee-KneelingHip).GetSafeNormal(), Kneel));
+            if(Pose.IsValidIndex(RightBall))
+                RotateBranch(Ref,Pose,TEXT("ball_r"),FQuat(Lateral,FMath::DegreesToRadians(22.f*Kneel)));
         }
     }
     FVector ProneGround=FVector::ZeroVector;
@@ -266,10 +300,10 @@ void UERPostureMesh::FinalizeBoneTransform()
         return ProneGround+GetComponentTransform().InverseTransformVector(
             FVector::UpVector*(LeftHand ? ContactsLeft.Z:ContactsRight.Z));
     };
-    if(C && Blend>0)
+    if(C && M && !M->IsFalling() && Blend>0)
     {
         FHitResult Ground;FCollisionQueryParams Query(SCENE_QUERY_STAT(ERProneElbows),false,C);
-        GroundedProne=GetWorld()->LineTraceSingleByChannel(Ground,C->GetActorLocation(),C->GetActorLocation()-FVector::UpVector*150,ECC_Pawn,Query);
+        GroundedProne=GetWorld()->LineTraceSingleByChannel(Ground,C->GetActorLocation(),C->GetActorLocation()-FVector::UpVector*(C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+12.f),ECC_Pawn,Query);
         if(GroundedProne)
         {
             ProneFloorZ=Ground.ImpactPoint.Z;
@@ -373,8 +407,8 @@ void UERPostureMesh::FinalizeBoneTransform()
             const double ShinLength=FVector::Distance(RestKnee,RestAnkle);
             const int32 Ball=Ref.FindBoneIndex(LeftLeg ? TEXT("ball_l"):TEXT("ball_r"));
             const FVector Toe=Pose.IsValidIndex(Ball) ? Pose[Ball].GetLocation()-RestAnkle : ProneForward*(13.f*ProneUnit);
-            const FVector ThighHeading=(-ProneForward+Side*(.43f*Spread)).GetSafeNormal();
-            const FVector ShinHeading=(-ProneForward-Side*(.18f*Spread)).GetSafeNormal();
+            const FVector ThighHeading=(-ProneForward+Side*((LeftLeg ? .60f : .32f)*Spread)).GetSafeNormal();
+            const FVector ShinHeading=(-ProneForward-Side*((LeftLeg ? .32f : .12f)*Spread)).GetSafeNormal();
             const FVector Ground=GroundedProne ? ProneGround-ProneUp*(12.f*ProneUnit) : Hip-ProneUp*(24.f*ProneUnit);
             const FVector ContactOffsets=LeftLeg ? ContactsLeft:ContactsRight;
             const double KneeHeight=FMath::Clamp(FVector::DotProduct(Ground-Hip,ProneUp)+(12.f+ContactOffsets.Y)*ProneUnit,-.9*ThighLength,.9*ThighLength);
@@ -436,16 +470,43 @@ void UERPostureMesh::FinalizeBoneTransform()
             const float ShoulderHalfWidth=FVector::Distance(Pose[ShoulderR].GetLocation(),Pose[ShoulderL].GetLocation())*.5f;
             // Turn the chest as well as the shoulder girdle. Rotating only the
             // clavicles left the jacket facing straight into the stock line.
+            const float OpticalPose = C && C->Weapon->HasOpticalScope() ? WorldAimBlend : 0.f;
             if(!Pistol)
             {
+                // Bring the upper torso toward the optic while the contact solver keeps both palms seated.
+                const FQuat Lean(Right,FMath::DegreesToRadians(4.f*OpticalPose*(1.f-Blend)));
+                RotateBranch(Ref,Pose,TEXT("spine_02"),Lean);
                 const FQuat ChestTurn(Up,FMath::DegreesToRadians(FMath::Lerp(FMath::Lerp(30.f,15.f,WorldAimBlend),FMath::Lerp(6.f,3.f,WorldAimBlend),Blend)));
-                RotateBranch(Ref,Pose,TEXT("spine_01"),ChestTurn);
-                RotateBranch(Ref,Pose,TEXT("neck_01"),ChestTurn.Inverse());
+                const FQuat LowerTurn=FQuat::Slerp(FQuat::Identity,ChestTurn,.45f);
+                RotateBranch(Ref,Pose,TEXT("spine_01"),LowerTurn);
+                RotateBranch(Ref,Pose,TEXT("spine_03"),ChestTurn*LowerTurn.Inverse());
+                const FQuat HeadTilt(GunRotation.GetAxisX(),FMath::DegreesToRadians(-7.f*OpticalPose*(1.f-Blend)));
+                RotateBranch(Ref,Pose,TEXT("neck_01"),HeadTilt*ChestTurn.Inverse());
+                // Lift the face to the ocular as the prone body rolls forward.
+                const int32 HeadBone=Ref.FindBoneIndex(TEXT("head"));
+                if (Blend*OpticalPose>0.f && Pose.IsValidIndex(HeadBone))
+                {
+                    const FQuat StandingBasis=FRotator(Pitch,BaseAim.Yaw,0.f).Quaternion()*FRotator(0.f,-90.f,0.f).Quaternion();
+                    const FQuat LookingForward=GetComponentQuat().Inverse()*StandingBasis*Ref.ReferenceComponentPose[HeadBone].GetRotation();
+                    const FQuat NeckTurn=LookingForward*Pose[HeadBone].GetRotation().Inverse();
+                    RotateBranch(Ref,Pose,TEXT("neck_01"),FQuat::Slerp(FQuat::Identity,NeckTurn,Blend*OpticalPose));
+                }
             }
-            const float StandingShoulder=SourcePistolPose ? 0.f : Pistol ? FMath::Lerp(40.f,45.f,WorldAimBlend):FMath::Lerp(25.f,30.f,WorldAimBlend);
-            const FQuat ShoulderTurn(Up,FMath::DegreesToRadians(FMath::Lerp(StandingShoulder,Pistol ? 15.f:FMath::Lerp(8.f,12.f,WorldAimBlend),Blend)));
-            RotateBranch(Ref,Pose,TEXT("clavicle_r"),ShoulderTurn);
+            const float StandingShoulder=SourcePistolPose ? 0.f : Pistol ? FMath::Lerp(40.f,45.f,WorldAimBlend):FMath::Lerp(14.f,16.f,WorldAimBlend);
+            const FQuat ShoulderTurn(Up,FMath::DegreesToRadians(FMath::Lerp(StandingShoulder,Pistol ? 15.f:FMath::Lerp(5.f,7.f,WorldAimBlend),Blend)));
+            const float CrouchWeight=M ? (1.f-Blend)*FMath::Clamp((92.5f-M->Locomotion.HalfHeight)/30.f,0.f,1.f) : 0.f;
+            const float RelaxShoulder=Pistol ? 0.f : CrouchWeight;
+            const FQuat ShoulderDrop(FVector::CrossProduct(Right,Up),FMath::DegreesToRadians(-14.f*RelaxShoulder));
+            RotateBranch(Ref,Pose,TEXT("clavicle_r"),ShoulderDrop*FQuat::Slerp(ShoulderTurn,FQuat::Identity,.75f*RelaxShoulder));
             RotateBranch(Ref,Pose,TEXT("clavicle_l"),ShoulderTurn);
+            if(RelaxShoulder>KINDA_SMALL_NUMBER)
+            {
+                const FVector ShoulderInset=(-Right*3.f-Up)*(Unit*RelaxShoulder);
+                const int32 Clavicle=Ref.FindBoneIndex(TEXT("clavicle_r"));
+                for(int32 Bone=0;Bone<Pose.Num();++Bone)
+                    if(Ref.InSubtree(Bone,Clavicle))
+                        Pose[Bone].AddToTranslation(ShoulderInset);
+            }
             FTransform Gun(GunRotation,FVector::ZeroVector,FVector(Data->WorldWeaponScale*Unit));
             // Neutral carry follows the upper-arm length, at right-elbow height.
             // The stock passes below the upper arm rather than through the chest.
@@ -461,7 +522,8 @@ void UERPostureMesh::FinalizeBoneTransform()
             const FVector StockXY(Data->WorldStockContact.X,Data->WorldStockContact.Y,0);
             const FVector NeutralOrigin=Ready-Gun.TransformVector(StockXY);
             const FVector AimedPocket=Pose[ShoulderR].GetLocation()+Aim*(7.f*Unit)-Right*(3.f*Unit)+Up*(5.f*Unit);
-            const FVector AimedOrigin=AimedPocket-Gun.TransformVector(Data->WorldStockContact);
+            const FVector OpticClearance=(Right*5.f+Aim*3.f-Up*11.5f)*(Unit*OpticalPose*(1.f-Blend));
+            const FVector AimedOrigin=AimedPocket+OpticClearance-Gun.TransformVector(Data->WorldStockContact);
             FVector PistolOrigin=ShoulderCentre+Aim*(36*Unit)-Up*(12*Unit*(1.f-Blend));
             if (SourcePistolPose)
             {
@@ -482,11 +544,18 @@ void UERPostureMesh::FinalizeBoneTransform()
             Gun.SetLocation(Pistol ? PistolOrigin : FMath::Lerp(NeutralOrigin,AimedOrigin,WorldAimBlend));
             const bool GroundedRifle=GroundedProne && !Pistol && Data->Payload==EERPayload::Bullet;
             if(GroundedRifle)
-                Gun.AddToTranslation((-Aim*5.f-Up*7.f)*(Blend*Unit));
-            if(C)
+                Gun.AddToTranslation((Aim*4.f-Up*7.f)*(Blend*Unit));
+            if (GroundedRifle && OpticalPose < 1.f)
             {
-                const FTransform WorldGun=ERWorldWeaponPose::ClearObstacles(*Data,*C,Gun*GetComponentTransform());
-                Gun=WorldGun.GetRelativeTransform(GetComponentTransform());
+                const FBox Bounds=Data->Mesh->GetBounds().GetBox().TransformBy(Gun*GetComponentTransform());
+                const double Lift=FMath::Max(0.,ProneFloorZ+.75-Bounds.Min.Z);
+                Gun.AddToTranslation(Up*(Lift*Unit*Blend*(1.f-OpticalPose)));
+            }
+            if (Blend > 0.f && OpticalPose > 0.f)
+            {
+                const FVector Eye=GetComponentTransform().InverseTransformPosition(C->GetPawnViewLocation());
+                const FVector Lens=Gun.TransformPosition(Data->IronSightOffset);
+                Gun.AddToTranslation(FVector::VectorPlaneProject(Eye-Lens,Aim)*(Blend*OpticalPose));
             }
             auto FitPalm=[&](bool LeftHand,FVector Contact,FQuat PalmRotation)
             {
@@ -495,7 +564,8 @@ void UERPostureMesh::FinalizeBoneTransform()
                 const FQuat Rotation=Gun.GetRotation()*PalmRotation*Socket->GetSocketLocalTransform().GetRotation().Inverse();
                 const FVector Wrist=Gun.TransformPosition(Contact)-Rotation.RotateVector(Socket->RelativeLocation*Pose[Hand].GetScale3D());
                 const int32 Upper=Ref.FindBoneIndex(LeftHand ? TEXT("upperarm_l"):TEXT("upperarm_r")),Lower=Ref.FindBoneIndex(LeftHand ? TEXT("lowerarm_l"):TEXT("lowerarm_r"));
-                FVector Bend=(LeftHand ? -Right:Right)*.65f-Up*.8f;
+                const float ElbowWidth=FMath::Lerp(.65f,LeftHand ? .23f : .48f,OpticalPose);
+                FVector Bend=(LeftHand ? -Right:Right)*ElbowWidth-Up*.8f;
                 if (SourcePistolPose)
                 {
                     const FVector SourceBend=LeftHand ? Data->WorldPistolLeftElbowPole : Data->WorldPistolRightElbowPole;
@@ -517,13 +587,12 @@ void UERPostureMesh::FinalizeBoneTransform()
                     const FVector AtHip = Shoulder + (Forward*8.f-Right*4.f-Up*46.f)*Unit;
                     const FVector BesideChest = Shoulder + (Forward*23.f-Right*9.f+Up*2.f)*Unit;
                     const FVector Target = FMath::Lerp(AtHip,BesideChest,Blend);
-                    const FVector Previous = (Pose[Wrist].GetLocation()-Pose[Elbow].GetLocation()).GetSafeNormal();
                     FVector Pole = -Forward*.8f-Right*.4f;
                     if (GroundedProne)
                         Pole = FMath::Lerp(Pole,GroundedArmPole(Shoulder,Pose[Elbow].GetLocation(),Pose[Wrist].GetLocation(),Target,Up,-Right,ElbowGround(true),C,GetComponentTransform(),ProneFloorZ),Blend);
                     FitLimb(Ref,Pose,TEXT("upperarm_l"),TEXT("lowerarm_l"),TEXT("hand_l"),Target,Pose[Wrist].GetRotation(),Pole);
                     const FVector Forearm = (Pose[Wrist].GetLocation()-Pose[Elbow].GetLocation()).GetSafeNormal();
-                    RotateBranch(Ref,Pose,TEXT("hand_l"),FQuat(Forearm,FMath::DegreesToRadians(90.f*(1.f-Blend)))*FQuat::FindBetweenNormals(Previous,Forearm));
+                    RestPistolHand(Ref,Pose,Wrist,Forearm,FMath::Lerp(Forward,-Right,Blend));
                 }
             }
             else
@@ -533,67 +602,6 @@ void UERPostureMesh::FinalizeBoneTransform()
                 Gun=ERWorldWeaponPose::Attachment(*Data,ParentScale)*PalmR->GetSocketLocalTransform()*Pose[RH];
                 Gun.SetScale3D(FVector(Data->WorldWeaponScale*Unit));
                 FitPalm(true,ERWorldWeaponPose::SupportContact(*Data,C ? C->GetTeamAppearance():PreviewAppearance),Data->WorldLeftPalmRotation.Quaternion());
-            }
-        }
-    }
-    if(Mesh && C && Data && !Data->bWorldReferencePose && !C->Health->bDead && !C->IsWeaponStowed() && Blend<1.f)
-    {
-        // The shared base clip is a two-hand aim: with a knife, grenade or
-        // Claymore it left the support arm locked straight ahead and the item
-        // crossed over the chest. Carry the item at the ribs and relax the
-        // empty arm. The grip on HandGrip_R itself is unchanged.
-        const auto& Ref=RigCache;auto& Pose=GetEditableComponentSpaceTransforms();
-        const float Unit=1.f/FMath::Max(.1f,float(GetComponentScale().X));
-        const FVector Up=GetComponentTransform().InverseTransformVectorNoScale(FVector::UpVector).GetSafeNormal();
-        const FVector Forward=GetComponentTransform().InverseTransformVectorNoScale(C->GetActorForwardVector()).GetSafeNormal();
-        const FVector Side=GetComponentTransform().InverseTransformVectorNoScale(C->GetActorRightVector()).GetSafeNormal();
-        auto Carry=[&](bool LeftHand,const FVector& Offset,const FVector& Pole,bool FollowForearm,float TwistDegrees)
-        {
-            const TCHAR* UpperName=LeftHand ? TEXT("upperarm_l"):TEXT("upperarm_r");
-            const TCHAR* LowerName=LeftHand ? TEXT("lowerarm_l"):TEXT("lowerarm_r");
-            const TCHAR* HandName=LeftHand ? TEXT("hand_l"):TEXT("hand_r");
-            const int32 Upper=Ref.FindBoneIndex(UpperName),Lower=Ref.FindBoneIndex(LowerName),Hand=Ref.FindBoneIndex(HandName);
-            if(!Pose.IsValidIndex(Upper) || !Pose.IsValidIndex(Lower) || !Pose.IsValidIndex(Hand))return;
-            const FVector Outward=LeftHand ? -Side:Side;
-            const FVector Target=Pose[Upper].GetLocation()+(Forward*Offset.X+Outward*Offset.Y+Up*Offset.Z)*Unit;
-            const FVector OldForearm=(Pose[Hand].GetLocation()-Pose[Lower].GetLocation()).GetSafeNormal();
-            FitLimb(Ref,Pose,UpperName,LowerName,HandName,FMath::Lerp(Pose[Hand].GetLocation(),Target,1.f-Blend),Pose[Hand].GetRotation(),
-                Forward*Pole.X+Outward*Pole.Y+Up*Pole.Z);
-            const FVector Wrist=Pose[Hand].GetLocation();
-            if(!FollowForearm)return;
-            const FVector Forearm=(Wrist-Pose[Lower].GetLocation()).GetSafeNormal();
-            const FQuat Follow=FQuat(Forearm,FMath::DegreesToRadians(TwistDegrees*(1.f-Blend)))*FQuat::FindBetweenNormals(OldForearm,Forearm);
-            for(int32 Bone=Hand;Bone<Pose.Num();++Bone)if(Ref.InSubtree(Bone,Hand))
-            {
-                Pose[Bone].SetLocation(Wrist+Follow.RotateVector(Pose[Bone].GetLocation()-Wrist));
-                Pose[Bone].SetRotation(Follow*Pose[Bone].GetRotation());
-            }
-        };
-        // The authored grip points the item forward in world space: keep that
-        // wrist rotation and only bring the right forearm to a low guard.
-        Carry(false,FVector(30,-10,-20),FVector(0.f,.7f,-.7f),false,0.f);
-        Carry(true,FVector(8,4,-46),FVector(-.8f,.4f,0.f),true,90.f);
-    }
-    if(Mesh && C && Data && !Data->bWorldReferencePose && !C->Health->bDead && !C->IsWeaponStowed())
-    {
-        const auto& Ref=RigCache;auto& Pose=GetEditableComponentSpaceTransforms();
-        const auto* Grip=Mesh->FindSocket(TEXT("HandGrip_R"));
-        const int32 Hand=Grip ? Ref.FindBoneIndex(Grip->BoneName):INDEX_NONE;
-        if(Pose.IsValidIndex(Hand))
-        {
-            const FTransform Attachment=Data->GripTransform*Grip->GetSocketLocalTransform();
-            const FTransform Gun=Attachment*Pose[Hand]*GetComponentTransform();
-            const FTransform Clear=ERWorldWeaponPose::ClearObstacles(*Data,*C,Gun);
-            if(!Clear.Equals(Gun,.01f))
-            {
-                const FTransform Wrist=Attachment.Inverse()*Clear.GetRelativeTransform(GetComponentTransform());
-                const FVector Up=GetComponentTransform().InverseTransformVectorNoScale(FVector::UpVector).GetSafeNormal();
-                const FVector Side=GetComponentTransform().InverseTransformVectorNoScale(C->GetActorRightVector()).GetSafeNormal();
-                FVector Bend=Side*.65f-Up*.8f;
-                const int32 Upper=Ref.FindBoneIndex(TEXT("upperarm_r")),Lower=Ref.FindBoneIndex(TEXT("lowerarm_r"));
-                if(GroundedProne && Pose.IsValidIndex(Upper) && Pose.IsValidIndex(Lower))
-                    Bend=FMath::Lerp(Bend,GroundedArmPole(Pose[Upper].GetLocation(),Pose[Lower].GetLocation(),Pose[Hand].GetLocation(),Wrist.GetLocation(),Up,Side,ElbowGround(false),C,GetComponentTransform(),ProneFloorZ),Blend);
-                FitLimb(Ref,Pose,TEXT("upperarm_r"),TEXT("lowerarm_r"),TEXT("hand_r"),Wrist.GetLocation(),Wrist.GetRotation(),Bend);
             }
         }
     }

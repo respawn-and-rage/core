@@ -56,7 +56,12 @@ public:
     float GetRecoveryRemaining() const;
     float GetStaminaFraction() const;
     float GetEyeOffset() const;
+    FVector GetLocalEyePosition() const;
+    // The upright movement capsule supports the torso when lying down.
+    static constexpr float ProneBodyCentreX = -10.f;
     void ApplyPosturePresentation();
+    virtual void FindFloor(const FVector& CapsuleLocation, FFindFloorResult& OutFloorResult, bool bCanUseCachedLocation,
+        const FHitResult* DownwardSweepResult = nullptr) const override;
     bool HasProneClearance(const FVector& Position, const FQuat& Rotation, float Blend) const;
     FRotator ConstrainProneRotation(const FRotator& Rotation) const;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Props) const override;
@@ -97,6 +102,7 @@ public:
     virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
     bool CanClimbLadder() const;
     bool IsWeaponAtLadder() const;
+    bool IsWeaponAtRock() const;
     bool ShouldLowerWeaponForLedge() const;
     class AERLadder* FindLadder(bool Entry=false) const;
     float LadderSpeed() const;

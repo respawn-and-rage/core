@@ -119,6 +119,7 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USkeletalMeshComponent> FirstPersonBody;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USkeletalMeshComponent> FirstPersonRifle;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USkeletalMeshComponent> WorldRifle;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<class UBoxComponent> HeldWeaponClearance;
     UPROPERTY(VisibleAnywhere) TObjectPtr<USkeletalMeshComponent> FirstPersonSight;
     UPROPERTY(VisibleAnywhere) TObjectPtr<USkeletalMeshComponent> WorldSight;
     UPROPERTY(VisibleAnywhere) TObjectPtr<class UStaticMeshComponent> TeamMarker;
@@ -155,6 +156,7 @@ public:
     virtual void UnPossessed() override;
     virtual void OnRep_Controller() override;
     const TArray<FERDamageVisual>& GetDamageVisuals() const { return DamageVisuals; }
+    virtual FVector GetPawnViewLocation() const override;
     virtual FRotator GetViewRotation() const override;
     void AddWeaponRecoil(const FVector2D& Impulse);
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Arsenal") TArray<TObjectPtr<class UERWeaponData>> Arsenal;

@@ -11,6 +11,7 @@
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/Character.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/BoxComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Misc/ConfigCacheIni.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -226,7 +227,7 @@ bool UERMovement::FindLedge(FVector& Destination, float& Height, double Approach
     FHitResult Wall, Top;
     // A short wall feeler prevents mounting distant blocks or ordinary stairs.
     if (!GetWorld()->LineTraceSingleByChannel(Wall, Feet + FVector(0,0,35), Feet + FVector(0,0,35) + Forward*FMath::Max(Radius+25.0,ApproachReach), ECC_Visibility, Params)) return false;
-    if (FMath::Abs(Wall.ImpactNormal.Z) > .2f) return false;
+    if (Cast<APawn>(Wall.GetActor()) || FMath::Abs(Wall.ImpactNormal.Z) > .2f) return false;
     auto SampleTop = [&](float Along,FHitResult& Hit)
     {
         const FVector P=Feet+Forward*Along;
@@ -439,12 +440,28 @@ void UERMovement::UpdatePosture(float DeltaSeconds)
     CharacterOwner->bIsCrouched = !LowerToProne && Next < 92.f;
     ApplyPosturePresentation();
 }
+void UERMovement::FindFloor(const FVector& CapsuleLocation,FFindFloorResult& OutFloorResult,bool bCanUseCachedLocation,const FHitResult* DownwardSweepResult) const
+{
+    Super::FindFloor(CapsuleLocation,OutFloorResult,bCanUseCachedLocation,DownwardSweepResult);
+    if(!IsProne() || !OutFloorResult.IsWalkableFloor() || !CharacterOwner) return;
+    const auto* Capsule=CharacterOwner->GetCapsuleComponent();
+    // The rim of the upright capsule can perch beyond a windowsill after the
+    // torso has crossed it. Confirm support under the torso in that case.
+    const float Radius=Capsule->GetScaledCapsuleRadius()*.4f;
+    if(FVector::DistSquared2D(CapsuleLocation,OutFloorResult.HitResult.ImpactPoint)<=Radius*Radius) return;
+    FHitResult Support;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(ERProneFloor),false,CharacterOwner);
+    const float Depth=Capsule->GetScaledCapsuleHalfHeight()+FMath::Max(OutFloorResult.GetDistanceToFloor(),0.f)+MAX_FLOOR_DIST;
+    if(!GetWorld()->SweepSingleByChannel(Support,CapsuleLocation,CapsuleLocation-FVector::UpVector*(Depth-Radius),
+        FQuat::Identity,Capsule->GetCollisionObjectType(),FCollisionShape::MakeSphere(Radius),Query) || !IsWalkable(Support))
+        OutFloorResult.Clear();
+}
 bool UERMovement::HasProneClearance(const FVector& Position, const FQuat& Rotation, float Blend) const
 {
     if (!CharacterOwner || Blend <= 0.f) return true;
     const auto* Capsule = CharacterOwner->GetCapsuleComponent();
     const float Scale = Capsule->GetShapeScale();
-    const FVector Centre = Position + Rotation.RotateVector(FVector(30.f * Blend, 0, 35.f - Capsule->GetUnscaledCapsuleHalfHeight()) * Scale);
+    const FVector Centre = Position + Rotation.RotateVector(FVector(ProneBodyCentreX * Blend, 0, 35.f - Capsule->GetUnscaledCapsuleHalfHeight()) * Scale);
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ERProneClearance), false, CharacterOwner);
     for(float Side : {-5.f,0.f,5.f})
         if(GetWorld()->OverlapBlockingTestByChannel(Centre+Rotation.RotateVector(FVector(0,Side*Blend*Scale,0)),
@@ -473,13 +490,14 @@ bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& Ne
     const FQuat Rotation = ConstrainProneRotation(NewRotation.Rotator()).Quaternion();
     const auto* Capsule = CharacterOwner->GetCapsuleComponent();
     const float Scale = Capsule->GetShapeScale(), Blend = Locomotion.ProneBlend;
-    const FVector Centre = UpdatedComponent->GetComponentLocation() + Rotation.RotateVector(FVector(30.f * Blend,0,35.f-Capsule->GetUnscaledCapsuleHalfHeight()) * Scale);
+    const FVector Centre = UpdatedComponent->GetComponentLocation() + Rotation.RotateVector(FVector(ProneBodyCentreX * Blend,0,35.f-Capsule->GetUnscaledCapsuleHalfHeight()) * Scale);
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ERProneMove), false, CharacterOwner);
     FHitResult BodyHit;
     bool Blocked=false;
     const auto* Player = Cast<AERCharacter>(CharacterOwner);
     const auto* Data = Player && Player->Weapon ? Player->Weapon->Data.Get() : nullptr;
-    if (Data && Data->Mesh && Data->bWorldReferencePose && !Player->IsWeaponStowed() && !IsWeaponAtLadder() && !Player->Health->bDead)
+    const bool HoldingWeapon=Data && Data->Mesh && !Player->Health->bDead && !Player->IsWeaponStowed();
+    if (HoldingWeapon && Data->bWorldReferencePose)
     {
         const FVector Forward = Rotation.GetForwardVector();
         const auto Bounds = Data->Mesh->GetBounds();
@@ -487,7 +505,7 @@ bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& Ne
         // Reserve the horizontal space occupied by the ready weapon. The box
         // begins in front of the torso and stays above the floor during sweeps.
         const double Start = 20.0 * Scale;
-        const double End = FMath::Max(Start+8.0, FMath::Lerp(52.0,115.0,double(Blend))*Scale + MuzzleReach);
+        const double End = FMath::Max(Start+8.0, FMath::Lerp(52.0,ProneBodyCentreX+85.0,double(Blend))*Scale + MuzzleReach);
         const FVector WeaponCentre = UpdatedComponent->GetComponentLocation() + Forward*((Start+End)*.5)
             + FVector::UpVector*(FMath::Lerp(39.5,25.0-Capsule->GetUnscaledCapsuleHalfHeight(),double(Blend)))*Scale;
         FHitResult Cover;
@@ -500,6 +518,35 @@ bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& Ne
             Blocked=true;
         }
     }
+    // Only held weapons answer this channel. Movement toward a stationary
+    // player's gun must stop even when the approaching pawn has empty hands.
+    auto SweepClearance=[&](const FVector& Start,const FQuat& Orientation,const FCollisionShape& Shape,ECollisionChannel Channel)
+    {
+        FHitResult Hit;
+        const bool Contact=Channel==ECC_GameTraceChannel2
+            ? GetWorld()->SweepSingleByObjectType(Hit,Start,Start+Delta,Orientation,FCollisionObjectQueryParams(Channel),Shape,Query)
+            : GetWorld()->SweepSingleByChannel(Hit,Start,Start+Delta,Orientation,Channel,Shape,Query);
+        const bool TrailingFloor = Blend > .5f && IsFalling() && Delta.Z < 0 && IsWalkable(Hit) &&
+            !IsWithinEdgeTolerance(UpdatedComponent->GetComponentLocation(),Hit.ImpactPoint,Capsule->GetScaledCapsuleRadius());
+        if(Contact && !TrailingFloor &&
+            FVector::DotProduct(Delta,Hit.ImpactNormal)<-UE_KINDA_SMALL_NUMBER && (!Blocked || Hit.Time<BodyHit.Time))
+        {
+            BodyHit=Hit;
+            BodyHit.Location-=Start-UpdatedComponent->GetComponentLocation();
+            Blocked=true;
+        }
+    };
+    if(!Delta.IsNearlyZero())
+    {
+        SweepClearance(UpdatedComponent->GetComponentLocation(),Rotation,Capsule->GetCollisionShape(),ECC_GameTraceChannel2);
+        if(HoldingWeapon && Player->HeldWeaponClearance->IsQueryCollisionEnabled())
+        {
+            const auto* Box=Player->HeldWeaponClearance.Get();
+            const auto Shape=FCollisionShape::MakeBox(Box->GetScaledBoxExtent());
+            SweepClearance(Box->GetComponentLocation(),Box->GetComponentQuat(),Shape,Capsule->GetCollisionObjectType());
+            SweepClearance(Box->GetComponentLocation(),Box->GetComponentQuat(),Shape,ECC_GameTraceChannel2);
+        }
+    }
     if (Blend>0.f)
     for(float Side : {-5.f,0.f,5.f})
     {
@@ -507,7 +554,10 @@ bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& Ne
         FHitResult Candidate;
         if(GetWorld()->SweepSingleByChannel(Candidate,SideCentre,SideCentre+Delta,
             Rotation*FRotator(90,0,0).Quaternion(),Capsule->GetCollisionObjectType(),
-            FCollisionShape::MakeCapsule(32.f*Scale,(32.f+83.f*Blend)*Scale),Query) && (!Blocked || Candidate.Time<BodyHit.Time))
+            FCollisionShape::MakeCapsule(32.f*Scale,(32.f+83.f*Blend)*Scale),Query) &&
+            !(IsFalling() && Delta.Z < 0 && IsWalkable(Candidate) &&
+              !IsWithinEdgeTolerance(UpdatedComponent->GetComponentLocation(),Candidate.ImpactPoint,Capsule->GetScaledCapsuleRadius())) &&
+            (!Blocked || Candidate.Time<BodyHit.Time))
         {
             BodyHit=Candidate;
             BodyHit.Location-=SideCentre-UpdatedComponent->GetComponentLocation();
@@ -531,14 +581,18 @@ float UERMovement::GetEyeOffset() const
     // Feet stay fixed. The eye and camera share this physical offset, including transitions.
     const float H = Locomotion.HalfHeight;
     return H >= 62.5f ? FMath::GetMappedRangeValueClamped(FVector2D(62.5f,92.5f), FVector2D(50.f,77.5f), H) :
-        FMath::GetMappedRangeValueClamped(FVector2D(34.f,62.5f), FVector2D(11.f,50.f), H);
+        FMath::GetMappedRangeValueClamped(FVector2D(34.f,62.5f), FVector2D(8.f,50.f), H);
+}
+FVector UERMovement::GetLocalEyePosition() const
+{
+    return FVector((ProneBodyCentreX + 83.f) * Locomotion.ProneBlend, 12.f * Locomotion.ProneBlend, GetEyeOffset());
 }
 void UERMovement::ApplyPosturePresentation()
 {
     auto* C = Cast<AERCharacter>(CharacterOwner);
     if (!C) return;
     C->BaseEyeHeight = GetEyeOffset();
-    C->Camera->SetRelativeLocation(FVector(0,0,C->BaseEyeHeight));
+    C->Camera->SetRelativeLocation(GetLocalEyePosition());
     const float Blend = Locomotion.ProneBlend;
     C->ProneHitVolume->SetCollisionEnabled(Blend > .5f && !C->Health->bDead ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
     // FeetOffset seats the idle clip on the capsule bottom. Walking hovers that bottom
@@ -558,7 +612,7 @@ void UERMovement::ApplyPosturePresentation()
     }
     const float CrouchFraction=FMath::Clamp((92.5f-Locomotion.HalfHeight)/30.f,0.f,1.f);
     const float StandingOrCrouchingZ=FeetOffset+92.5f-Locomotion.HalfHeight+CrouchFraction*CachedCrouchFloorOffset;
-    const FVector MeshLocation = FMath::Lerp(FVector(0,0,StandingOrCrouchingZ), FVector(-55,0,-18+FMath::Clamp(CachedProneFloorOffset,0.f,30.f)), Blend);
+    const FVector MeshLocation = FMath::Lerp(FVector(0,0,StandingOrCrouchingZ), FVector(ProneBodyCentreX-85.f,0,-18+FMath::Clamp(CachedProneFloorOffset,0.f,30.f)), Blend);
     const FQuat Rotation = FQuat(FVector::YAxisVector, Blend * PI * .5f) * FRotator(0,-90,0).Quaternion();
     C->GetMesh()->SetRelativeLocationAndRotation(MeshLocation, Rotation);
     C->CacheInitialMeshOffset(MeshLocation, Rotation.Rotator());
@@ -647,6 +701,17 @@ bool UERMovement::ShouldLowerWeaponForLedge() const
     FVector Destination;
     float Height;
     return FindLedge(Destination, Height, Reach + 5.0);
+}
+
+bool UERMovement::IsWeaponAtRock() const
+{
+    const auto* Player=Cast<AERCharacter>(CharacterOwner);
+    const auto* Data=Player && Player->Weapon ? Player->Weapon->Data.Get() : nullptr;
+    if(!Data || !Data->Mesh || !CanClimbLadder() || !IsMovingOnGround())return false;
+    const auto Bounds=Data->Mesh->GetBounds();
+    const double Reach=52.+FMath::Max(0.,Bounds.Origin.X+Bounds.BoxExtent.X-Data->WorldStockContact.X)*Data->WorldWeaponScale;
+    FHitResult Rock;
+    return FindRockClimbFace(Player->GetActorForwardVector(),FMath::Max(1.,Reach-Player->GetCapsuleComponent()->GetScaledCapsuleRadius()),Rock) && !IsWalkable(Rock);
 }
 
 bool UERMovement::IsWeaponAtLadder() const

@@ -5,6 +5,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
@@ -435,7 +436,8 @@ void AERMovementProbe::Tick(float DeltaTime)
             {
                 FVector Eye; FRotator View; Client->GetActorEyesViewPoint(Eye,View);
                 FHitResult BodyHit;
-                const FVector BodyCenter = Client->GetActorLocation() + Client->GetActorQuat().RotateVector(FVector(100,0,-9));
+                FVector BodyCenter=Client->GetMesh()->GetSocketLocation(TEXT("head"));
+                BodyCenter.Z=Client->ProneHitVolume->GetComponentLocation().Z;
                 const FVector Across = Client->GetActorRightVector()*100;
                 GetWorld()->LineTraceSingleByChannel(BodyHit,BodyCenter-Across,BodyCenter+Across,ECC_GameTraceChannel1);
                 Check(BodyHit.GetActor()==Client && BodyHit.GetComponent()==Client->ProneHitVolume,TEXT("prone head/body beyond movement capsule remains hittable"));

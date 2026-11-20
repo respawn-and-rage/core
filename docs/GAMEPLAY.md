@@ -80,7 +80,9 @@ with normal collision before starting the mantle.
 Prone reserves a horizontal body footprint before lowering. Movement sweeps that
 footprint as well as the central capsule; turns sample intervening orientations
 to stop the head and feet entering nearby cover. These checks run on the predicted
-owner and authority paths. Weapon presentation checks are in [WEAPONS](WEAPONS.md).
+owner and authority paths. The torso supports the character on ledges. Feet trailing over a sill
+cannot hold the body up after its centre moves past the edge. The prone camera and the server
+viewpoint share the eye at the head end of the footprint. Weapon presentation checks are in [WEAPONS](WEAPONS.md).
 
 Ladders use custom movement mode 2 (1 is mantle, 3 is the ladder-to-roof transition).
 W/S climbs, Space detaches. Pistols, knives and hand grenades stay usable; other
@@ -115,9 +117,9 @@ double-tap W or hold E sprint, Ctrl/C crouch and prone, R reload, 1–8 / F / G 
 wheel select (the wheel has a 250ms quiet period), Tab scoreboard, Esc menu, P screenshots,
 X weapon flashlight. It starts on when a player spawns in a night match. The narrow
 20m cone follows the equipped firearm, pauses while the weapon is stowed and has no dynamic shadows.
-P saves the current viewport (including HUD) plus front, right, left, back and top
-views of the possessed character as PNGs at the viewport resolution. The screen is
-captured after rendering through Unreal/Slate. External views render over successive
+P saves the visible game viewport and HUD as `screen.png`, plus front, right, left,
+back and top PNGs of the possessed character at the viewport resolution. The screen
+capture uses the visible pixel bounds of the rendered window. External views render over successive
 frames with the main view's resolution scaling and post-processing. LDR capture
 targets use linear storage with explicit display gamma to avoid a second sRGB
 encoding when writing the PNG. External views use the character facing at P,

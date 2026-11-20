@@ -1,6 +1,7 @@
 #include "ERReferenceWeaponProbe.h"
 #include "ERShotTrace.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Kismet/GameplayStatics.h"
 #include "ERCharacter.h"
@@ -224,8 +225,9 @@ void AERReferenceWeaponProbe::Tick(float DeltaTime)
             if(ThumbPoints.Num()>=Count)
             {
                 for(int32 I=ThumbPoints.Num()-Count;I<ThumbPoints.Num();++I)ThumbLocal+=ThumbPoints[I]/Count;
-                const FVector Contact=AERCharacter::GetWeaponSurfaceContact(H->Weapon->Data->Mesh,FVector(-1.5,-100,3.8),FVector(-1.5,100,3.8),H->Weapon->Data->WeaponIdleAnimation)+FVector(0,-.35,0);
-                Check(FVector::Distance(H->FirstPersonBody->GetSocketTransform(TEXT("thumb_03_r")).TransformPosition(ThumbLocal),Gun.TransformPosition(Contact))<.05,TEXT("runtime_pistol_thumb_wraps_grip"));
+                const FVector Tip=Gun.InverseTransformPosition(H->FirstPersonBody->GetSocketTransform(TEXT("thumb_03_r")).TransformPosition(ThumbLocal));
+                const FVector Joint=Gun.InverseTransformPosition(H->FirstPersonBody->GetBoneLocation(TEXT("thumb_02_r")));
+                Check(Tip.X>Joint.X && Tip.Z<Joint.Z && Tip.Y<0.,TEXT("runtime_pistol_thumb_points_down_on_grip_flank"));
             }
             else Check(false,TEXT("runtime_pistol_thumb_geometry_available"));
 #endif
@@ -650,8 +652,56 @@ void AERReferenceWeaponProbe::TickScopes()
         }
         Check(Found,Phase==121?TEXT("real_scoped_launcher_has_fifty_percent_more_horizontal_range"):TEXT("real_launcher_exit_restores_ordinary_launch"));
     }
+    if(Phase==124)
+    {
+        auto* Target=CastChecked<AERCharacter>(Client->GetPawn());
+        Target->TeleportTo(FVector(20400,0,5000),FRotator(0,180,0));
+        Target->GetCharacterMovement()->DisableMovement();
+    }
     if(Phase==125)
     {
+        auto* Shooter=CastChecked<AERCharacter>(Host->GetPawn());
+        auto* Movement=CastChecked<UERMovement>(Shooter->GetCharacterMovement());
+        Shooter->TeleportTo(FVector(20000,0,5000),FRotator::ZeroRotator);
+        Host->SetControlRotation(FRotator::ZeroRotator);
+        Movement->Locomotion.HalfHeight=34;
+        Movement->Locomotion.ProneBlend=1;
+        Shooter->GetCapsuleComponent()->SetCapsuleHalfHeight(34);
+        Movement->ApplyPosturePresentation();
+        Shooter->ServerSelectWeapon(5);
+        auto* Rifle=Shooter->Weapon.Get();
+        Rifle->ClearScope();
+        Rifle->ServerCycleScope();
+        auto* Target=CastChecked<AERCharacter>(Client->GetPawn());
+        auto* Head=Target->GetMesh()->GetBodyInstance(TEXT("head"));
+        Check(Head!=nullptr,TEXT("scope_fixture_has_head_hit_body"));
+        if(Head)
+        {
+            const FVector HeadCentre=Head->GetCOMPosition();
+            const FVector EyeOffset=Shooter->GetPawnViewLocation()-Shooter->GetActorLocation();
+            Shooter->SetActorLocation(HeadCentre-FVector(180,0,0)-EyeOffset,false,nullptr,ETeleportType::TeleportPhysics);
+            Movement->DisableMovement();
+            const FVector Eye=Shooter->GetPawnViewLocation();
+            Host->SetControlRotation((HeadCentre-Eye).Rotation()-Shooter->GetRecoilRotation());
+            auto* Sill=GetWorld()->SpawnActor<AActor>();
+            auto* Box=NewObject<UBoxComponent>(Sill);
+            Sill->SetRootComponent(Box);
+            Box->SetBoxExtent(FVector(5,50,50));
+            Box->SetCollisionProfileName(TEXT("BlockAll"));
+            Box->RegisterComponent();
+            Box->SetWorldLocation(Eye+FVector(160,0,-54));
+            const int32 Ammo=Rifle->MagazineAmmo;
+            Rifle->StartFire(); Rifle->StopFire();
+            const auto* Hit=Rifle->LastShotPelletHits.IsEmpty() ? nullptr : &Rifle->LastShotPelletHits[0];
+            UE_LOG(LogTemp,Display,TEXT("ER_SCOPED_SILL eye=%s head=%s trace=%s impact=%s actor=%s bone=%s ammo=%d/%d"),
+                *Eye.ToCompactString(),*HeadCentre.ToCompactString(),*Rifle->LastShotTraceStart.ToCompactString(),
+                *Rifle->LastShotTraceEnd.ToCompactString(),*GetNameSafe(Hit ? Hit->GetActor():nullptr),
+                Hit ? *Hit->BoneName.ToString():TEXT("none"),Ammo,Rifle->MagazineAmmo);
+            Check(Rifle->MagazineAmmo==Ammo-1 && Rifle->LastShotTraceStart.Equals(Eye,.1) &&
+                Hit && Hit->GetActor()==Target && ERWeaponBallistics::ZoneForBone(Hit->BoneName)==ERWeaponBallistics::EHitZone::Head,
+                TEXT("prone_scoped_shot_clears_sill_from_rendered_eye"));
+            Sill->Destroy();
+        }
         UE_LOG(LogTemp,Display,TEXT("ER_REFERENCE_COMPLETE result=%s"),Failed?TEXT("FAIL"):TEXT("PASS"));
         FPlatformMisc::RequestExitWithStatus(false,Failed?1:0);return;
     }

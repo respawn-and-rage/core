@@ -164,9 +164,10 @@ public:
     double ScreenshotNoticeUntil = 0;
     UFUNCTION(Exec) void CapturePlayerScreenshots();
     void TickPlayerScreenshots();
+    void CaptureRenderedScreen(FViewport* RenderedViewport);
     void FinishPlayerScreenshots();
     UPROPERTY(Transient) TObjectPtr<class ASceneCapture2D> ScreenshotCamera;
-    FDelegateHandle ScreenshotProcessedHandle;
+    FDelegateHandle ScreenshotRenderedHandle;
     TArray<FTransform> ScreenshotViews;
     int32 ScreenshotIndex = 0, SavedScreenshotCount = 0;
     uint64 ScreenshotReadFrame = 0;

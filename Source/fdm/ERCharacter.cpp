@@ -1,4 +1,5 @@
 #include "ERCharacter.h"
+#include "Components/BoxComponent.h"
 #include "ERWounds.h"
 #include "ERWorldWeaponPose.h"
 #include "ERClaymore.h"
@@ -329,7 +330,7 @@ AERCharacter::AERCharacter(const FObjectInitializer& ObjectInitializer)
     ProneHitVolume = CreateDefaultSubobject<UCapsuleComponent>(TEXT("ProneHitVolume"));
     ProneHitVolume->SetupAttachment(GetCapsuleComponent());
     ProneHitVolume->InitCapsuleSize(22,105);
-    ProneHitVolume->SetRelativeLocation(FVector(30,0,-9));
+    ProneHitVolume->SetRelativeLocation(FVector(UERMovement::ProneBodyCentreX,0,-9));
     ProneHitVolume->SetRelativeRotation(FRotator(90,0,0));
     ProneHitVolume->SetCollisionObjectType(ECC_Pawn);
     ProneHitVolume->SetCollisionResponseToAllChannels(ECR_Ignore);
@@ -366,6 +367,13 @@ AERCharacter::AERCharacter(const FObjectInitializer& ObjectInitializer)
     WorldSight->SetupAttachment(WorldRifle); WorldSight->SetOwnerNoSee(true);
     for (auto* Sight : {FirstPersonSight.Get(), WorldSight.Get()})
     { Sight->SetCollisionEnabled(ECollisionEnabled::NoCollision); Sight->SetCastShadow(false); }
+    HeldWeaponClearance=CreateDefaultSubobject<UBoxComponent>(TEXT("HeldWeaponClearance"));
+    HeldWeaponClearance->SetupAttachment(WorldRifle);
+    HeldWeaponClearance->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    HeldWeaponClearance->SetCollisionResponseToAllChannels(ECR_Ignore);
+    HeldWeaponClearance->SetCollisionObjectType(ECC_GameTraceChannel2);
+    HeldWeaponClearance->SetGenerateOverlapEvents(false);
+    HeldWeaponClearance->SetCanEverAffectNavigation(false);
     WorldRifle->SetOwnerNoSee(true);
     WorldRifle->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     FirstPersonMuzzleFlash = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FirstPersonMuzzleFlash"));
@@ -417,12 +425,12 @@ AERCharacter::AERCharacter(const FObjectInitializer& ObjectInitializer)
 void AERCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
     Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
-    Camera->SetRelativeLocation(FVector(0,0,BaseEyeHeight));
+    Camera->SetRelativeLocation(CastChecked<UERMovement>(GetCharacterMovement())->GetLocalEyePosition());
 }
 void AERCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
     Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
-    Camera->SetRelativeLocation(FVector(0,0,BaseEyeHeight));
+    Camera->SetRelativeLocation(CastChecked<UERMovement>(GetCharacterMovement())->GetLocalEyePosition());
 }
 void AERCharacter::BeginPlay()
 {
@@ -634,6 +642,8 @@ void AERCharacter::Tick(float DeltaTime)
     FirstPersonRifle->SetVisibility(Weapon && !bOptic && !Health->bDead && !(Movement->bHighClimb || bHideStowed) && !bHideGrenade);
     WorldRifle->SetVisibility(Weapon && !bStowed && !Health->bDead && (bReadyToThrow || !(Weapon && Weapon->IsGrenadeHandHidden())));
     FirstPersonSight->SetVisibility(!bOptic && !Health->bDead && !(Movement->bHighClimb || bHideStowed) && AppliedWeaponData && AppliedWeaponData->SightMesh);
+    HeldWeaponClearance->SetCollisionEnabled(WorldRifle->GetVisibleFlag() && AppliedWeaponData && AppliedWeaponData->Mesh
+        ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
     WorldSight->SetVisibility(!Health->bDead && !bStowed && AppliedWeaponData && AppliedWeaponData->SightMesh);
     UpdateWeaponLight(bStowed || Movement->bHighClimb);
     const double FlashRemaining = MuzzleFlashUntil - GetWorld()->GetTimeSeconds();
@@ -839,6 +849,10 @@ FRotator AERCharacter::GetEffectiveAimRotation() const
     FRotator View=(Super::GetViewRotation()+Recoil).GetNormalized();
     if(!Recoil.IsNearlyZero())View.Pitch=FMath::Clamp(View.Pitch,-89.f,89.f);
     return View;
+}
+FVector AERCharacter::GetPawnViewLocation() const
+{
+    return Camera ? Camera->GetComponentLocation() : Super::GetPawnViewLocation();
 }
 FRotator AERCharacter::GetViewRotation() const { return GetEffectiveAimRotation(); }
 void AERCharacter::AddWeaponRecoil(const FVector2D& Impulse)
@@ -1404,9 +1418,9 @@ bool AERCharacter::CanHoldWeaponOnLadder() const
 bool AERCharacter::IsWeaponStowed() const
 {
     const auto* M=Cast<UERMovement>(GetCharacterMovement());
-    return Weapon && M && (M->IsRockClimbing() || (!CanHoldWeaponOnLadder() &&
+    return Weapon && M && (M->IsRockClimbing() || M->IsWeaponAtRock() || M->IsWeaponAtLadder() || (!CanHoldWeaponOnLadder() &&
         (M->IsOnLadder() || (M->IsMantling() && M->CustomMovementMode==3) ||
-            M->IsWeaponAtLadder() || M->ShouldLowerWeaponForLedge())));
+            M->ShouldLowerWeaponForLedge())));
 }
 void AERCharacter::ServerSelectWeapon_Implementation(int32 Slot)
 {
@@ -1508,6 +1522,12 @@ void AERCharacter::UpdateWeaponPresentation()
     // Authored FPS translations are baked into the owned Animation-mode rig.
     // SetDisableRetargeting is an editor debugging flag: it forces raw curve
     // sampling and asserts in cooked games, where raw animation data is absent.
+    if(Data != AppliedWeaponData)
+    {
+        const auto Bounds=Data->Mesh->GetBounds();
+        HeldWeaponClearance->SetRelativeLocation(Bounds.Origin);
+        HeldWeaponClearance->SetBoxExtent(Bounds.BoxExtent.ComponentMax(FVector(1)));
+    }
     if (Data == AppliedWeaponData)
     {
         if (!Weapon->bReloading)

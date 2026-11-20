@@ -605,6 +605,12 @@ bool FERRockClimbTest::RunTest(const FString&)
     Approach(65.,Map->GetLayout().ArenaSize.X*.5-300.);
     Move(Climb,1);
     TestFalse(TEXT("the boundary cannot be climbed"),Movement->IsRockClimbing());
+    Pawn->Weapon->Data=LoadObject<UERWeaponData>(nullptr,TEXT("/Game/EclipseRecoil/Weapons/Sketchfab/Assault/DA_Assault"));
+    Approach(65.);
+    Movement->SetMovementMode(MOVE_Walking);
+    TestTrue(TEXT("The rifle is stowed on approach before attaching to the rock"),Pawn->IsWeaponStowed());
+    Pawn->AddActorWorldOffset(FVector(-400,0,0));
+    TestFalse(TEXT("Leaving the rock restores the rifle"),Pawn->IsWeaponStowed());
     return !HasAnyErrors();
 }
 #endif

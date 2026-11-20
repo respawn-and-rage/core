@@ -1,7 +1,9 @@
 #include "ERCharacter.h"
 #include "ERMovement.h"
+#include "Camera/CameraComponent.h"
 #include "ERWeapon.h"
-#include "ERWorldWeaponPose.h"
+#include "Components/BoxComponent.h"
+#include "ERLadder.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
@@ -65,7 +67,28 @@ bool FERBodyClearanceTest::RunTest(const FString&)
     Pawn->GetCapsuleComponent()->SetCapsuleHalfHeight(34);
     Move->Locomotion.HalfHeight=34;Move->Locomotion.ProneBlend=1;
     TestTrue(TEXT("Lying footprint clears flat floor"),Move->HasProneClearance(Pawn->GetActorLocation(),FQuat::Identity,1));
-    auto* Wall=Box(FVector(170,0,100),FVector(10,400,200));
+    Move->ApplyPosturePresentation();
+    TestTrue(TEXT("Prone view is at the head end of the body"),Pawn->GetPawnViewLocation().X>50);
+    FVector Eye; FRotator Sight;
+    Pawn->GetActorEyesViewPoint(Eye,Sight);
+    TestTrue(TEXT("Server eyes and first-person camera coincide"),Eye.Equals(Pawn->Camera->GetComponentLocation(),.01));
+    // The edge ends at x=0. The feet are still on the sill while the torso is beyond it.
+    Box(FVector(-100,-700,175),FVector(200,200,50));
+    FFindFloorResult Floor;
+    Pawn->SetActorLocation(FVector(-15,-700,236.15));
+    Move->FindFloor(Pawn->GetActorLocation(),Floor,false);
+    TestTrue(TEXT("Torso on the sill supports a prone pawn"),Floor.IsWalkableFloor());
+    Pawn->SetActorLocation(FVector(24,-700,236.15));
+    Move->FindFloor(Pawn->GetActorLocation(),Floor,false);
+    TestFalse(TEXT("A trailing capsule rim cannot balance the torso beyond the sill"),Floor.IsWalkableFloor());
+    Pawn->SetActorLocation(FVector(45,-700,236.15));
+    Move->SetMovementMode(MOVE_Falling);
+    FHitResult EdgeHit;
+    Move->MoveUpdatedComponent(FVector(2,0,-18),FQuat::Identity,true,&EdgeHit);
+    TestTrue(TEXT("Unsupported prone torso drops past the sill while feet trail"),Pawn->GetActorLocation().Z<220);
+    Pawn->SetActorLocation(FVector(0,0,36.15));
+    Move->SetMovementMode(MOVE_Walking);
+    auto* Wall=Box(FVector(130,0,100),FVector(10,400,200));
     FHitResult Hit;
     Move->MoveUpdatedComponent(FVector(100,0,0),FQuat::Identity,true,&Hit);
     TestTrue(TEXT("Head stops before wall outside central capsule"),Hit.bBlockingHit && Pawn->GetActorLocation().X<31);
@@ -79,15 +102,46 @@ bool FERBodyClearanceTest::RunTest(const FString&)
     for(const TCHAR* Key : {TEXT("Pistol"),TEXT("SMG"),TEXT("Shotgun"),TEXT("Assault"),TEXT("Carbine"),TEXT("Sniper"),TEXT("Launcher")})
     {
         const FString Path=FString::Printf(TEXT("/Game/EclipseRecoil/Weapons/Sketchfab/%s/DA_%s"),Key,Key);
-        const auto* Data=LoadObject<UERWeaponData>(nullptr,*Path);
+        auto* Data=LoadObject<UERWeaponData>(nullptr,*Path);
         if(!TestNotNull(*Path,Data) || !Data->Mesh)continue;
-        const auto Bounds=Data->Mesh->GetBounds();
-        FTransform Desired(FQuat::Identity,FVector(80,0,100)-Bounds.Origin*Data->WorldWeaponScale,FVector(Data->WorldWeaponScale));
-        const auto Clear=ERWorldWeaponPose::ClearObstacles(*Data,*Pawn,Desired);
-        FCollisionQueryParams Query(SCENE_QUERY_STAT(ERWeaponClearanceTest),false,Pawn);
-        TestFalse(*FString::Printf(TEXT("%s full bounds outside thin wall"),Key),World->OverlapBlockingTestByChannel(Clear.TransformPosition(Bounds.Origin),Clear.GetRotation(),ECC_Pawn,
-            FCollisionShape::MakeBox(Bounds.BoxExtent*Data->WorldWeaponScale+FVector(2)),Query));
+        Pawn->SetActorLocation(FVector(-250,0,92.5));
+        Pawn->GetCapsuleComponent()->SetCapsuleHalfHeight(92.5);
+        Move->Locomotion.ProneBlend=0;
+        Move->Locomotion.HalfHeight=92.5;
+        if(!Pawn->Weapon)Pawn->Weapon=World->SpawnActor<AERWeapon>();
+        Pawn->Weapon->Data=Data;
+        Move->MoveUpdatedComponent(FVector(360,0,0),FQuat::Identity,true,&Hit);
+        TestTrue(*FString::Printf(TEXT("%s approach stops before the character capsule reaches the wall"),Key),
+            Hit.bBlockingHit && Pawn->GetActorLocation().X < 75.-Pawn->GetCapsuleComponent()->GetScaledCapsuleRadius());
+
     }
+    // Approach a stationary player's projecting weapon from the muzzle end.
+    Pawn->SetActorLocation(FVector(-400,400,120));
+    auto* Other=World->SpawnActor<AERCharacter>(FVector(-100,400,120),FRotator(0,180,0));
+    auto* GunBox=Other->HeldWeaponClearance.Get();
+    GunBox->SetWorldTransform(FTransform(FQuat::Identity,FVector(-185,400,110)));
+    GunBox->SetBoxExtent(FVector(40,8,8));
+    GunBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Pawn->Weapon=nullptr;
+    Move->MoveUpdatedComponent(FVector(300,0,0),FQuat::Identity,true,&Hit);
+    AddInfo(FString::Printf(TEXT("Peer contact x=%.2f hit=%s gun=%s"),Pawn->GetActorLocation().X,*GetNameSafe(Hit.GetComponent()),*GunBox->GetComponentLocation().ToString()));
+    TestTrue(TEXT("Unarmed approach stops at stationary gun"),Hit.GetComponent()==GunBox);
+    const double ContactX=Pawn->GetActorLocation().X;
+    Move->MoveUpdatedComponent(FVector(-30,0,0),FQuat::Identity,true,&Hit);
+    TestTrue(TEXT("Player can back away from a gun"),Pawn->GetActorLocation().X<ContactX-29);
+    GunBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Move->MoveUpdatedComponent(FVector(150,0,0),FQuat::Identity,true,&Hit);
+    TestTrue(TEXT("Stowing releases the reserved space"),Pawn->GetActorLocation().X>ContactX+20);
+    auto* Rifle=World->SpawnActor<AERWeapon>();
+    Rifle->Data=LoadObject<UERWeaponData>(nullptr,TEXT("/Game/EclipseRecoil/Weapons/Sketchfab/Assault/DA_Assault"));
+    Pawn->Weapon=Rifle;
+    World->SpawnActor<AERLadder>(FVector(0,-600,0),FRotator::ZeroRotator);
+    Box(FVector(0,-600,50),FVector(8,90,8));
+    Move->SetMovementMode(MOVE_Walking);
+    Pawn->SetActorLocationAndRotation(FVector(65,-600,94.65),FRotator(0,180,0));
+    TestTrue(TEXT("Approaching an intact rung stows the rifle"),Pawn->IsWeaponStowed());
+    Pawn->SetActorLocation(FVector(400,-600,94.65));
+    TestFalse(TEXT("Leaving the ladder restores the rifle"),Pawn->IsWeaponStowed());
     World->DestroyWorld(false);
     return true;
 }
