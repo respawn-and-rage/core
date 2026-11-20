@@ -172,6 +172,12 @@ with ZipFile(backup,'x',ZIP_DEFLATED) as archive:
             frame.set_editor_property('translation',frame.translation+delta)
         changed = not data.first_person_grip_transform.is_near_equal(frame)
         if changed:data.set_editor_property('first_person_grip_transform',frame)
+        if weapon=='Pistol':
+            # Place the fitted rig at the reference muzzle position in camera space.
+            offset = u.Vector(*fit['pistol_view_offset'])
+            if (data.view_offset-offset).length()>.0001:
+                data.set_editor_property('view_offset',offset)
+                changed = True
         bone_offsets = {name:u.Quat(*values) for name,values in config.items()}
         for field,suffix in fields.items():
             source_path = folder+'/A_'+weapon+'_Hands_'+suffix
