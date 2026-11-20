@@ -8,6 +8,17 @@ import hashlib,json,shutil
 import unreal as ue
 root=Path(ue.Paths.project_dir()).resolve();a=ue.EditorAssetLibrary
 level='/Game/EclipseRecoil/Maps/L_FireTraining';folder='/Game/EclipseRecoil/Art/FireTraining/Procedural'
+materials='/Game/EclipseRecoil/Art/SharedMaterials/Source/Materials/'
+library=a.load_asset('/Game/EclipseRecoil/Art/MapTemplates/DA_Theme_FireTraining')
+palette,=library.get_editor_property('themes')
+options={
+ 'cemento_asciutto_chiaro':materials+'Concrete/MI_BareConcrete03',
+ 'cemento_ruvido':materials+'Concrete/MI_PouredConcrete01',
+ 'asfalto_opaco':materials+'Ground/ManMade/MI_Asphalt02',
+ 'piastre_acciaio':palette.get_editor_property('deck_steel').get_path_name().split('.')[0],
+}
+for name,material in options.items():
+    if not a.load_asset(material):raise RuntimeError('Missing floor alternative '+name)
 private=root/'Assets/maps';file=private/'Content/EclipseRecoil/Maps/L_FireTraining.umap'
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
 protected=[p for p in (private/'Content/EclipseRecoil/Maps').glob('*.umap') if p!=file]+list((private/'Content/EclipseRecoil/Art/MapTemplates').glob('*.uasset'))
@@ -40,15 +51,6 @@ for key,value in [('source_type',ue.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP),('
 if not ue.EditorLoadingAndSavingUtils.save_current_level():raise RuntimeError('Cannot save Fire Training lighting')
 for p,digest in before.items():
     if sha(Path(p))!=digest:raise RuntimeError('Protected asset changed '+p)
-art='/Game/EclipseRecoil/Art/'
-options={
- 'cemento_asciutto_chiaro':art+'Industrial/SketchfabTextures/M_ER_SF_concrete_seamless',
- 'cemento_ruvido':art+'Industrial/SketchfabTextures/M_ER_SF_concrete_2k',
- 'asfalto_opaco':art+'ProceduralTextures/M_ER_PBR_asphalt_02',
- 'piastre_acciaio':art+'Industrial/SharedSteel/MI_ER_IndustrialDeckPlates',
-}
-for name,material in options.items():
-    if not a.load_asset(material):raise RuntimeError('Missing floor alternative '+name)
 (root/'Saved/Testing/fire-floor-options.json').write_text(json.dumps(options,indent=2))
 (backup/'receipt.json').write_text(json.dumps(dict(before_sha256=sha(copy),after_sha256=sha(file),ambient_intensity=.55,ambient_cube=path,protected_assets=len(before)),indent=2)+'\n')
 print('ER_FIRE_LIGHTING_SAVED protected_assets='+str(len(before))+' floor_options='+str(len(options)))

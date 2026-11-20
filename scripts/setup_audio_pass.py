@@ -86,12 +86,11 @@ steps.set_editor_property('cell_surfaces',{
  ue.ERBlockMaterial.GLASS:ue.ERFootstepSurface.LIGHT_HARD})
 steps.set_editor_property('physical_surfaces',{getattr(ue.PhysicalSurface,'SURFACE_TYPE'+str(i+1)):getattr(ue.ERFootstepSurface,n) for i,n in enumerate(['HARD','WOOD','METAL','LIGHT_HARD','GRASS','DIRT','GRAVEL','SNOW'])})
 materials={}
-# Keep the installed industrial aliases that still have a map or authoring use.
-for name,family in {'concrete_seamless':'HARD','steel_irregular':'METAL','wood_05':'WOOD'}.items():
-    path='/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_'+name
-    material=ue.load_asset(path) if assets.does_asset_exist(path) else None
-    if material:
-        materials[material]=getattr(ue.ERFootstepSurface,family)
+# Retained for the Village palisade authoring mesh.
+wood_path='/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_wood_05'
+wood=ue.load_asset(wood_path) if assets.does_asset_exist(wood_path) else None
+if wood:
+    materials[wood]=ue.ERFootstepSurface.WOOD
 # Also include every live catalog material and current named floor surfaces.
 catalog=ue.load_asset('/Game/EclipseRecoil/Art/Destruction/DA_ER_BlockMaterials')
 for row in catalog.get_editor_property('materials'):

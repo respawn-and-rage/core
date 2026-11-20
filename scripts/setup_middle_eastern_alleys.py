@@ -120,24 +120,21 @@ if not uses_procedural_houses:
         houses.append(obj)
 arches=[mesh(source/(name+'.obj'),name) for name in ['SM_ER_DustArch','SM_ER_DustDoorLeft','SM_ER_DustDoorRight']]
 
-def tinted(name,tint):
-    target=folder+'/'+name
-    if assets.does_asset_exist(target):return load(target)
-    m=assets.duplicate_asset('/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_concrete_seamless',target)
-    previous=edit.get_material_property_input_node(m,ue.MaterialProperty.MP_BASE_COLOR)
-    color=node(m,ue.MaterialExpressionConstant3Vector);color.set_editor_property('constant',ue.LinearColor(*tint,1))
-    multiply=node(m,ue.MaterialExpressionMultiply);wire(previous,'RGB',multiply,'A');wire(color,'',multiply,'B')
-    output(multiply,'',ue.MaterialProperty.MP_BASE_COLOR);edit.recompile_material(m);save(m);return m
-wall=tinted('M_ER_AlleyPlaster',(1.13,.85,.58));roof=tinted('M_ER_AlleyRoof',(.83,.68,.47))
-wood=load('/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_wood_05')
-iron=load('/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_steel_irregular')
-
 if saved_template:
     template=saved_template
     if assets.get_metadata_tag(template,'ERAlleyRecipeSHA256')!=digest(source/'recipe.json'):
         raise RuntimeError('Completed alley recipe changed; use an explicit versioned migration')
 else:
+    library=load('/Game/EclipseRecoil/Art/MapTemplates/DA_Theme_MiddleEasternAlleys')
+    palette,=library.get_editor_property('themes')
+    wall=palette.get_editor_property('wall')
+    roof=palette.get_editor_property('floor')
+    materials=palette.get_editor_property('materials')
+    wood=materials[3]
+    iron=materials[5]
     candidate=ue.new_object(ue.ERMapTemplate)
+    candidate.set_editor_property('theme_library',library)
+    candidate.set_editor_property('require_shared_surfaces',library.get_editor_property('require_shared_surfaces'))
     for key,value in [('template_id',recipe['id']),('revision',1),('source_reference',recipe['reference']),
                       ('archetype',ue.ERMapArchetype.MIDDLE_EASTERN_ALLEYS),('symmetry',ue.ERTemplateSymmetry.NONE),('arena_size',ue.Vector(7500,8400,1200))]:candidate.set_editor_property(key,value)
     town=ue.ERDustTownVariation();town.set_editor_property('enabled',True)
@@ -163,7 +160,7 @@ else:
         if not candidate.validate_layout(seed):raise RuntimeError('Invalid alley seed '+str(seed))
     factory=ue.DataAssetFactory();factory.set_editor_property('data_asset_class',ue.ERMapTemplate)
     template=tools.create_asset('DA_MiddleEasternAlleys','/Game/EclipseRecoil/Art/MapTemplates',ue.ERMapTemplate,factory)
-    for key in ['template_id','revision','source_reference','archetype','symmetry','arena_size','town']:template.set_editor_property(key,candidate.get_editor_property(key))
+    for key in ['template_id','revision','source_reference','archetype','symmetry','arena_size','town','theme_library','require_shared_surfaces']:template.set_editor_property(key,candidate.get_editor_property(key))
     assets.set_metadata_tag(template,'ERAlleyRecipeSHA256',digest(source/'recipe.json'));save(template)
     print('ER_ALLEYS_TEMPLATE_SAVED seeds=516')
 

@@ -134,7 +134,7 @@ bool FERMapThemeTest::RunTest(const FString& Parameters)
         Invalid->ThemeLibrary->SharedSurfaces=nullptr;
         TestFalse(TEXT("missing required shared catalog rejected"),ERProcedural::Build(C,B,Prior));
         Invalid->ThemeLibrary=DuplicateObject<UERMapThemeLibrary>(Saved->ThemeLibrary,GetTransientPackage());
-        auto* ForeignSurface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/EclipseRecoil/Art/ProceduralTextures/M_ER_PBR_asphalt_02"));
+        auto* ForeignSurface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/EclipseRecoil/Art/Lighting/M_OfficeCeilingWhite"));
         if(!TestNotNull(TEXT("Retained surface outside the catalog"),ForeignSurface))return false;
         Invalid->ThemeLibrary->Themes.Last().Wall=ForeignSurface;
         TestFalse(TEXT("finish outside catalog rejected atomically"),ERProcedural::Build(C,B,Prior));

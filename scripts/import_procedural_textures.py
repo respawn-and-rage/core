@@ -3,13 +3,14 @@ from pathlib import Path
 import hashlib
 import json
 import unreal as ue
+assets = ue.EditorAssetLibrary
+if assets.does_asset_exist('/Game/EclipseRecoil/Art/SharedMaterials/DA_SharedMapSurfaces'):
+    raise RuntimeError('The CC0 import is for archived projects without the shared map catalog')
 source = (Path(ue.Paths.project_dir()).resolve() / 'SourceAssets/ProceduralTextures').resolve()
 manifest = json.loads((source / 'manifest.json').read_text())
 if {entry['id'] for entry in manifest['assets']} != {'Plaster001','red_brick_03','concrete_wall_006','wood_planks','stone_wall_02','rusty_metal_04','asphalt_02'}:
     raise RuntimeError('Use the seven-set source manifest after the 20 October unused-texture cleanup')
-assets = ue.EditorAssetLibrary
-uses_shared_catalog = assets.does_asset_exist('/Game/EclipseRecoil/Art/SharedMaterials/DA_SharedMapSurfaces')
-entries = [entry for entry in manifest['assets'] if not uses_shared_catalog or entry['id'] == 'asphalt_02']
+entries = manifest['assets']
 tools = ue.AssetToolsHelpers.get_asset_tools()
 edit = ue.MaterialEditingLibrary
 root = '/Game/EclipseRecoil/Art/ProceduralTextures'
@@ -77,7 +78,7 @@ for entry in entries:
         assets.set_metadata_tag(material, 'ERSourceURL', entry['source']); assets.set_metadata_tag(material, 'ERLicense', 'CC0-1.0'); save(material)
     materials[entry['id']] = material
 path = root + '/M_ER_Glass'
-if not uses_shared_catalog and not assets.does_asset_exist(path):
+if not assets.does_asset_exist(path):
     material = tools.create_asset('M_ER_Glass', root, ue.Material, ue.MaterialFactoryNew())
     material.set_editor_property('blend_mode', ue.BlendMode.BLEND_TRANSLUCENT); material.set_editor_property('two_sided', True)
     tint = expr(material, ue.MaterialExpressionVectorParameter, -250, 0)
@@ -90,7 +91,7 @@ if not uses_shared_catalog and not assets.does_asset_exist(path):
     edit.recompile_material(material); save(material)
 catalog = assets.load_asset('/Game/EclipseRecoil/Art/Destruction/DA_ER_BlockMaterials')
 if not catalog: raise RuntimeError('Run setup_destruction_lab.py first')
-if not uses_shared_catalog and assets.get_metadata_tag(catalog, 'ERPBRVersion') != '1':
+if assets.get_metadata_tag(catalog, 'ERPBRVersion') != '1':
     rows = list(catalog.get_editor_property('materials'))
     mapping = {ue.ERBlockMaterial.DRYWALL:'Plaster001',ue.ERBlockMaterial.BRICK:'red_brick_03',ue.ERBlockMaterial.CONCRETE:'concrete_wall_006'}
     for row in rows:

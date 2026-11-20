@@ -273,6 +273,12 @@ packages. The migration compares `EclipseRecoil.Maps.AssetUsage` logs at each st
 `Saved/Testing/map-asset-usage-{before,after-detach,after-prune}.log`. Use
 `ER_RETIRE_MAP_DEPENDENCIES=detach`, `verify` and `prune` in separate Unreal sessions.
 
+`setup_retire_legacy_map_finishes.py` migrates the final asphalt, concrete and steel fallbacks
+and removes their unused packages. Capture `EclipseRecoil.Maps.AssetUsage+EclipseRecoil.Audio`
+under `Saved/Testing/legacy-map-finishes-{before,after-detach,after-prune}.log`.
+Run `RR_LEGACY_FINISH_MODE=detach`, capture after detach, then run `verify` and `prune` in
+fresh Unreal Python sessions. Capture after pruning and run `verify` again.
+
 ## Add a map
 
 Check drops from accessible roofs, stairs and landings. Any reachable landing must have a

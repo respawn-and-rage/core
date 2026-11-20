@@ -53,35 +53,31 @@ def data(name, cls):
     assets.set_metadata_tag(obj, 'ERTownOwned', '1')
     return obj
 
-# Asphalt is already imported from the owner's RR collection. Keep the other
-# six physical finishes and their existing provenance; no new downloads.
-source = load(base+'DA_Theme_CentralBuilding')
-palette = source.get_editor_property('themes')[0]
-palette.set_editor_property('name', 'Town')
-art = '/Game/EclipseRecoil/Art/'
-concrete = load(art+'Industrial/SketchfabTextures/M_ER_SF_concrete_seamless')
-materials = list(palette.get_editor_property('materials'))
-materials[1] = load(art+'Industrial/SketchfabTextures/M_ER_SF_brick_tiled')
-palette.set_editor_property('materials', materials)
-palette.set_editor_property('floor', concrete)
-palette.set_editor_property('ceiling', concrete)
-palette.set_editor_property('grounds', [load(art+'Industrial/SketchfabTextures/M_ER_SF_asphalt_11')])
-library = data('DA_Theme_Town', ue.ERMapThemeLibrary)
-library.set_editor_property('themes', [palette])
-save(library)
-candidate = ue.new_object(ue.ERMapTemplate)
+# The map-specific palette is owned by the shared-surface pipeline.
+library = load(base+'DA_Theme_Town')
+require_shared = library.get_editor_property('require_shared_surfaces')
 properties = dict(template_id='town.urban', revision=1, archetype=ue.ERMapArchetype.URBAN_TOWN,
                   symmetry=ue.ERTemplateSymmetry.HALF_TURN, arena_size=ue.Vector(5000, 6000, 1400),
-                  theme_library=library, source_reference='Original urban geometry inspired by the owner-supplied Chinatown overhead reference; no Counter-Strike assets imported')
-for key, value in properties.items():
-    candidate.set_editor_property(key, value)
+                  theme_library=library, require_shared_surfaces=require_shared,
+                  source_reference='Original urban geometry inspired by the owner-supplied Chinatown overhead reference; no Counter-Strike assets imported')
+if assets.does_asset_exist(base+'DA_Town'):
+    template = load(base+'DA_Town')
+    if template.get_editor_property('theme_library') != library:
+        raise RuntimeError('Town template has an unexpected palette')
+    candidate = template
+else:
+    template = None
+    candidate = ue.new_object(ue.ERMapTemplate)
+    for key, value in properties.items():
+        candidate.set_editor_property(key, value)
 for seed in [*range(512), 7919, -17, 2147483647, -2147483648]:
     if not candidate.validate_layout(seed):
         raise RuntimeError('Town rejected seed='+str(seed))
-template = data('DA_Town', ue.ERMapTemplate)
-for key, value in properties.items():
-    template.set_editor_property(key, value)
-save(template)
+if not template:
+    template = data('DA_Town', ue.ERMapTemplate)
+    for key, value in properties.items():
+        template.set_editor_property(key, value)
+    save(template)
 levels = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
 actors = ue.get_editor_subsystem(ue.EditorActorSubsystem)
 map_path = '/Game/EclipseRecoil/Maps/L_Town'

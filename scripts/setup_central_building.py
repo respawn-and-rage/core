@@ -41,7 +41,11 @@ if not assets.does_asset_exist(map_path):
     catalog=assets.load_asset('/Game/EclipseRecoil/Art/Destruction/DA_ER_BlockMaterials')
     if not catalog:raise RuntimeError('Missing cell-material catalog')
     generator.set_editor_property('material_catalog',catalog)
-    generator.set_editor_property('floor_surface',assets.load_asset('/Game/EclipseRecoil/Art/ProceduralTextures/M_ER_PBR_asphalt_02'))
+    library=template.get_editor_property('theme_library')
+    if library:
+        themes=library.get_editor_property('themes')
+        if themes and themes[0].get_editor_property('grounds'):
+            generator.set_editor_property('floor_surface',themes[0].get_editor_property('grounds')[0])
     generator.set_editor_property('explosion_effect_class',assets.load_blueprint_class('/Game/EclipseRecoil/Effects/Grenade/BP_ERGrenadeExplosion'))
     # Runtime generation repositions these from the validated descriptor before
     # pawns spawn. The saved placeholders are not a second layout definition.

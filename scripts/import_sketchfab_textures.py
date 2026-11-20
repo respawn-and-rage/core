@@ -24,7 +24,7 @@ template=assets.load_asset('/Game/EclipseRecoil/Art/MapTemplates/DA_CentralBuild
 if not template:raise RuntimeError('Missing industrial recipe')
 uses_shared_catalog=template.get_editor_property('require_shared_surfaces')
 if uses_shared_catalog:
-    manifest=[entry for entry in manifest if entry['id'] in {'concrete_seamless','steel_irregular','wood_05'}]
+    manifest=[entry for entry in manifest if entry['id'] == 'wood_05']
 protected=[project/'Assets/maps/Content/EclipseRecoil/Maps/L_Depot.umap',project/'Assets/maps/Content/EclipseRecoil/Art/Destruction/DA_ER_BlockMaterials.uasset']
 before={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in protected}
 
