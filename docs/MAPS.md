@@ -225,8 +225,9 @@ see [PROCEDURAL_MAP_PLAYABILITY.md](PROCEDURAL_MAP_PLAYABILITY.md).
 
 ## Palettes
 
-All production templates share `Art/SharedMaterials/DA_SharedMapSurfaces`: the 72 reviewed
-Twinmotion finishes in `scripts/shared_material_catalog.py`. Each template binds its own
+All production templates share `Art/SharedMaterials/DA_SharedMapSurfaces`, with the
+Twinmotion finishes used by the themes or cell fallbacks listed in `scripts/shared_material_catalog.py`.
+Each template binds its own
 `DA_Theme_<Name>` (`ThemeLibrary`) with a selection suited to the place. **A finish always shows the physical material:** every
 `EERBlockMaterial` row has its own
 recognizable surface, so what a block looks like is how it behaves. Palettes never change
@@ -260,11 +261,12 @@ any layout. The shared catalog identity/revision enters the replicated layout di
 fallback surfaces. It verifies rollback and protected hashes and rejects dependency leaks
 back to the unversioned pack download. Supplied originals remain immutable. Rebuilding older
 palettes cannot silently introduce non-catalog finishes: the runtime rejects them.
+`setup_retire_unused_shared_finishes.py` applies the catalog reduction to installed projects
+with `ER_RETIRE_SHARED_FINISHES=detach`, then `verify` and `prune` in separate Unreal sessions.
 
 The shared triplanar functions use world position and unit object scale, retaining the
 source physical dimensions and tiling across generated cell meshes. Role assignments are
 per-template; weighted choices per building and roof construction variation are not enabled.
-`Walkway` is available in the catalog but is not assigned to solid walkable slabs.
 `DA_MapThemes` is not bound to any template and remains only as input to older migrations.
 
 ## Add a map

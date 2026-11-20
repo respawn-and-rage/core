@@ -16,7 +16,7 @@ bool FERMapThemeTest::RunTest(const FString& Parameters)
         Libraries.Add(Saved->ThemeLibrary);
         auto* Shared=Saved->ThemeLibrary->SharedSurfaces.Get();
         if(!TestTrue(TEXT("production templates require the reviewed shared catalog"),Saved->ThemeLibrary->RequireSharedSurfaces && Shared && Shared->IsValidLibrary()))return false;
-        TestEqual(TEXT("reviewed catalog has 72 finishes"),Shared->Surfaces.Num(),72);
+        TestEqual(TEXT("shared catalog has 43 finishes"),Shared->Surfaces.Num(),43);
         for(const auto& Theme:Saved->ThemeLibrary->Themes)
         {
             TSet<UMaterialInterface*> Rows;for(const auto& M:Theme.Materials)Rows.Add(M.Get());

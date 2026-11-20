@@ -19,16 +19,18 @@ def main():
     registry = ue.AssetRegistryHelpers.get_asset_registry()
     registry.search_all_assets(True)
     registry.wait_for_completion()
-    manifest = runpy.run_path(str(root/'scripts/shared_material_catalog.py'))['CATALOG']
+    definitions = runpy.run_path(str(root/'scripts/shared_material_catalog.py'))
+    manifest = definitions['CATALOG']
+    catalog_revision = definitions['CATALOG_REVISION']
     manifest_digest = hashlib.sha256((json.dumps(manifest, indent=2)+'\n').encode()).hexdigest()
     sources = sorted({p for family in manifest['families'].values() for p in family})
-    if len(sources) != 72:
-        raise RuntimeError('The reviewed catalog must contain exactly 72 sources')
+    if len(sources) != 43:
+        raise RuntimeError('The reviewed catalog must contain exactly 43 sources')
     base = '/Game/EclipseRecoil/Art/SharedMaterials'
     source_root = '/Game/TwinmotionMaterials'
     owned_root = base + '/Source'
     map_base = '/Game/EclipseRecoil/Art/MapTemplates/'
-    names = ['CentralBuilding', 'MiddleEasternAlleys', 'FireTraining', 'Rooms', 'Village', 'Town']
+    names = ['CentralBuilding', 'MiddleEasternAlleys', 'FireTraining', 'Rooms', 'Village', 'Town', 'Rocky']
     out = root/'Saved/Testing/MaterialAudit'
     out.mkdir(parents=True, exist_ok=True)
     backup = root/'Saved/SharedMaterialLibraryBackup/before-shared-library.zip'
@@ -53,28 +55,32 @@ def main():
         if not a.save_loaded_asset(obj, False):
             raise RuntimeError('Cannot save '+obj.get_path_name())
 
-    receipt_path = out/'shared-library-receipt.json'
-    if receipt_path.exists():
-        receipt = json.loads(receipt_path.read_text())
-        if receipt.get('result') == 'PASS' and receipt.get('migration_revision') == revision and receipt.get('manifest_sha256') == manifest_digest:
-            catalog = load(base+'/DA_SharedMapSurfaces')
-            allowed = {material.get_path_name() for material in catalog.get_editor_property('surfaces') if material}
-            if list(catalog.get_editor_property('source_packages')) != sources or len(allowed) != 72:
-                raise RuntimeError('Completed library no longer matches the reviewed manifest')
-            for name in names:
-                recipe = load(map_base+'DA_'+name)
-                library = recipe.get_editor_property('theme_library')
-                if not recipe.get_editor_property('require_shared_surfaces') or not library.get_editor_property('require_shared_surfaces') or library.get_editor_property('shared_surfaces') != catalog:
-                    raise RuntimeError('Completed template binding changed: '+name)
-                for theme in library.get_editor_property('themes'):
-                    surfaces = list(theme.get_editor_property('materials'))+list(theme.get_editor_property('grounds'))
-                    surfaces += [theme.get_editor_property(k) for k in ['wall','floor','ceiling','shell_steel','ladder_steel','deck_steel','cargo_steel']]
-                    if any(not material or material.get_path_name() not in allowed for material in surfaces) or theme.get_editor_property('preserve_cargo_paint'):
-                        raise RuntimeError('Completed palette changed: '+name)
-                if not recipe.validate_layout(42):
-                    raise RuntimeError('Completed template validation failed: '+name)
-            print('ER_SHARED_MATERIAL_LIBRARY_PASS already_complete=true')
-            return
+    catalog_path = base+'/DA_SharedMapSurfaces'
+    catalog = load(catalog_path) if a.does_asset_exist(catalog_path) else None
+    bootstrap_tag = 'ERSharedCatalogBootstrap'
+    if catalog and a.get_metadata_tag(catalog, bootstrap_tag) != str(catalog_revision):
+        installed_sources = list(catalog.get_editor_property('source_packages'))
+        if catalog.get_editor_property('revision') < catalog_revision:
+            raise RuntimeError('Update the installed catalog with setup_retire_unused_shared_finishes.py')
+        expected = [owned_root+p.removeprefix(source_root) for p in sources]
+        installed = [material.get_path_name().split('.')[0] if material else None
+                     for material in catalog.get_editor_property('surfaces')]
+        if installed_sources != sources or installed != expected:
+            raise RuntimeError('Installed catalog differs from the reviewed manifest')
+        for name in names:
+            recipe = load(map_base+'DA_'+name)
+            library = recipe.get_editor_property('theme_library')
+            if (not library or not recipe.get_editor_property('require_shared_surfaces')
+                    or not library.get_editor_property('require_shared_surfaces')
+                    or library.get_editor_property('shared_surfaces') != catalog
+                    or not recipe.validate_layout(42)):
+                raise RuntimeError('Invalid template binding or layout: '+name)
+        print('ER_SHARED_MATERIAL_LIBRARY_PASS already_complete=true')
+        return
+
+    missing = [source for source in sources if not a.does_asset_exist(source)]
+    if missing:
+        raise RuntimeError('Restore the vendor source before rebuilding: '+', '.join(missing))
 
     changed_packages = [map_base+'DA_'+n for n in names] + [map_base+'DA_Theme_'+n for n in names] + ['/Game/EclipseRecoil/Art/Destruction/DA_ER_BlockMaterials']
     protected = {}
@@ -244,16 +250,14 @@ def main():
             e.update_material_instance(obj)
             save(obj)
 
-    catalog_path = base+'/DA_SharedMapSurfaces'
-    if a.does_asset_exist(catalog_path):
-        catalog = load(catalog_path)
-    else:
+    if not catalog:
         factory = ue.DataAssetFactory()
         factory.set_editor_property('data_asset_class', ue.ERMapSurfaceLibrary)
         catalog = tools.create_asset('DA_SharedMapSurfaces', base, ue.ERMapSurfaceLibrary, factory)
     catalog.set_editor_property('surfaces', [copies[p] for p in sources])
     catalog.set_editor_property('source_packages', sources)
-    catalog.set_editor_property('revision', int(revision))
+    catalog.set_editor_property('revision', catalog_revision)
+    a.set_metadata_tag(catalog, bootstrap_tag, str(catalog_revision))
     save(catalog)
 
     by_name = {p.rsplit('/', 1)[1].removeprefix('MI_'): copies[p] for p in sources}
@@ -271,10 +275,11 @@ def main():
     specs = {
      'CentralBuilding': ('Urban', ['PlasterCoating02','BrickRough03','PouredConcrete01','OldPlanks','StoneWall01','CortenSteel01','Glass_Clear'], 'PouredConcrete01','AluPanels150x150','ConcreteSlabs01',['Asphalt02','GrassPlain01','Snow01']),
      'MiddleEasternAlleys': ('Stone', ['PlasterCoating03','BrickPainted01','PouredConcrete01','OldPlanks','StoneWall03','CortenSteel01','Glass_Clear'], 'StoneWall03','PavementSquare01','PavementSquare01',['DesertSand01']),
-     'FireTraining': ('Warehouse', ['Plasterboards01','CinderblockBare02','PouredConcrete05','Plywood01','StoneWall01','CortenSteel01','Glass_Tinted'], 'PouredConcrete01','BareConcrete03','ConcreteSlabs01',['BareConcrete03']),
+     'FireTraining': ('Warehouse', ['Plasterboards01','CinderblockBare02','PouredConcrete05','Plywood01','StoneWall01','CortenSteel01','Glass_Tinted'], 'PouredConcrete01','BareConcrete03','PouredConcrete01',['BareConcrete03']),
      'Rooms': ('Tunnels', ['Plasterboards01','CinderblockBare01','PouredConcrete01','Plywood02','StoneWall01','CortenSteel01','Glass_Frosted'], 'PouredConcrete01','BareConcrete03','PouredConcrete01',['BareConcrete03']),
      'Village': ('Jungle', ['PlasterCoating03','BrickRough03','BareConcrete03','RoughPlanks','StoneWall02','SlateRoofing01','Glass_Clear'], 'RoughPlanks','RoughPlanks','SlateRoofing01',['ForestBranches01','GroundDirt02','GrassPlain01']),
      'Town': ('Town', ['PlasterCoating02','BrickRough03','PouredConcrete01','Paneling01','StoneWall01','CortenSteel01','Glass_Clear'], 'PouredConcrete01','TilesConcrete05','ConcreteSlabs01',['AsphaltRoad02','PavementHerringbone02']),
+     'Rocky': ('Rocky', ['PlasterCoating02','BrickRough03','PouredConcrete01','RoughPlanks','RocksMossy01','AluPanels150x150','Glass_Clear'], 'RoughPlanks','RoughPlanks','OldPlanks',['GroundGravel01','GroundCracked01']),
     }
     for name, (label, physical, wall, floor, ceiling, grounds) in specs.items():
         library = load(map_base+'DA_Theme_'+name)
@@ -300,9 +305,12 @@ def main():
     # all numerical damage/calibration/effect properties remain unchanged.
     damage = load('/Game/EclipseRecoil/Art/Destruction/DA_ER_BlockMaterials')
     rows = list(damage.get_editor_property('materials'))
-    kinds = [ue.ERBlockMaterial.DRYWALL,ue.ERBlockMaterial.BRICK,ue.ERBlockMaterial.CONCRETE,ue.ERBlockMaterial.WOOD,ue.ERBlockMaterial.STONE,ue.ERBlockMaterial.METAL,ue.ERBlockMaterial.GLASS]
+    fallbacks = {ue.ERBlockMaterial.DRYWALL:'PlasterCoating02', ue.ERBlockMaterial.BRICK:'BrickClean05',
+                 ue.ERBlockMaterial.CONCRETE:'BareConcrete03', ue.ERBlockMaterial.WOOD:'OldPlanks',
+                 ue.ERBlockMaterial.STONE:'StoneWall01', ue.ERBlockMaterial.METAL:'CortenSteel01',
+                 ue.ERBlockMaterial.GLASS:'Glass_Clear'}
     for row in rows:
-        row.set_editor_property('surface', finish(specs['CentralBuilding'][1][kinds.index(row.get_editor_property('type'))]))
+        row.set_editor_property('surface', finish(fallbacks[row.get_editor_property('type')]))
     damage.set_editor_property('materials', rows)
     save(damage)
     for file, digest in protected.items():
@@ -318,6 +326,11 @@ def main():
     (out/'shared-library-leaks.json').write_text(json.dumps(leaks, indent=2)+'\n')
     if leaks:
         raise RuntimeError('Unremapped Twinmotion dependencies: '+str(len(leaks)))
+    for name in names:
+        if not load(map_base+'DA_'+name).validate_layout(42):
+            raise RuntimeError('Rebuilt layout validation failed: '+name)
+    a.remove_metadata_tag(catalog, bootstrap_tag)
+    save(catalog)
     receipt = {'result':'PASS','migration_revision':revision,'catalog':catalog_path,'source_count':len(sources),'copied_packages':len(copies),'protected_packages':len(protected),'backup':str(backup),'manifest_sha256':manifest_digest,'exceptions':['vegetation','emissive lamps','sky'],'templates':list(specs)}
     (out/'shared-library-receipt.json').write_text(json.dumps(receipt, indent=2)+'\n')
     private_sources = root/'Assets/maps/SourceAssets/SharedMaterials'
