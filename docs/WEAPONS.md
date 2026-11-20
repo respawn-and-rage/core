@@ -267,6 +267,10 @@ and the Milkor materials specific to them. With `ER_RETIRE_WEAPON_IMPORTS=1`,
 it archives the candidates and removes only packages whose referencers are
 also in the removal set.
 
+Run `scripts/setup_milkor_texture_sources.py` after reimporting the Milkor.
+It resizes the imported texture sources to 2K in place and verifies an archive
+of the original packages. The texture paths and build settings are preserved.
+
 ## Verify
 
 Always `test-reference-weapons.py` (`--render` for viewmodels), then as relevant:
