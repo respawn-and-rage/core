@@ -18,9 +18,10 @@ inline bool FactoryPaletteMatches(AERProceduralMap& Map)
 {
     auto Fail=[](int32 Line){UE_LOG(LogTemp,Warning,TEXT("ER_PALETTE_MISMATCH check_line=%d"),Line);return false;};
     const auto* T=Map.LayoutConfig.TemplateAsset.Get();
-    if(!T || !T->CentralBuilding.SteelSurface || T->CentralBuilding.ContainerSurfaces.IsEmpty())return Fail(__LINE__);
+    if(!T)return Fail(__LINE__);
     const auto& V=T->CentralBuilding;
     const auto& L=Map.GetLayout();const bool Themed=L.ThemeIndex!=INDEX_NONE;
+    if(!Themed && (!V.SteelSurface || V.ContainerSurfaces.IsEmpty()))return Fail(__LINE__);
     auto* Steel=L.ThemeMetalDetails ? L.ThemeMetalDetails:Themed ? L.ThemeMaterials[uint8(EERBlockMaterial::Metal)]:V.SteelSurface.Get();
     if(V.FenceModule)
     {
