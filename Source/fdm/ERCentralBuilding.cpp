@@ -13,6 +13,8 @@
 #include "UObject/Package.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
+#include "PackageSourceControlHelper.h"
+#include "WorldPartition/WorldPartitionBuilder.h"
 #endif
 
 namespace ERProcedural
@@ -557,6 +559,32 @@ bool UERMapTemplate::DeleteArchivedProceduralLab()
     FString Filename;if(!FPackageName::DoesPackageExist(Name,&Filename))return false;
     if(!IFileManager::Get().Delete(*Filename,false,true))return false;
     Registry.PackageDeleted(CreatePackage(*Name));return true;
+#else
+    return false;
+#endif
+}
+
+bool UERMapTemplate::DeleteTemplateDemoPackages(const TArray<FString>& PackageNames)
+{
+#if WITH_EDITOR
+    const TCHAR* const Demos[]={TEXT("FirstPerson/Lvl_FirstPerson"),TEXT("Variant_Shooter/Lvl_ArenaShooter")};
+    for(const TCHAR* Demo:Demos)
+        if(FPackageName::DoesPackageExist(FString(TEXT("/Game/"))+Demo))return false;
+
+    const TCHAR* const DemoDirectories[]={TEXT("/Game/FirstPerson/"),TEXT("/Game/Variant_Shooter/"),
+        TEXT("/Game/LevelPrototyping/"),TEXT("/Game/Input/")};
+    for(const FString& PackageName:PackageNames)
+    {
+        bool bDemoPackage=false;
+        for(const TCHAR* Directory:DemoDirectories)bDemoPackage|=PackageName.StartsWith(Directory);
+        for(const TCHAR* Demo:Demos)
+            bDemoPackage|=PackageName.StartsWith(FString(TEXT("/Game/__ExternalActors__/"))+Demo+TEXT("/")) ||
+                PackageName.StartsWith(FString(TEXT("/Game/__ExternalObjects__/"))+Demo+TEXT("/"));
+        if(!bDemoPackage || !FPackageName::IsValidLongPackageName(PackageName) ||
+            PackageName==TEXT("/Game/Variant_Shooter/Anims/ABP_TP_Rifle"))return false;
+    }
+    FPackageSourceControlHelper PackageHelper;
+    return UWorldPartitionBuilder::DeletePackages(PackageNames,PackageHelper);
 #else
     return false;
 #endif

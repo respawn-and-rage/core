@@ -86,12 +86,11 @@ steps.set_editor_property('cell_surfaces',{
  ue.ERBlockMaterial.GLASS:ue.ERFootstepSurface.LIGHT_HARD})
 steps.set_editor_property('physical_surfaces',{getattr(ue.PhysicalSurface,'SURFACE_TYPE'+str(i+1)):getattr(ue.ERFootstepSurface,n) for i,n in enumerate(['HARD','WOOD','METAL','LIGHT_HARD','GRASS','DIRT','GRAVEL','SNOW'])})
 materials={}
-# Identity mapping for current author-owned floor/terrain surfaces; no physics,
-# material, collision, HP, palette RNG or geometry edits.
-for entry in json.loads((project/'Assets/maps/SourceAssets/SketchfabTextures/materials-manifest.json').read_text()):
-    name=entry['id'];material=ue.load_asset('/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_'+name)
+# Keep the installed industrial aliases that still have a map or authoring use.
+for name,family in {'concrete_seamless':'HARD','steel_irregular':'METAL','wood_05':'WOOD'}.items():
+    path='/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_'+name
+    material=ue.load_asset(path) if assets.does_asset_exist(path) else None
     if material:
-        family='WOOD' if name.startswith('wood') else 'METAL' if name.startswith(('steel','metal','plate','iron')) else 'GRASS' if name=='grass_02' else 'SNOW' if name=='snow_01' else 'HARD'
         materials[material]=getattr(ue.ERFootstepSurface,family)
 # Also include every live catalog material and current named floor surfaces.
 catalog=ue.load_asset('/Game/EclipseRecoil/Art/Destruction/DA_ER_BlockMaterials')

@@ -8,6 +8,8 @@ manifest = json.loads((source / 'manifest.json').read_text())
 if {entry['id'] for entry in manifest['assets']} != {'Plaster001','red_brick_03','concrete_wall_006','wood_planks','stone_wall_02','rusty_metal_04','asphalt_02'}:
     raise RuntimeError('Use the seven-set source manifest after the 20 October unused-texture cleanup')
 assets = ue.EditorAssetLibrary
+uses_shared_catalog = assets.does_asset_exist('/Game/EclipseRecoil/Art/SharedMaterials/DA_SharedMapSurfaces')
+entries = [entry for entry in manifest['assets'] if not uses_shared_catalog or entry['id'] == 'asphalt_02']
 tools = ue.AssetToolsHelpers.get_asset_tools()
 edit = ue.MaterialEditingLibrary
 root = '/Game/EclipseRecoil/Art/ProceduralTextures'
@@ -23,13 +25,13 @@ def custom(m, code, inputs, output, x=0, y=0):
     node.set_editor_property('inputs', args)
     for name, value in inputs.items(): edit.connect_material_expressions(value, '', node, name)
     return node
-for entry in manifest['assets']:
+for entry in entries:
     for f in entry['files']:
         p = source / f['file']
         if source not in p.resolve().parents or not p.is_file() or p.stat().st_size != f['bytes'] or hashlib.sha256(p.read_bytes()).hexdigest() != f['sha256']:
             raise RuntimeError('Missing/unsafe/mismatched source: ' + f['file'])
 materials = {}; imported = 0
-for entry in manifest['assets']:
+for entry in entries:
     maps = {}
     for f in entry['files']:
         name = Path(f['file']).name.lower()
@@ -75,7 +77,7 @@ for entry in manifest['assets']:
         assets.set_metadata_tag(material, 'ERSourceURL', entry['source']); assets.set_metadata_tag(material, 'ERLicense', 'CC0-1.0'); save(material)
     materials[entry['id']] = material
 path = root + '/M_ER_Glass'
-if not assets.does_asset_exist(path):
+if not uses_shared_catalog and not assets.does_asset_exist(path):
     material = tools.create_asset('M_ER_Glass', root, ue.Material, ue.MaterialFactoryNew())
     material.set_editor_property('blend_mode', ue.BlendMode.BLEND_TRANSLUCENT); material.set_editor_property('two_sided', True)
     tint = expr(material, ue.MaterialExpressionVectorParameter, -250, 0)
@@ -88,7 +90,7 @@ if not assets.does_asset_exist(path):
     edit.recompile_material(material); save(material)
 catalog = assets.load_asset('/Game/EclipseRecoil/Art/Destruction/DA_ER_BlockMaterials')
 if not catalog: raise RuntimeError('Run setup_destruction_lab.py first')
-if assets.get_metadata_tag(catalog, 'ERPBRVersion') != '1':
+if not uses_shared_catalog and assets.get_metadata_tag(catalog, 'ERPBRVersion') != '1':
     rows = list(catalog.get_editor_property('materials'))
     mapping = {ue.ERBlockMaterial.DRYWALL:'Plaster001',ue.ERBlockMaterial.BRICK:'red_brick_03',ue.ERBlockMaterial.CONCRETE:'concrete_wall_006'}
     for row in rows:
@@ -97,4 +99,4 @@ if assets.get_metadata_tag(catalog, 'ERPBRVersion') != '1':
     catalog.set_editor_property('materials', rows); assets.set_metadata_tag(catalog, 'ERPBRVersion', '1'); save(catalog)
 # The old destruction/procedural laboratories and their unused floor/ceiling
 # sets were retired. Never reopen/recreate them during a library import.
-ue.log('ER_TEXTURE_LIBRARY_SAVED: sets=' + str(len(materials)) + ' imported=' + str(imported) + ' glass=1 checksums=' + str(sum(len(entry['files']) for entry in manifest['assets'])))
+ue.log('ER_TEXTURE_LIBRARY_SAVED: sets=' + str(len(materials)) + ' imported=' + str(imported) + ' checksums=' + str(sum(len(entry['files']) for entry in entries)))

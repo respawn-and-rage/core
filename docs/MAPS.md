@@ -267,7 +267,11 @@ with `ER_RETIRE_SHARED_FINISHES=detach`, then `verify` and `prune` in separate U
 The shared triplanar functions use world position and unit object scale, retaining the
 source physical dimensions and tiling across generated cell meshes. Role assignments are
 per-template; weighted choices per building and roof construction variation are not enabled.
-`DA_MapThemes` is not bound to any template and remains only as input to older migrations.
+
+`setup_retire_map_dependencies.py` removes legacy surface references and unused Unreal demo
+packages. The migration compares `EclipseRecoil.Maps.AssetUsage` logs at each stage under
+`Saved/Testing/map-asset-usage-{before,after-detach,after-prune}.log`. Use
+`ER_RETIRE_MAP_DEPENDENCIES=detach`, `verify` and `prune` in separate Unreal sessions.
 
 ## Add a map
 

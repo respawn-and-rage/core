@@ -30,19 +30,20 @@ if not backup.exists():
 with zipfile.ZipFile(backup) as z:
     for name,digest in json.loads(z.read('hashes.json')).items():
         if hashlib.sha256(z.read(name)).hexdigest()!=digest:raise RuntimeError('Invalid rollback')
-ground=load('/Game/EclipseRecoil/Art/Village/M_ER_Jungle_Ground')
-if a.get_metadata_tag(ground,'ERVillageGroundExtentRevision')!='1':
-    file=private/'Art/Village/M_ER_Jungle_Ground.uasset';rollback=root/'Saved/VillageBackup/before-ground-extent.zip'
-    if not rollback.exists():
-        digest=sha(file)
-        with zipfile.ZipFile(rollback,'w',zipfile.ZIP_DEFLATED) as z:z.write(file,file.name);z.writestr('sha256.txt',digest)
-    with zipfile.ZipFile(rollback) as z:
-        if hashlib.sha256(z.read(file.name)).hexdigest()!=z.read('sha256.txt').decode():raise RuntimeError('Invalid ground rollback')
-    blend=e.get_material_property_input_node(ground,ue.MaterialProperty.MP_BASE_COLOR)
-    masks=[n for n in e.get_inputs_for_material_expression(ground,blend) if isinstance(n,ue.MaterialExpressionCustom) and 'float center=' in n.get_editor_property('code')]
-    if len(masks)!=1:raise RuntimeError('Unexpected owned ground graph')
-    masks[0].set_editor_property('code','float center=1-smoothstep(140.0,360.0,abs(P.y)); float flank=1-smoothstep(180.0,370.0,abs(abs(P.x)-1530.0)); float n=0.15*sin(P.x/71.0)*sin(P.y/83.0); float extent=(1-smoothstep(2300.0,2800.0,abs(P.x)))*(1-smoothstep(2600.0,3100.0,abs(P.y))); return saturate(max(center,flank)*0.8+n)*extent;')
-    a.set_metadata_tag(ground,'ERVillageGroundExtentRevision','1');e.recompile_material(ground);save(ground)
+if not template.get_editor_property('require_shared_surfaces'):
+    ground=load('/Game/EclipseRecoil/Art/Village/M_ER_Jungle_Ground')
+    if a.get_metadata_tag(ground,'ERVillageGroundExtentRevision')!='1':
+        file=private/'Art/Village/M_ER_Jungle_Ground.uasset';rollback=root/'Saved/VillageBackup/before-ground-extent.zip'
+        if not rollback.exists():
+            digest=sha(file)
+            with zipfile.ZipFile(rollback,'w',zipfile.ZIP_DEFLATED) as z:z.write(file,file.name);z.writestr('sha256.txt',digest)
+        with zipfile.ZipFile(rollback) as z:
+            if hashlib.sha256(z.read(file.name)).hexdigest()!=z.read('sha256.txt').decode():raise RuntimeError('Invalid ground rollback')
+        blend=e.get_material_property_input_node(ground,ue.MaterialProperty.MP_BASE_COLOR)
+        masks=[n for n in e.get_inputs_for_material_expression(ground,blend) if isinstance(n,ue.MaterialExpressionCustom) and 'float center=' in n.get_editor_property('code')]
+        if len(masks)!=1:raise RuntimeError('Unexpected owned ground graph')
+        masks[0].set_editor_property('code','float center=1-smoothstep(140.0,360.0,abs(P.y)); float flank=1-smoothstep(180.0,370.0,abs(abs(P.x)-1530.0)); float n=0.15*sin(P.x/71.0)*sin(P.y/83.0); float extent=(1-smoothstep(2300.0,2800.0,abs(P.x)))*(1-smoothstep(2600.0,3100.0,abs(P.y))); return saturate(max(center,flank)*0.8+n)*extent;')
+        a.set_metadata_tag(ground,'ERVillageGroundExtentRevision','1');e.recompile_material(ground);save(ground)
 
 path=folder+'/M_Village_GraySheet'
 if a.does_asset_exist(path):gray=load(path)

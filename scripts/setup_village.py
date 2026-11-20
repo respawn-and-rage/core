@@ -59,44 +59,48 @@ def tint_material(name,source,tint,corrugated=False):
     a.set_metadata_tag(mat,'ERVillageOwned','1');a.set_metadata_tag(mat,'ERSourceMaterial',source)
     e.recompile_material(mat);save(mat);return mat
 wood=tint_material('M_ER_Jungle_Timber','/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_wood_05',(.85,.75,.57))
-metal=tint_material('M_ER_Jungle_Corrugated','/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_steel_irregular',(.9,.68,.45),True)
-if a.get_metadata_tag(metal,'ERVillageRustRevision')!='1':
-    color=e.get_material_property_input_node(metal,ue.MaterialProperty.MP_BASE_COLOR)
-    pin=e.get_material_property_input_node_output_name(metal,ue.MaterialProperty.MP_BASE_COLOR)
-    pos=e.create_material_expression(metal,ue.MaterialExpressionWorldPosition,500,1100)
-    mask=e.create_material_expression(metal,ue.MaterialExpressionCustom,700,1100)
-    mask.set_editor_property('code','return 0.75*smoothstep(-0.1,0.7,sin(P.x/43.0+sin(P.y/71.0))*sin((P.y+P.z)/53.0)+0.18*sin(P.x/6.0));')
-    mask.set_editor_property('output_type',ue.CustomMaterialOutputType.CMOT_FLOAT1)
-    field=ue.CustomInput();field.set_editor_property('input_name','P');mask.set_editor_property('inputs',[field]);wire(pos,'',mask,'P')
-    rust=e.create_material_expression(metal,ue.MaterialExpressionConstant3Vector,700,1300);rust.set_editor_property('constant',ue.LinearColor(.18,.065,.018,1))
-    blend=e.create_material_expression(metal,ue.MaterialExpressionLinearInterpolate,1000,1100);wire(color,pin,blend,'A');wire(rust,'',blend,'B');wire(mask,'',blend,'Alpha');output(blend,'',ue.MaterialProperty.MP_BASE_COLOR)
-    a.set_metadata_tag(metal,'ERVillageRustRevision','1');e.recompile_material(metal);save(metal)
-ground=tint_material('M_ER_Jungle_Ground','/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_grass_02',(.72,.7,.5))
-if a.get_metadata_tag(ground,'ERVillagePathsRevision')!='1':
-    color=e.get_material_property_input_node(ground,ue.MaterialProperty.MP_BASE_COLOR)
-    pin=e.get_material_property_input_node_output_name(ground,ue.MaterialProperty.MP_BASE_COLOR)
-    pos=e.create_material_expression(ground,ue.MaterialExpressionWorldPosition,500,700)
-    mask=e.create_material_expression(ground,ue.MaterialExpressionCustom,700,700)
-    mask.set_editor_property('code','float center=1-smoothstep(140.0,360.0,abs(P.y)); float flank=1-smoothstep(180.0,370.0,abs(abs(P.x)-1530.0)); float n=0.15*sin(P.x/71.0)*sin(P.y/83.0); return saturate(max(center,flank)*0.8+n);')
-    mask.set_editor_property('output_type',ue.CustomMaterialOutputType.CMOT_FLOAT1)
-    field=ue.CustomInput();field.set_editor_property('input_name','P');mask.set_editor_property('inputs',[field]);wire(pos,'',mask,'P')
-    dirt=e.create_material_expression(ground,ue.MaterialExpressionConstant3Vector,700,900);dirt.set_editor_property('constant',ue.LinearColor(.16,.105,.055,1))
-    blend=e.create_material_expression(ground,ue.MaterialExpressionLinearInterpolate,1000,700);wire(color,pin,blend,'A');wire(dirt,'',blend,'B');wire(mask,'',blend,'Alpha');output(blend,'',ue.MaterialProperty.MP_BASE_COLOR)
-    a.set_metadata_tag(ground,'ERVillagePathsRevision','1');e.recompile_material(ground);save(ground)
+library_path=base+'/DA_Theme_Village'
+if a.does_asset_exist(library_path):
+    library=load(library_path)
+else:
+    library=load(base+'/DA_MapThemes')
+    metal=tint_material('M_ER_Jungle_Corrugated','/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_steel_irregular',(.9,.68,.45),True)
+    if a.get_metadata_tag(metal,'ERVillageRustRevision')!='1':
+        color=e.get_material_property_input_node(metal,ue.MaterialProperty.MP_BASE_COLOR)
+        pin=e.get_material_property_input_node_output_name(metal,ue.MaterialProperty.MP_BASE_COLOR)
+        pos=e.create_material_expression(metal,ue.MaterialExpressionWorldPosition,500,1100)
+        mask=e.create_material_expression(metal,ue.MaterialExpressionCustom,700,1100)
+        mask.set_editor_property('code','return 0.75*smoothstep(-0.1,0.7,sin(P.x/43.0+sin(P.y/71.0))*sin((P.y+P.z)/53.0)+0.18*sin(P.x/6.0));')
+        mask.set_editor_property('output_type',ue.CustomMaterialOutputType.CMOT_FLOAT1)
+        field=ue.CustomInput();field.set_editor_property('input_name','P');mask.set_editor_property('inputs',[field]);wire(pos,'',mask,'P')
+        rust=e.create_material_expression(metal,ue.MaterialExpressionConstant3Vector,700,1300);rust.set_editor_property('constant',ue.LinearColor(.18,.065,.018,1))
+        blend=e.create_material_expression(metal,ue.MaterialExpressionLinearInterpolate,1000,1100);wire(color,pin,blend,'A');wire(rust,'',blend,'B');wire(mask,'',blend,'Alpha');output(blend,'',ue.MaterialProperty.MP_BASE_COLOR)
+        a.set_metadata_tag(metal,'ERVillageRustRevision','1');e.recompile_material(metal);save(metal)
+    ground=tint_material('M_ER_Jungle_Ground','/Game/EclipseRecoil/Art/Industrial/SketchfabTextures/M_ER_SF_grass_02',(.72,.7,.5))
+    if a.get_metadata_tag(ground,'ERVillagePathsRevision')!='1':
+        color=e.get_material_property_input_node(ground,ue.MaterialProperty.MP_BASE_COLOR)
+        pin=e.get_material_property_input_node_output_name(ground,ue.MaterialProperty.MP_BASE_COLOR)
+        pos=e.create_material_expression(ground,ue.MaterialExpressionWorldPosition,500,700)
+        mask=e.create_material_expression(ground,ue.MaterialExpressionCustom,700,700)
+        mask.set_editor_property('code','float center=1-smoothstep(140.0,360.0,abs(P.y)); float flank=1-smoothstep(180.0,370.0,abs(abs(P.x)-1530.0)); float n=0.15*sin(P.x/71.0)*sin(P.y/83.0); return saturate(max(center,flank)*0.8+n);')
+        mask.set_editor_property('output_type',ue.CustomMaterialOutputType.CMOT_FLOAT1)
+        field=ue.CustomInput();field.set_editor_property('input_name','P');mask.set_editor_property('inputs',[field]);wire(pos,'',mask,'P')
+        dirt=e.create_material_expression(ground,ue.MaterialExpressionConstant3Vector,700,900);dirt.set_editor_property('constant',ue.LinearColor(.16,.105,.055,1))
+        blend=e.create_material_expression(ground,ue.MaterialExpressionLinearInterpolate,1000,700);wire(color,pin,blend,'A');wire(dirt,'',blend,'B');wire(mask,'',blend,'Alpha');output(blend,'',ue.MaterialProperty.MP_BASE_COLOR)
+        a.set_metadata_tag(ground,'ERVillagePathsRevision','1');e.recompile_material(ground);save(ground)
 
 
-library=load(base+'/DA_MapThemes')
-if not any(str(p.get_editor_property('name'))=='Jungle' for p in library.get_editor_property('themes')):
-    file=root/'Assets/maps/Content/EclipseRecoil/Art/MapTemplates/DA_MapThemes.uasset'
-    backup=root/'Saved/VillageBackup/before-jungle.zip';backup.parent.mkdir(parents=True,exist_ok=True)
-    if not backup.exists():
-        with zipfile.ZipFile(backup,'w',zipfile.ZIP_DEFLATED) as z:z.write(file,str(file.relative_to(root)))
-        with zipfile.ZipFile(backup) as z:
-            if hashlib.sha256(z.read(str(file.relative_to(root)))).hexdigest()!=sha(file):raise RuntimeError('Library rollback mismatch')
-    palettes=list(library.get_editor_property('themes'))
-    theme=ue.ERMapThemePalette();theme.set_editor_property('name','Jungle');theme.set_editor_property('materials',[wood,wood,wood,wood,wood,metal,wood]);theme.set_editor_property('wall',wood);theme.set_editor_property('floor',wood);theme.set_editor_property('ceiling',metal);theme.set_editor_property('grounds',[ground])
-    library.set_editor_property('themes',palettes+[theme]);library.set_editor_property('revision',library.get_editor_property('revision')+1)
-    a.set_metadata_tag(library,'ERJungleRevision','1');save(library)
+    if not any(str(p.get_editor_property('name'))=='Jungle' for p in library.get_editor_property('themes')):
+        file=root/'Assets/maps/Content/EclipseRecoil/Art/MapTemplates/DA_MapThemes.uasset'
+        backup=root/'Saved/VillageBackup/before-jungle.zip';backup.parent.mkdir(parents=True,exist_ok=True)
+        if not backup.exists():
+            with zipfile.ZipFile(backup,'w',zipfile.ZIP_DEFLATED) as z:z.write(file,str(file.relative_to(root)))
+            with zipfile.ZipFile(backup) as z:
+                if hashlib.sha256(z.read(str(file.relative_to(root)))).hexdigest()!=sha(file):raise RuntimeError('Library rollback mismatch')
+        palettes=list(library.get_editor_property('themes'))
+        theme=ue.ERMapThemePalette();theme.set_editor_property('name','Jungle');theme.set_editor_property('materials',[wood,wood,wood,wood,wood,metal,wood]);theme.set_editor_property('wall',wood);theme.set_editor_property('floor',wood);theme.set_editor_property('ceiling',metal);theme.set_editor_property('grounds',[ground])
+        library.set_editor_property('themes',palettes+[theme]);library.set_editor_property('revision',library.get_editor_property('revision')+1)
+        a.set_metadata_tag(library,'ERJungleRevision','1');save(library)
 
 path=base+'/DA_Village'
 if a.does_asset_exist(path):
@@ -106,11 +110,12 @@ else:
     recipe=ue.ERVillageRecipe()
     candidate=ue.new_object(ue.ERMapTemplate)
     for key,value in [('template_id','village.jungle'),('revision',1),('archetype',ue.ERMapArchetype.VILLAGE),('symmetry',ue.ERTemplateSymmetry.HALF_TURN),('theme_library',library),('village',recipe),('source_reference','Shoots screenshots/red playable rectangle and owner-supplied ar-shoots-csgo-map.zip; original timber/metal gameplay geometry')]:candidate.set_editor_property(key,value)
+    candidate.set_editor_property('require_shared_surfaces',library.get_editor_property('require_shared_surfaces'))
     for seed in list(range(512))+[7919,-17,2147483647,-2147483648]:
         if not candidate.validate_layout(seed):raise RuntimeError('Village rejected seed='+str(seed))
     factory=ue.DataAssetFactory();factory.set_editor_property('data_asset_class',ue.ERMapTemplate)
     template=tools.create_asset('DA_Village',base,ue.ERMapTemplate,factory)
-    for key in ['template_id','revision','archetype','symmetry','theme_library','village','source_reference']:template.set_editor_property(key,candidate.get_editor_property(key))
+    for key in ['template_id','revision','archetype','symmetry','theme_library','require_shared_surfaces','village','source_reference']:template.set_editor_property(key,candidate.get_editor_property(key))
     a.set_metadata_tag(template,'ERVillageRevision','1');save(template)
 
 levels=ue.get_editor_subsystem(ue.LevelEditorSubsystem);actors=ue.get_editor_subsystem(ue.EditorActorSubsystem)

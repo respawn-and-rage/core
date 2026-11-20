@@ -14,6 +14,8 @@ names = ['CentralBuilding', 'MiddleEasternAlleys', 'FireTraining', 'Rooms']
 recipes = [a.load_asset(base + 'DA_' + n) for n in names]
 if not all(recipes):
     raise RuntimeError('Missing production recipe')
+if any(recipe.get_editor_property('require_shared_surfaces') for recipe in recipes):
+    raise RuntimeError('Restore archived recipes for this palette migration. Current maps use setup_shared_material_library.py.')
 files = [root / ('Assets/maps/Content/EclipseRecoil/Art/MapTemplates/DA_' + n + '.uasset') for n in names]
 catalog_file = root/'Assets/maps/Content/EclipseRecoil/Art/Destruction/DA_ER_BlockMaterials.uasset'
 def sha(p):

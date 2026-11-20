@@ -26,12 +26,7 @@
     "maps": {
       "path": "Assets/maps",
       "mounts": [
-        "Content/FirstPerson",
         "Content/Variant_Shooter",
-        "Content/Input",
-        "Content/LevelPrototyping",
-        "Content/__ExternalActors__",
-        "Content/__ExternalObjects__",
         "Content/EclipseRecoil/Maps",
         "Content/EclipseRecoil/Core",
         "Content/EclipseRecoil/Input",

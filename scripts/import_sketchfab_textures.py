@@ -20,6 +20,11 @@ if not manifest or any(entry.get('preparation_revision')!=2 for entry in manifes
     raise RuntimeError('Finish prepare_sketchfab_textures.py revision 2 before importing')
 assets=ue.EditorAssetLibrary;edit=ue.MaterialEditingLibrary;tools=ue.AssetToolsHelpers.get_asset_tools()
 root='/Game/EclipseRecoil/Art/Industrial/SketchfabTextures'
+template=assets.load_asset('/Game/EclipseRecoil/Art/MapTemplates/DA_CentralBuilding')
+if not template:raise RuntimeError('Missing industrial recipe')
+uses_shared_catalog=template.get_editor_property('require_shared_surfaces')
+if uses_shared_catalog:
+    manifest=[entry for entry in manifest if entry['id'] in {'concrete_seamless','steel_irregular','wood_05'}]
 protected=[project/'Assets/maps/Content/EclipseRecoil/Maps/L_Depot.umap',project/'Assets/maps/Content/EclipseRecoil/Art/Destruction/DA_ER_BlockMaterials.uasset']
 before={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in protected}
 
@@ -106,10 +111,10 @@ for entry in manifest:
     if ground:assets.set_metadata_tag(material,'ERGroundBlendRevision','1')
     save(material);created[entry['id']]=material
 
-template=assets.load_asset('/Game/EclipseRecoil/Art/MapTemplates/DA_CentralBuilding')
-if not template:raise RuntimeError('Missing industrial recipe')
 revision='2'
-if assets.get_metadata_tag(template,'ERSketchfabTextureRevision')!=revision:
+if uses_shared_catalog:
+    assigned={}
+elif assets.get_metadata_tag(template,'ERSketchfabTextureRevision')!=revision:
     recipe=template.get_editor_property('central_building')
     # Missing downloads are never fabricated. Each installed group is recorded.
     mapping={'concrete_surfaces':['concrete_seamless','concrete_2k'],

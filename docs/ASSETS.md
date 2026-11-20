@@ -7,7 +7,7 @@
 | respawn-and-rage/core (public) | here | Code, config, scripts, docs |
 | respawn-and-rage/assets-characters | `Assets/characters` | Skins, FPS rig and poses, character animation |
 | respawn-and-rage/assets-weapons | `Assets/weapons` | Arsenal, data, audio, effects |
-| respawn-and-rage/assets-maps | `Assets/maps` | Maps, Core Blueprints, input, template UI, map art |
+| respawn-and-rage/assets-maps | `Assets/maps` | Maps, Core Blueprints, input, HUD, map art |
 
 The bundles work together: Core Blueprint defaults reference characters and weapons.
 `scripts/setup-assets.py` follows `assets.json` to create directory links below the ignored

@@ -5,6 +5,9 @@ levels = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
 actors = ue.get_editor_subsystem(ue.EditorActorSubsystem)
 tools = ue.AssetToolsHelpers.get_asset_tools()
 root = '/Game/EclipseRecoil/Art/Destruction'
+path = '/Game/EclipseRecoil/Maps/L_DestructionLab'
+if not assets.does_asset_exist(path) and assets.does_asset_exist('/Game/EclipseRecoil/Art/SharedMaterials/DA_SharedMapSurfaces'):
+    raise RuntimeError('Restore the archived destruction laboratory before running this script.')
 
 def save(asset):
     if not assets.save_loaded_asset(asset, only_if_is_dirty=False):
@@ -40,7 +43,6 @@ if not catalog:
     catalog.set_editor_property('materials', entries)
     save(catalog)
 
-path = '/Game/EclipseRecoil/Maps/L_DestructionLab'
 if not assets.does_asset_exist(path):
     if not levels.new_level(path):
         raise RuntimeError('Cannot create destruction laboratory')

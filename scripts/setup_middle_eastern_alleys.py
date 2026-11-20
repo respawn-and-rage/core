@@ -78,21 +78,6 @@ else:
         output(blend,'',{'Color':ue.MaterialProperty.MP_BASE_COLOR,'Normal':ue.MaterialProperty.MP_NORMAL,'Roughness':ue.MaterialProperty.MP_ROUGHNESS,'AO':ue.MaterialProperty.MP_AMBIENT_OCCLUSION}[role])
     edit.recompile_material(ground);assets.set_metadata_tag(ground,'ERThreeSandSources',','.join(e['uid'] for e in manifest if e['key']!='houses'));save(ground)
 
-house_materials={}
-house_entry=next(e for e in manifest if e['key']=='houses')
-for name,image in [('Concrete','City'),('Desert','Desert')]:
-    target=folder+'/M_ER_House'+name
-    if assets.does_asset_exist(target):m=load(target)
-    else:
-        m=material('M_ER_House'+name)
-        tex=texture(source/house_entry['uid']/'original/textures'/(image+'.png'),'T_ER_House'+image)
-        s=node(m,ue.MaterialExpressionTextureSample);s.set_editor_property('texture',tex)
-        output(s,'RGB',ue.MaterialProperty.MP_BASE_COLOR);output(scalar(m,.92),'',ue.MaterialProperty.MP_ROUGHNESS)
-        edit.recompile_material(m)
-        for key,value in [('ERSourceURL',house_entry['source']),('ERAuthor',house_entry['author']),('ERLicenseURL',house_entry['license']['url'])]:assets.set_metadata_tag(m,key,value)
-        save(m)
-    house_materials[name]=m
-
 def mesh(path,name):
     target=folder+'/Meshes/'+name
     if assets.does_asset_exist(target):return load(target)
@@ -113,6 +98,20 @@ saved_template=load(template_path) if assets.does_asset_exist(template_path) els
 uses_procedural_houses=saved_template and saved_template.get_editor_property('town').get_editor_property('procedural_houses')
 houses=[]
 if not uses_procedural_houses:
+    house_materials={}
+    house_entry=next(e for e in manifest if e['key']=='houses')
+    for name,image in [('Concrete','City'),('Desert','Desert')]:
+        target=folder+'/M_ER_House'+name
+        if assets.does_asset_exist(target):m=load(target)
+        else:
+            m=material('M_ER_House'+name)
+            tex=texture(source/house_entry['uid']/'original/textures'/(image+'.png'),'T_ER_House'+image)
+            s=node(m,ue.MaterialExpressionTextureSample);s.set_editor_property('texture',tex)
+            output(s,'RGB',ue.MaterialProperty.MP_BASE_COLOR);output(scalar(m,.92),'',ue.MaterialProperty.MP_ROUGHNESS)
+            edit.recompile_material(m)
+            for key,value in [('ERSourceURL',house_entry['source']),('ERAuthor',house_entry['author']),('ERLicenseURL',house_entry['license']['url'])]:assets.set_metadata_tag(m,key,value)
+            save(m)
+        house_materials[name]=m
     for entry in json.loads((source/'prepared_houses/manifest.json').read_text()):
         obj=mesh(source/'prepared_houses'/(entry['name']+'.fbx'),entry['name'])
         if not assets.get_metadata_tag(obj,'ERHouseMaterial'):

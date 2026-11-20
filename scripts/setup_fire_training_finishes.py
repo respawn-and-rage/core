@@ -11,7 +11,7 @@ art='/Game/EclipseRecoil/Art/';path=art+'MapTemplates/DA_Theme_FireTraining';fol
 material_path=folder+'/M_ER_FireTraining_CeilingSteel'
 lib=a.load_asset(path)
 if not lib:raise RuntimeError('Missing Fire Training palette')
-if a.get_metadata_tag(lib,'ERFireTrainingFinishesRevision')=='1':
+if lib.get_editor_property('require_shared_surfaces') or a.get_metadata_tag(lib,'ERFireTrainingFinishesRevision')=='1':
     print('ER_FIRE_FINISHES already migrated')
 else:
     disk=root/'Assets/maps/Content/EclipseRecoil';file=disk/'Art/MapTemplates/DA_Theme_FireTraining.uasset'
