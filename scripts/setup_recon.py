@@ -49,8 +49,10 @@ def material(name,color=None,case=False):
         node=edit.create_material_expression(m,ue.MaterialExpressionConstant3Vector,0,0);node.set_editor_property('constant',ue.LinearColor(*color));edit.connect_material_property(node,'',ue.MaterialProperty.MP_BASE_COLOR)
         edit.connect_material_property(scalar(m,.58,0,160),'',ue.MaterialProperty.MP_ROUGHNESS)
     edit.recompile_material(m);save(m);return m
+case_lower_path=folder+'/SM_ReconCaseLower'
+case_lower=assets.load_asset(case_lower_path) if assets.does_asset_exist(case_lower_path) else None
 meshes={};measurements={}
-for key in ['Drone','Case']:
+for key in (('Drone',) if case_lower else ('Drone','Case')):
     options=ue.FbxImportUI()
     for prop,value in dict(automated_import_should_detect_type=False,mesh_type_to_import=ue.FBXImportType.FBXIT_STATIC_MESH,import_as_skeletal=False,import_mesh=True,import_materials=False,import_textures=False,import_animations=False).items():options.set_editor_property(prop,value)
     data=options.get_editor_property('static_mesh_import_data');data.set_editor_property('combine_meshes',True);data.set_editor_property('auto_generate_collision',True)
@@ -68,6 +70,10 @@ for key in ['Drone','Case']:
             surface=material('M_ReconDrone_'+str(i),names.get(match,[.1,.1,.1,1]))
         mesh.set_material(i,surface)
     save(mesh);meshes[key]=mesh
+case_mesh=case_lower or meshes['Case']
+if case_lower:
+    extent=case_lower.get_bounds().box_extent
+    measurements['Case']={'width_cm':max(extent.x,extent.y)*2,'height_cm':extent.z*2}
 debris=[]
 for part in manifest.get('Debris',[]):
     name=part['mesh'];mesh=import_file(source/'derived'/(name+'.fbx'),name,options)
@@ -82,7 +88,7 @@ def blueprint(name,parent):
         factory=ue.BlueprintFactory();factory.set_editor_property('parent_class',parent);bp=tools.create_asset(name,folder,ue.Blueprint,factory)
     return bp,ue.get_default_object(bp.generated_class())
 drone,d=blueprint('BP_ReconDrone',ue.ERReconDrone);d.get_editor_property('body').set_static_mesh(meshes['Drone']);ue.BlueprintEditorLibrary.compile_blueprint(drone);save(drone)
-case,c=blueprint('BP_ReconBase',ue.ERReconBase);c.get_editor_property('case').set_static_mesh(assets.load_asset(folder+'/SM_ReconCaseLower') if assets.does_asset_exist(folder+'/SM_ReconCaseLower') else meshes['Case']);ue.BlueprintEditorLibrary.compile_blueprint(case);save(case)
+case,c=blueprint('BP_ReconBase',ue.ERReconBase);c.get_editor_property('case').set_static_mesh(case_mesh);ue.BlueprintEditorLibrary.compile_blueprint(case);save(case)
 director,r=blueprint('BP_ReconDirector',ue.ERReconDirector)
 r.set_editor_property('drone_class',drone.generated_class());r.set_editor_property('base_class',case.generated_class());r.set_editor_property('debris_meshes',debris)
 ue.BlueprintEditorLibrary.compile_blueprint(director);save(director)
@@ -100,6 +106,6 @@ Original archives, models and credits.txt retained alongside derived/.
 '''
 (source/'CREDITS.txt').write_text(credits)
 for asset in [*meshes.values(),*debris,drone,case,director]:assets.set_metadata_tag(asset,'Attribution',credits);save(asset)
-report={'result':'PASS','assets':{k:v.get_path_name() for k,v in meshes.items()},'debris':[m.get_path_name() for m in debris],'measurements':measurements,'archives':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in source.glob('*.zip')},'credits':credits}
+report={'result':'PASS','assets':{'Drone':meshes['Drone'].get_path_name(),'Case':case_mesh.get_path_name()},'debris':[m.get_path_name() for m in debris],'measurements':measurements,'archives':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in source.glob('*.zip')},'credits':credits}
 (source/'import-receipt.json').write_text(json.dumps(report,indent=2)+'\n')
 print('ER_RECON_ASSETS_PASS '+json.dumps(report))
