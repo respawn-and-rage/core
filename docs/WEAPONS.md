@@ -262,6 +262,11 @@ data. `import_sketchfab_weapons.py` is the art import; do not rerun it for tunin
 each model's licence, including Milkor's CC BY-NC. Sources: private
 `SourceAssets/SketchfabWeapons`, runtime `Weapons/Sketchfab`.
 
+`scripts/setup_retire_weapon_imports.py` audits superseded Sketchfab revisions
+and the Milkor materials specific to them. With `ER_RETIRE_WEAPON_IMPORTS=1`,
+it archives the candidates and removes only packages whose referencers are
+also in the removal set.
+
 ## Verify
 
 Always `test-reference-weapons.py` (`--render` for viewmodels), then as relevant:
