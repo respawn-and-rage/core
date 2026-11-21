@@ -55,14 +55,28 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
     L.SeededDistrict=true;L.GradedTerrain=true;L.GroundSurface=V.GroundSurface;
     L.ArenaSize={Pick(V.ArenaMin.X,V.ArenaMax.X),Pick(V.ArenaMin.Y,V.ArenaMax.Y),T.ArenaSize.Z};
     const FVector Half=L.ArenaSize*.5;
+    if(T.SizingTeamSize==3 || T.SizingTeamSize==4)
+    {
+        // Rotate one of each family through every aligned triple of match seeds.
+        const uint32 Key=uint32(T.CompositionSeed);
+        const uint32 First=HashCombine(Key/3u,0x414c4c59u)%3u;
+        constexpr EERAlleyProfile Families[]={EERAlleyProfile::Mirage,EERAlleyProfile::Dust,EERAlleyProfile::Monastery};
+        L.AlleyProfile=Families[(Key%3u+3u-First)%3u];
+    }
+    const bool Dust=L.AlleyProfile==EERAlleyProfile::Dust,Mirage=L.AlleyProfile==EERAlleyProfile::Mirage;
+    const bool Monastery=L.AlleyProfile==EERAlleyProfile::Monastery;
+    const bool Porticos=Monastery && T.SizingTeamSize==3;
+    const bool WindowDistrict=Mirage && T.SizingTeamSize==3;
+    const bool DenseCenter=L.AlleyProfile!=EERAlleyProfile::Classic;
     L.DistrictAccesses=V.MinAccesses+uint32(Seed)%uint32(V.MaxAccesses-V.MinAccesses+1);
+    if(DenseCenter)L.DistrictAccesses=FMath::Clamp(Dust ? 2:3,int32(V.MinAccesses),int32(V.MaxAccesses));
     L.DistrictBends=R.RandRange(0,T.SizingTeamSize>0 && T.SizingTeamSize<=2 ? 1:3);
     // Independent of lane count and art: all nine wall/access combinations
     // occur, and changing the allowed wall range does not reroll the town.
     L.DistrictWallCount=V.MinCentralWalls+((uint32(Seed)>>4)^uint32(Seed))%uint32(V.MaxCentralWalls-V.MinCentralWalls+1);
+    if(Mirage || Monastery)L.DistrictWallCount=V.MinCentralWalls;
     FRandomStream Center(int32(HashCombine(uint32(Seed),0x434f5245u)));
     L.DistrictWallOffset=L.DistrictWallCount==2 ? Center.RandRange(26,32)*50.f:0;
-    const bool DenseCenter=T.SizingTeamSize==3;
     L.DistrictOpenHalfDepth=L.DistrictWallCount==2 ? L.DistrictWallOffset-120:L.DistrictWallCount==0 ? Center.RandRange(14,22)*50.f:0;
     if(DenseCenter)L.DistrictOpenHalfDepth=0;
     const float DistrictEnd=DenseCenter ? -220:L.DistrictWallCount==2 ? -L.DistrictWallOffset-180:-FMath::Max(220.f,L.DistrictOpenHalfDepth);
@@ -102,12 +116,98 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
             Space({{-Half.X,WallY-180},{Half.X,WallY+180}});
         }
     }
+    if(Monastery)
+    {
+        const FVector2D Extent(Pick(700,850),Pick(700,850));
+        const float Floor=AlleyDistrictBaseHeight(L,FVector2D::ZeroVector);
+        L.AlleyCloister=FBox(FVector(-Extent,Floor),FVector(Extent,Floor));
+        const FPlot Court{-Extent,Extent};
+        Roads.Add(Court);L.TerrainPads.Add(L.AlleyCloister);
+        // Four piers shelter the middle crossing while the edges of the court stay open.
+        for(float X:{-1.f,1.f})for(float Y:{-240.f,240.f})
+        {
+            auto& Pier=Box({X*(Extent.X-240),Y,Floor+155},{70,70,310},nullptr);
+            Pier.Destructible=true;Pier.Anchored=true;Pier.CellSurface=V.WallSurface;
+        }
+        Box({0,0,Floor+325},{2*(Extent.X-160),660,30},V.RoofSurface);
+    }
     const float SpawnDepth=T.SizingTeamSize==1 ? 600:T.SizingTeamSize>0 ? FMath::GridSnap(FMath::Clamp(float(Half.Y)*.86f-2300.f,800.f,1500.f),100.f):1500.f;
     const float BaseOffset=T.SizingTeamSize==1 ? 350:T.SizingTeamSize>0 ? FMath::GridSnap(FMath::Max(SpawnDepth*.5f+100,FMath::Min(1050.f,float(Half.Y)*.43f-SpawnDepth*.5f-100)),50.f):1050.f;
     const FVector Base(Pick(-400,400),-Half.Y+BaseOffset,0);
     const FVector2D SpawnSize(Pick(T.SizingTeamSize==1 ? 1400:2000,T.SizingTeamSize==1 ? 1600:2500),SpawnDepth);
     Space({FVector2D(Base)-SpawnSize*.5,FVector2D(Base)+SpawnSize*.5});
     for(const auto C:{Base,Opposite(Base)})L.TownCourts.Add(FBox(C-FVector(SpawnSize*.5,0),C+FVector(SpawnSize*.5,1)));
+    TArray<FPlot> FeatureCourts;
+    FPlot WingTerrace{};
+    if(Porticos)
+    {
+        const auto Extent=L.AlleyCloister.GetExtent();
+        const float X=Extent.X+50,Y=15-Extent.Y,Floor=L.AlleyCloister.Min.Z;
+        constexpr float Rise=20,Run=30,Top=300;
+        // One L wraps each corner. Its back stair reaches the transverse alley;
+        // the stair beside the fork turns back and climbs to the same roof.
+        const FPlot Front{{45,Y-160},{X+333,Y+645}};
+        const FPlot Back{{X-85,Y-760},{X+335,Y-150}};
+        for(const auto& Lot:{Front,Back}){FeatureCourts.Add(Lot);Space(Lot);}
+        auto Piece=[&](double x0,double x1,double y0,double y1,double z0,double z1,bool Walk=false)
+        {
+            PairBox({(x0+x1)*.5,(y0+y1)*.5,Floor+(z0+z1)*.5},{x1-x0,y1-y0,z1-z0},
+                Walk ? V.GroundSurface:V.WallSurface,Walk);
+        };
+        const float Left=X-110,Right=X+110;
+        Piece(65,Left,Y-150,Y+140,275,Top,true);
+        Piece(Left,Right,Y-150,Y+635,275,Top,true);
+        // An opaque return at the entrance and the inner face shield the
+        // approach from the opposite roof. Open bays face the approach street.
+        Piece(65,85,Y-150,Y+140,0,275);
+        Piece(85,Left,Y+120,Y+140,0,275);
+        for(float P:{.34f,.68f,1.f})
+        {
+            const float Post=FMath::Lerp(95.f,Right-42,P);
+            Piece(Post,Post+32,Y-150,Y-112,0,275);
+        }
+        for(float Along:{170.f,410.f,595.f})
+            Piece(Left,Left+30,Y+Along,Y+Along+30,0,275);
+        Piece(65,Right,Y-150,Y-130,Top,Top+235);
+        Piece(65,Left,Y+120,Y+140,Top,Top+235);
+        Piece(Left,Right,Y+615,Y+635,Top,Top+235);
+        Piece(65,83,Y-130,Y+120,Top,Top+235);
+        Piece(Left,Left+18,Y+140,Y+615,Top,Top+65);
+        Piece(Right-18,Right,Y-20,Y+525,Top,Top+235);
+        // Treads and landings share edges with the roof, leaving a level
+        // passage between the two flights at the covered fork.
+        Piece(Right,Right+170,Y-150,Y-30,275,Top,true);
+        Piece(Right,Right+170,Y+530,Y+635,275,Top,true);
+        Piece(Right,Right+170,Y-50,Y-30,Top,Top+235);
+        Piece(Right,Right+170,Y-553,Y-530,290,Top+235);
+        Piece(Right,Right+170,Y+615,Y+635,Top,Top+235);
+        Piece(Right+170,Right+190,Y-605,Y+635,0,Top+230);
+        for(int32 I=0;I<15;++I)
+        {
+            const float H=(I+1)*Rise;
+            Piece(Right,Right+170,Y+80+I*Run,Y+80+(I+1)*Run,0,H,true);
+            Piece(Right,Right+170,Y-600+I*Run,Y-600+(I+1)*Run,0,H,true);
+        }
+        FERMonasteryPortico P;
+        auto At=[&](float A,float B,float Height=0.f){return FVector(A,Y+B,Floor+Height+100);};
+        P.Covered={At(155,-105),At(155,0),At(X,0)};
+        P.CourtExit={P.Covered.Last(),At(X,330),At(Left-85,330),At(0,330)};
+        P.FlankExit={P.Covered.Last(),At(X,-675)};
+        P.View=At(X-35,220,Top);P.Crossing=At(0,178);
+        const float Stairs=Right+80;
+        P.Ascent={P.Covered.Last(),At(Stairs,0),At(Stairs,80,24),At(Stairs,530,Top+24),
+            At(Stairs,575,Top),At(X,575,Top),P.View};
+        P.RearExit={P.View,At(X,-90,Top),At(Stairs,-90,Top),At(Stairs,-150,Top+24),
+            At(Stairs,-600,24),At(Stairs,-675),At(Stairs-145,-675)};
+        // Sample the exposed surfaces on both arms, including each landing.
+        P.RoofSamples.Add(P.View);
+        for(float A=115;A<Left;A+=85)for(float B:{-85.f,0.f,75.f})P.RoofSamples.Add(At(A,B,Top));
+        for(float B=-85;B<=575;B+=65)for(float A:{X-62,X,X+56})P.RoofSamples.Add(At(A,B,Top));
+        for(float B:{-90.f,575.f})P.RoofSamples.Add(At(Stairs,B,Top));
+        L.MonasteryPorticos.Add(P);P.TransformPoints([](FVector V0){return Opposite(V0);});L.MonasteryPorticos.Add(MoveTemp(P));
+    }
+    const float WindowY=WindowDistrict ? Pick(-850,-700):0;
+    const float ForkY=WindowY-720;
     TArray<TArray<FVector>> North;TArray<float> GateX,Widths;
     const float Spread=Pick(Half.X*(L.DistrictAccesses==2 ? .35f:.59f),Half.X*(L.DistrictAccesses==2 ? .50f:.70f)),FirstY=-Half.Y*.60f,LastY=FMath::Min3(float(-Half.Y*.16f),DistrictEnd-200,V.LowCoverAndUnderpass ? -FMath::Min(1350.f,float(Half.Y)*.35f):0.f);
     // Corresponding routes may have different silhouettes, but every ground
@@ -121,15 +221,64 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
         const float Entry=FMath::Clamp(X+Pick(-Bend,Bend),-Limit,Limit),First=FirstY-Pick(0,250);
         TArray<FVector> Path{Base,FVector(Entry,Base.Y,0),FVector(Entry,First,0)};
         float AtX=Entry;
-        for(int32 Turn=0;Turn<L.DistrictBends+1;++Turn)
+        const int32 Runs=Dust && Lane==0 ? 1:L.DistrictBends+1;
+        for(int32 Turn=0;Turn<Runs;++Turn)
         {
-            const float Y=FMath::Lerp(First,LastY,float(Turn)/(L.DistrictBends+1));
+            const float NearMid=WindowDistrict && Lane==1 ? FMath::Min(LastY,ForkY-200):LastY;
+            const float Y=FMath::Lerp(First,NearMid,float(Turn)/Runs);
             const float Next=FMath::Clamp(X+Pick(-Bend,Bend),-Limit,Limit);
             if(FMath::Abs(Next-AtX)>100){Path.Add({AtX,Y,0});Path.Add({Next,Y,0});AtX=Next;}
-            const float NextY=FMath::Lerp(First,LastY,float(Turn+1)/(L.DistrictBends+1));Path.Add({AtX,NextY,0});
+            const float NextY=FMath::Lerp(First,NearMid,float(Turn+1)/Runs);Path.Add({AtX,NextY,0});
         }
-        Path.Add({X,LastY,0});
-        if(DenseCenter)
+        if(WindowDistrict && Lane==1)
+        {
+            Path.Add({X,Path.Last().Y,0});
+            Path.Add({X,ForkY,0});
+        }
+        else Path.Add({X,LastY,0});
+        if(Dust)
+        {
+            const bool Mid=Lane==0;
+            const FPlot Court{{X-(Mid ? 265:450),-1350},{X+(Mid ? 265:450),-185}};
+            FeatureCourts.Add(Court);Space(Court);
+            const float Z=AlleyDistrictBaseHeight(L,{X,-830});
+            auto Doorway=[&](EERDustDoor Kind,float Offset,float Y)
+            {
+                FERDustDoor Door;Door.Kind=Kind;Door.Center={X+Offset,Y,Z};
+                const float Hinge=Mid ? 190:165,Tip=Mid ? 12:55;
+                for(int32 I=0;I<2;++I)
+                {
+                    const float Sign=I ? 1.f:-1.f;
+                    Door.Hinges[I]=Door.Center+FVector(Sign*Hinge,0,0);
+                    Door.Tips[I]=Door.Center+FVector(Sign*Tip,Sign*100,0);
+                    const FVector Axis=Door.Tips[I]-Door.Hinges[I],Leaf=(Door.Hinges[I]+Door.Tips[I])*.5;
+                    PairBox(Leaf+FVector(0,0,144),{Axis.Size2D(),12,288},V.WoodSurface,false,Axis.Rotation().Yaw);
+                    const FVector Normal=FVector::CrossProduct(FVector::UpVector,Axis.GetSafeNormal2D());
+                    for(float Height:{65.f,215.f})for(float Face:{-1.f,1.f})
+                        PairBox(Leaf+Normal*(Face*7.5f)+FVector(0,0,Height),{Axis.Size2D()-16,3,10},V.IronSurface,false,Axis.Rotation().Yaw);
+                    const float Start=Offset+Sign*(Hinge+7),End=Sign*(Mid ? 250:415);
+                    PairBox({X+(Start+End)*.5f,Y,Z+155},{FMath::Abs(End-Start),32,310},V.WallSurface);
+                }
+                for(const FVector& Step:{FVector(0,-170,0),FVector(60,-105,0),FVector(0,0,0),FVector(-60,105,0),FVector(0,170,0)})
+                {
+                    const FVector P=Door.Center+Step;
+                    Path.Add({P.X,P.Y,0});Door.Passage.Add(P+FVector(0,0,100));
+                }
+                L.DustDoors.Add(MoveTemp(Door));
+            };
+            if(Mid)Doorway(EERDustDoor::Mid,0,-955);
+            else
+            {
+                // Continuous side walls enclose the waiting space between the offset thresholds.
+                for(float Side:{-1.f,1.f})PairBox({X+Side*425,-740,Z+155},{20,560,310},V.WallSurface);
+                Path.Add({X,-1310,0});Path.Add({X-180,-1310,0});
+                Doorway(EERDustDoor::LongEntry,-180,-1020);
+                Path.Add({X-180,-740,0});Path.Add({X+180,-740,0});
+                Doorway(EERDustDoor::LongExit,180,-460);
+            }
+            Path.Add({X,Path.Last().Y,0});
+        }
+        else if(DenseCenter && !((Monastery || WindowDistrict) && Lane==1))
         {
             // Offset each central approach independently, returning to its arch
             // only at the wall. No straight lane cuts the entire district.
@@ -157,19 +306,82 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
                     return FVector(Path[I].X,Y,100);
             return FVector(GateX[Lane],Y,100);
         };
-        TArray<FVector> Cross;float CrossY=Pick(-1050,-450);
+        TArray<FVector> Cross;float CrossY=Dust ? -525:Pick(-1050,-450);
+        if(WindowDistrict)CrossY=-920;
+        if(Porticos)CrossY=-560;
         Cross.Add(LanePoint(0,CrossY));
         for(int32 Lane=1;Lane<GateX.Num();++Lane)
         {
-            const float NextY=CrossY<-750 ? Pick(-500,-400):Pick(-1200,-1100);
+            const float NextY=Porticos ? (Lane==1 ? float(L.MonasteryPorticos[0].RearExit.Last().Y):-560.f):WindowDistrict ? (Lane==1 ? -320.f:-920.f):Dust ? -1310:CrossY<-750 ? Pick(-500,-400):Pick(-1200,-1100);
             const FVector Join=LanePoint(Lane,NextY);
-            const float Elbow=FMath::Lerp(float(Cross.Last().X),float(Join.X),Pick(35,65,5)/100.f);
+            const float Elbow=Porticos && Lane==2 ? FMath::Max(1530.f,float(Join.X)*.72f):WindowDistrict && Lane==2 ? FMath::Max(1350.f,float(Join.X)*.67f):FMath::Lerp(float(Cross.Last().X),float(Join.X),Pick(35,65,5)/100.f);
             Cross.Add({Elbow,CrossY,100});Cross.Add({Elbow,NextY,100});Cross.Add(Join);
             CrossY=NextY;
+        }
+        if(Dust)
+        {
+            L.DustDoors[0].Junction=Cross[0];
+            const int32 Count=L.DustDoors.Num();
+            for(int32 I=0;I<Count;++I)
+            {auto Mate=L.DustDoors[I];Mate.TransformPoints([](FVector P){return Opposite(P);});L.DustDoors.Add(MoveTemp(Mate));}
+        }
+        if(WindowDistrict)
+        {
+            // The window faces across the low street. The entrance stair sits
+            // behind the solid return, before the visible part of mid.
+            const FPlot Lot{{-160,ForkY-240},{1370,WindowY+250}};
+            FeatureCourts.Add(Lot);Space(Lot);
+            const FVector Wing=LanePoint(2,ForkY);
+            WingTerrace={{1050,ForkY-160},{Wing.X+150,ForkY+160}};
+            FeatureCourts.Add(WingTerrace);Space(WingTerrace);
+            auto Block=[&](double X1,double X2,double Y1,double Y2,double Bottom,double Top,bool Floor=false)
+            {
+                PairBox({(X1+X2)*.5,(Y1+Y2)*.5,(Bottom+Top)*.5},
+                    {X2-X1,Y2-Y1,Top-Bottom},Floor ? V.GroundSurface:V.WallSurface,Floor);
+            };
+            constexpr int32 Steps=10;
+            constexpr float Rise=18,Run=36,Deck=Steps*Rise;
+            FERMirageWindow W;
+            W.Connector.Add({0,ForkY,100});
+            W.Connector.Add({104,ForkY,100});
+            W.Flank.Add({700,ForkY,Deck+100});
+            for(int32 I=0;I<Steps;++I)
+            {
+                const float X=160+I*Run;
+                Block(X,X+Run,ForkY-110,ForkY+110,-5,(I+1)*Rise,true);
+            }
+            // Continuous walking line clears the leading edge of each tread.
+            W.Connector.Add({160,ForkY,120});
+            W.Connector.Add({520,ForkY,Deck+120});
+            W.Connector.Add({700,ForkY,Deck+100});
+            W.Flank.Append({{1120,ForkY,Deck+100},FVector(Wing.X,ForkY,Deck+100)});
+            Block(880,1120,ForkY-110,ForkY+110,Deck-22,Deck,true);
+            Block(520,880,ForkY-125,WindowY+165,-5,Deck,true);
+            Block(145,1250,ForkY-145,ForkY-125,-5,Deck+270);
+            Block(62,520,ForkY+192,ForkY+218,-5,Deck+260);
+            Block(880,1250,ForkY+110,ForkY+135,-5,Deck+260);
+            Block(520,545,ForkY+110,WindowY-70,Deck,Deck+270);
+            Block(520,545,WindowY-70,WindowY+70,Deck,Deck+90);
+            Block(520,545,WindowY-70,WindowY+70,Deck+216,Deck+270);
+            Block(520,545,WindowY+70,WindowY+145,Deck,Deck+270);
+            Block(545,755,ForkY+165,ForkY+185,Deck,Deck+270);
+            Block(855,880,ForkY+110,WindowY+145,Deck,Deck+270);
+            Block(520,880,WindowY+145,WindowY+165,Deck,Deck+270);
+            Block(145,1250,ForkY-145,ForkY+135,Deck+270,Deck+290);
+            Block(520,880,ForkY+135,WindowY+165,Deck+270,Deck+290);
+            W.Window={620,WindowY,Deck+100};W.Mid={0,WindowY,100};
+            W.Connector.Add({805,ForkY,Deck+100});W.Connector.Add({805,WindowY,Deck+100});W.Connector.Add(W.Window);
+            W.Approach=North[1];
+            W.Approach.SetNum(W.Approach.IndexOfByPredicate([&](const FVector& P){return FMath::IsNearlyEqual(P.Y,double(ForkY)) && FMath::Abs(P.X)<1;})+1);
+            L.MirageWindows.Add(MoveTemp(W));
         }
         Street(Cross,300);L.RoomAccessRoutes.Add(Cross);
         TArray<FVector> CrossMate;for(const auto& Point:Cross)CrossMate.Add(Opposite(Point));
         L.RoomAccessRoutes.Add(CrossMate);
+    }
+    for(const auto& P:L.MonasteryPorticos)
+    {
+        L.RoomAccessRoutes.Add(P.Covered);L.RoomAccessRoutes.Add(P.CourtExit);L.RoomAccessRoutes.Add(P.FlankExit);
     }
     // Reserve both climb aprons before house lots are partitioned.
     for(int32 Wall=0;Wall<L.DistrictWallCount;++Wall)
@@ -191,7 +403,7 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
     for(int32 I=0;I<PlazaPairs;++I)
     {
         const int32 Lane=(PlazaLane+I)%North.Num();const auto& Path=North[Lane];
-        float Y=I ? FirstY-100:T.SizingTeamSize==1 ? 0:DenseCenter ? -1200:-Pick(350,450),X=GateX[Lane];
+        float Y=I ? FirstY-100:T.SizingTeamSize==1 ? 0:Dust ? -2020:Monastery ? -1600:DenseCenter ? -1200:-Pick(350,450),X=GateX[Lane];
         if(!I)
         {
             // The final straight approaches have guaranteed separation for
@@ -208,10 +420,16 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
         else Space(Square);
         // Link the square to its intended lane even when clamped by the edge.
         Street({{GateX[Lane],Y,0},C},Widths[Lane]);
-        const float Z=AlleyBaseHeight(L.ArenaSize,FVector2D(C),true);if(!I)Pad(Square,Z);
+        const float Z=AlleyDistrictBaseHeight(L,FVector2D(C));if(!I)Pad(Square,Z);
         for(const auto Q:{C,Opposite(C)})L.TownCourts.Add(FBox(Q-FVector(S*.5f,0)+FVector(0,0,Z),Q+FVector(S*.5f,1)+FVector(0,0,Z)));
     }
-    if(!PlanAlleyUnderpass(T,Seed,Base,Pieces,L))return false;
+    if(!Monastery && !PlanAlleyUnderpass(T,Seed,Base,Pieces,L))return false;
+    for(const auto& Court:FeatureCourts)
+    {
+        const FBox Bounds(FVector(Court.Min,-10000),FVector(Court.Max,10000));
+        for(const auto& Hole:L.UnderpassBreaches)if(Bounds.Intersect(Hole.ExpandBy(60)))return false;
+        for(const auto& Ramp:L.UnderpassRamps)if(Bounds.Intersect(Ramp.Bounds.ExpandBy(60)))return false;
+    }
     // Breachable road stays clear of the bridge stairs and piers, else no blast reaches it.
     if(T.SizingTeamSize!=1)for(const auto& Hole:L.UnderpassBreaches)
     {
@@ -224,7 +442,7 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
     if(!L.UnderpassApproach.IsEmpty())Street(L.UnderpassApproach,360);
     // Towers occupy open market corners, outside the circulation paths. A
     // reserved apron keeps the climb approach clear of neighboring houses.
-    const int32 TowerPairs=T.SizingTeamSize>0 && T.SizingTeamSize<=2 ? 0:PlazaPairs;TArray<FPlot> TowerFootprints;
+    const int32 TowerPairs=Porticos ? 0:T.SizingTeamSize>0 && T.SizingTeamSize<=2 ? 0:PlazaPairs;TArray<FPlot> TowerFootprints;
     for(int32 I=0;I<TowerPairs;++I)
     {
         const auto C=PlazaCenters[I];const float W=I ? 500:600,D=W,H=Pick(700,900,100);
@@ -234,6 +452,9 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
             const FVector Candidate(X,Y,0);const float Score=FVector::DistSquared2D(Candidate,C+FVector(800,650,0));if(Score>=BestSite)continue;
             const FBox Bounds(Candidate-FVector(W*.5f+140,D*.5f+140,10000),Candidate+FVector(W*.5f+140,D*.5f+140,10000));
             bool Clear=Bounds.Min.X> -Half.X+30 && Bounds.Max.X<Half.X-30 && Bounds.Min.Y> -Half.Y+30 && Bounds.Max.Y<FMath::Min(-250.f,DistrictEnd);
+            for(const auto& Court:FeatureCourts)
+                if(Bounds.Intersect(FBox(FVector(Court.Min,-10000),FVector(Court.Max,10000))))Clear=false;
+            if(Monastery && Bounds.Intersect(L.AlleyCloister))continue;
             for(int32 Separator=0;Separator<L.DistrictWallCount;++Separator)
             {
                 const float WallY=L.DistrictWallCount==1 ? 0:(Separator ? 1.f:-1.f)*L.DistrictWallOffset;
@@ -253,7 +474,7 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
             if(Clear){Origin=Candidate;Placed=true;BestSite=Score;}
         }
         if(!Placed){UE_LOG(LogTemp,Warning,TEXT("ER_DISTRICT_REJECT seed=%d tower=%d"),Seed,I);return false;}
-        const float Z=AlleyBaseHeight(L.ArenaSize,FVector2D(Origin),true);
+        const float Z=AlleyDistrictBaseHeight(L,FVector2D(Origin));
         const FPlot Apron{FVector2D(Origin)-FVector2D(W*.5+160,D*.5+160),FVector2D(Origin)+FVector2D(W*.5+160,D*.5+160)};
         Space(Apron);Pad(Apron,Z);TowerFootprints.Add(Apron);
         const auto Square=PlazaSizes[I];const FVector Join=!I && L.DistrictWallCount==2 ? FVector(GateX[PlazaLane],FMath::Min(float(Origin.Y),LastY),0):FVector(FMath::Clamp(Origin.X,C.X-Square.X*.5f,C.X+Square.X*.5f),FMath::Clamp(Origin.Y,C.Y-Square.Y*.5f,C.Y+Square.Y*.5f),0);
@@ -337,12 +558,12 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
     int32 StairPairs=0;TArray<FVector> StairCenters;
     for(const auto& Lot:Houses)
     {
-        const FVector2D S=Lot.Max-Lot.Min,C=(Lot.Min+Lot.Max)*.5f;const float Z=AlleyBaseHeight(L.ArenaSize,C,true);
+        const FVector2D S=Lot.Max-Lot.Min,C=(Lot.Min+Lot.Max)*.5f;const float Z=AlleyDistrictBaseHeight(L,C);
         Pad(Lot,Z);float Height=Pick(V.BuildingHeight.X,T.SizingTeamSize>4 ? FMath::Min(600.f,float(V.BuildingHeight.Y)):V.BuildingHeight.Y);
         const bool HasHouse=S.GetMin()>=240;bool Access=false;FTransform Frame;float W=0,D=0;
         FVector2D HouseCenter=C,HouseSize=S;float Yaw=Art.RandRange(0,3)*90;
         bool Distant=true;for(auto P:StairCenters)Distant&=FVector::Dist2D(P,FVector(C,0))>1700;
-        if(HasHouse && StairPairs<2 && Distant)for(int32 Side=0;Side<4;++Side)
+        if(!Porticos && HasHouse && StairPairs<2 && Distant)for(int32 Side=0;Side<4;++Side)
         {
             const bool Swap=Side%2!=0;W=Swap ? S.Y:S.X;D=Swap ? S.X:S.Y;if(W<500 || D<620)continue;
             Frame=FTransform(FRotator(0,Side*90,0),FVector(C,Z));
@@ -431,14 +652,14 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
         }
         // Reject fragmented candidates instead of turning the center back into
         // a square when winding streets consume too much buildable frontage.
-        if(CentralHouseArea<80)return false;
+        if(CentralHouseArea<80){UE_LOG(LogTemp,Verbose,TEXT("ER_DISTRICT_DENSITY_REJECT seed=%d area=%.1f"),Seed,CentralHouseArea);return false;}
     }
-    if(StairPairs<1 && T.SizingTeamSize!=1)
+    if(!Porticos && StairPairs<1 && T.SizingTeamSize!=1)
     {
         FString Sizes;for(const auto& P:Houses)if((P.Max-P.Min).GetMin()>240)Sizes+=(P.Max-P.Min).ToString()+TEXT(";");
         UE_LOG(LogTemp,Warning,TEXT("ER_DISTRICT_REJECT seed=%d stairs=0 lots=%s"),Seed,*Sizes);return false;
     }
-    if(V.ProceduralHouses)
+    if(V.ProceduralHouses && !Porticos)
     {
         // Record nearby, low-rise roof crossings including both flat rim caps.
         // Larger changes of height remain distinct buildings, as before.
@@ -602,6 +823,7 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
         for(const auto& Path:L.RoomAccessRoutes)for(int32 J=1;J<Path.Num();++J)Clear&=!FMath::LineBoxIntersection(Bounds.ExpandBy(FVector(70,70,1000)),Path[J-1],Path[J],Path[J]-Path[J-1]);
         if(Clear && !CoverFound){Cover=P;CoverFound=true;}
     }
+    if(CoverFound && DenseCenter)Cover.Z=AlleyGroundHeight(L,FVector2D(Cover));
     if(!CoverFound){UE_LOG(LogTemp,Warning,TEXT("ER_DISTRICT_REJECT seed=%d cover=0"),Seed);return false;}
     for(int32 Copy=0;Copy<2;++Copy)
     {
@@ -630,6 +852,36 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
             if(Point.X>=Ramp.Bounds.Min.X-.01 && Point.X<=Ramp.Bounds.Max.X+.01 && Point.Y>=Ramp.Bounds.Min.Y-.01 && Point.Y<=Ramp.Bounds.Max.Y+.01)
                 Point.Z=AlleyRampHeight(Ramp,FVector2D(Point))+100;
     }
+    if(WindowDistrict)
+    {
+        // The intermediate span of the deck bridges the rise between the two
+        // foundations. Keep their influence disjoint to preserve the wing grade.
+        auto Lower=FeatureCourts[0];Lower.Max.X=880;
+        Pad(Lower,0);Pad(WingTerrace,180);
+    }
+    else if(Porticos)
+    {
+        // Grade the transverse alley into both ends of the stair apron.
+        // A square edge against a lower market foundation creates a steep lip.
+        const auto& Apron=FeatureCourts[1];
+        const double StreetY=L.MonasteryPorticos[0].RearExit.Last().Y;
+        for(int32 End:{-1,1})
+        {
+            const double Edge=End<0 ? Apron.Min.X:Apron.Max.X;
+            const double Outer=Edge+End*540;
+            const double StreetHeight=AlleyGroundHeight(L,{Outer,StreetY});
+            for(int32 Step=0;Step<8;++Step)
+            {
+                const double A=Outer-End*67.5*Step,B=A-End*67.5;
+                Pad({{FMath::Min(A,B),StreetY-105},{FMath::Max(A,B),StreetY+105}},
+                    FMath::Lerp(StreetHeight,L.AlleyCloister.Min.Z,(Step+.5)/8));
+            }
+        }
+        for(const auto& Court:FeatureCourts)Pad(Court,L.AlleyCloister.Min.Z);
+        for(const auto& P:L.MonasteryPorticos){L.RooftopRoutes.Add(P.Ascent);L.RooftopRoutes.Add(P.RearExit);}
+    }
+    else for(const auto& Court:FeatureCourts)
+        Pad(Court,AlleyDistrictBaseHeight(L,{(Court.Min.X+Court.Max.X)*.5,-830}));
     auto StandingHeight=[&](FVector2D P)
     {
         double Centre=100+AlleyGroundHeight(L,P);
@@ -653,6 +905,16 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
         }
         return Out;
     };
+    if(WindowDistrict)
+    {
+        auto& W=L.MirageWindows[0];
+        W.Approach=Elevate(W.Approach);
+        const auto Tail=Elevate({W.Flank[W.Flank.Num()-2],W.Flank.Last()});
+        W.Flank.Pop();W.Flank.Pop();W.Flank.Append(Tail);
+        auto Mate=W;Mate.TransformPoints([](FVector P){return Opposite(P);});L.MirageWindows.Add(MoveTemp(Mate));
+        for(const auto& Window:L.MirageWindows)
+        {L.StairRoutes.Add(Window.Connector);L.StairRoutes.Add(Window.Flank);}
+    }
     for(int32 I=0;I<North.Num();++I)
     {
         TArray<FVector> Path=North[I];const auto& Other=North[North.Num()-1-I];
@@ -677,7 +939,8 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
     }
     TArray<FVector> Slope;Slope.Append(Grade.GetData()+From,To-From+1);L.GroundRoutes.Reset();L.GroundRoutes.Add(Slope);
     TArray<FVector> MateSlope;for(auto P:Slope)MateSlope.Add(Opposite(P));L.GroundRoutes.Add(MateSlope);
-    for(auto& Path:L.RoomAccessRoutes)if(Path.Num()==2)Path=Elevate(Path);
+    for(int32 I=0;I<L.RoomAccessRoutes.Num();++I)
+        if((DenseCenter && I<2) || L.RoomAccessRoutes[I].Num()==2)L.RoomAccessRoutes[I]=Elevate(L.RoomAccessRoutes[I]);
     auto BotPath=[](const TArray<FVector>& Dense)
     {
         TArray<FVector> Sparse;float Run=0;
@@ -723,7 +986,7 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
                     // averaging a steep edge together with its flat neighbours.
                     const float GX=(AlleyGroundHeight(L,P+FVector2D(1,0))-AlleyGroundHeight(L,P-FVector2D(1,0)))*.5f;
                     const float GY=(AlleyGroundHeight(L,P+FVector2D(0,1))-AlleyGroundHeight(L,P-FVector2D(0,1)))*.5f;
-                    if(FMath::RoundToInt((GX*GX+GY*GY)*1000)>810)return false;
+                    if(FMath::RoundToInt((GX*GX+GY*GY)*1000)>810){UE_LOG(LogTemp,Verbose,TEXT("ER_DISTRICT_GRADE_REJECT seed=%d point=%s"),Seed,*RoutePoint.ToString());return false;}
                 }
             }
         }

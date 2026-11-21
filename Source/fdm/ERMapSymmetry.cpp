@@ -190,6 +190,18 @@ bool FoldLayoutToMirror(FERProceduralLayout& L,const FERCellSettings& Cells)
     L.Houses=MoveTemp(Houses);
     TArray<FERLayoutTownGate> Gates;
     for(auto P:L.TownGates)if(P.Frame.GetLocation().Y<0){Gates.Add(P);P.Frame=ReflectFrame(P.Frame);for(auto& V:P.Passage)V=Reflect(V);Gates.Add(P);}L.TownGates=MoveTemp(Gates);
+    TArray<FERMonasteryPortico> Porticos;
+    for(auto P:L.MonasteryPorticos)if(P.View.Y<0)
+    {Porticos.Add(P);P.TransformPoints(Reflect);Porticos.Add(MoveTemp(P));}
+    L.MonasteryPorticos=MoveTemp(Porticos);
+    TArray<FERMirageWindow> Windows;
+    for(auto Window:L.MirageWindows)if(Window.Window.Y<0)
+    {Windows.Add(Window);Window.TransformPoints(Reflect);Windows.Add(MoveTemp(Window));}
+    L.MirageWindows=MoveTemp(Windows);
+    TArray<FERDustDoor> Doors;
+    for(auto Door:L.DustDoors)if(Door.Center.Y<0)
+    {Doors.Add(Door);Door.TransformPoints(Reflect);Doors.Add(MoveTemp(Door));}
+    L.DustDoors=MoveTemp(Doors);
     TArray<FERAlleyRamp> Ramps;
     for(auto P:L.UnderpassRamps)if(P.Bounds.Min.Y<0){Ramps.Add(P);P.Bounds=ReflectBox(P.Bounds);P.Entry=Reflect(P.Entry);P.Exit=Reflect(P.Exit);Ramps.Add(P);}L.UnderpassRamps=MoveTemp(Ramps);
     auto SinglePath=[&](TArray<FVector>& Path)

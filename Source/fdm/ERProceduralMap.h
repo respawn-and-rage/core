@@ -17,6 +17,41 @@ struct FERLayoutHouse
     TArray<FVector> RoofMouths;
     float RimHeight=0;
 };
+struct FERMonasteryPortico
+{
+    FVector View,Crossing; // Standing capsule centres.
+    TArray<FVector> Covered,CourtExit,FlankExit,Ascent,RearExit,RoofSamples;
+    template<typename T> void TransformPoints(T Transform)
+    {
+        View=Transform(View);Crossing=Transform(Crossing);
+        for(auto* Path:{&Covered,&CourtExit,&FlankExit,&Ascent,&RearExit,&RoofSamples})for(auto& P:*Path)P=Transform(P);
+    }
+};
+struct FERMirageWindow
+{
+    FVector Window,Mid; // Capsule centers, including the raised floor.
+    TArray<FVector> Approach,Connector,Flank;
+    template<typename T> void TransformPoints(T Transform)
+    {
+        Window=Transform(Window);Mid=Transform(Mid);
+        for(auto* Path:{&Approach,&Connector,&Flank})for(auto& P:*Path)P=Transform(P);
+    }
+};
+enum class EERDustDoor : uint8 { Mid, LongEntry, LongExit };
+struct FERDustDoor
+{
+    EERDustDoor Kind=EERDustDoor::Mid;
+    FVector Center,Junction=FVector::ZeroVector;
+    FVector Hinges[2],Tips[2];
+    TArray<FVector> Passage;
+    template<typename T> void TransformPoints(T Transform)
+    {
+        Center=Transform(Center);Junction=Transform(Junction);
+        for(auto& P:Hinges)P=Transform(P);
+        for(auto& P:Tips)P=Transform(P);
+        for(auto& P:Passage)P=Transform(P);
+    }
+};
 struct FERLayoutTownGate { FTransform Frame; float Gap=110,Width=300,Angle=25; TArray<FVector> Passage; };
 struct FERLayoutLadder { FTransform Frame; float Height=430,DeckHeight=320; };
 // A rock rising out of the ground: a faceted ellipsoid around Center with a flat top at
@@ -34,6 +69,7 @@ struct FERLayoutCrag
 // A structure in its own frame, as boxes. Mode 0: destructible cells from the box. 1: one
 // horizontal board. 2: fixed instanced box. 3: destructible cells that hold on a fixed base.
 struct FERKitPart { FBox Box; EERBlockMaterial Material; uint8 Mode; TArray<FBox> Holes; };
+enum class EERAlleyProfile : uint8 { Classic, Dust, Mirage, Monastery };
 struct FERAlleyRamp { FBox Bounds; FVector Entry,Exit; };
 // Convex interior polygons and graph edges, in map-local centimetres.
 struct FERRoomsNode
@@ -132,6 +168,9 @@ struct FERProceduralLayout
     TArray<TArray<FVector>> InaccessibleGroundPolygons,TownFootprints;
     TArray<FName> TownStreetNames;
     TArray<FERLayoutTownGate> TownGates;
+    TArray<FERDustDoor> DustDoors;
+    TArray<FERMirageWindow> MirageWindows;
+    TArray<FERMonasteryPortico> MonasteryPorticos;
     TArray<FVector> UpperRoute,LowerRoute;
     TArray<FERLayoutHouse> Houses;
     TArray<TArray<FVector>> RooftopRoutes,GroundRoutes;
@@ -153,6 +192,8 @@ struct FERProceduralLayout
     FVector HillCenter=FVector::ZeroVector;
     float HillHeight=0,HillPlateau=0,HillFalloff=0;
     bool SeededDistrict=false;
+    FBox AlleyCloister=FBox(ForceInit); // Centred, invariant under either district symmetry.
+    EERAlleyProfile AlleyProfile=EERAlleyProfile::Classic;
     int32 DistrictAccesses=0,DistrictBends=0;
     int32 DistrictWallCount=0;
     float DistrictWallOffset=0,DistrictOpenHalfDepth=0;
@@ -292,6 +333,7 @@ namespace ERProcedural
     bool BuildTemplateVariants(const class UERMapTemplate& Template,int32 Seed,TArray<struct FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol);
     bool BuildDustTown(const class UERMapTemplate& Template,int32 Seed,TArray<struct FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol);
     bool BuildAlleyDistrict(const class UERMapTemplate& Template,int32 Seed,TArray<struct FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol);
+    inline constexpr float AlleyHouseRoofThickness=20.f;
     void AddAlleyHouseModule(const UERMapTemplate& Template,const FTransform& Frame,FVector Size,bool RoofAccess,const TArray<int32>& StreetFaces,FERProceduralLayout& Layout);
     void FinishAlleyHouseModules(const UERMapTemplate& Template,const TArray<FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout);
     bool PlanAlleyUnderpass(const UERMapTemplate& Template,int32 Seed,FVector Base,TArray<FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout);
@@ -311,6 +353,7 @@ namespace ERProcedural
     void BuildVillageWaterwaySurface(class UDynamicMeshComponent* Component,const FERProceduralLayout& Layout);
     void BuildVillageTerrain(class UDynamicMeshComponent* Component,const FERProceduralLayout& Layout);
     float AlleyGroundHeight(const FERProceduralLayout& Layout,FVector2D Position);
+    float AlleyDistrictBaseHeight(const FERProceduralLayout& L,FVector2D P);
     float AlleyBaseHeight(FVector Arena,FVector2D Position,bool Balanced=false);
     void BuildAlleyTerrain(class UDynamicMeshComponent* Component,const FERProceduralLayout& Layout);
     constexpr float BoulderTop=.78f;

@@ -189,6 +189,64 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     for(const auto& B:L.Boulders)Box(FTransform(FRotator(0,B.Yaw,0),B.Center),-B.Radii,FVector(B.Radii.X,B.Radii.Y,B.Radii.Z*ERProcedural::BoulderTop),int32(EERBlockMaterial::Stone));
     for(const auto& Crag:L.Crags)
         Box(FTransform(FRotator(0,Crag.Yaw,0),Crag.Center),-Crag.Half,Crag.Half,int32(EERBlockMaterial::Stone));
+    if(L.AlleyProfile!=EERAlleyProfile::Classic)
+    {
+        O->SetStringField(TEXT("alley_family"),L.AlleyProfile==EERAlleyProfile::Dust ? TEXT("Dust II"):L.AlleyProfile==EERAlleyProfile::Mirage ? TEXT("Mirage"):TEXT("Monastery"));
+        if(L.AlleyCloister.IsValid)O->SetField(TEXT("cloister_bounds"),Points({L.AlleyCloister.Min,L.AlleyCloister.Max}));
+        O->SetNumberField(TEXT("underpass_axis"),L.UnderpassAxis);
+        TArray<TSharedPtr<FJsonValue>> Porticos;
+        for(const auto& P:L.MonasteryPorticos)
+        {
+            auto D=MakeShared<FJsonObject>();D->SetField(TEXT("view"),Vector(P.View));D->SetField(TEXT("crossing"),Vector(P.Crossing));
+            D->SetField(TEXT("covered"),Points(P.Covered));D->SetField(TEXT("court_exit"),Points(P.CourtExit));D->SetField(TEXT("flank_exit"),Points(P.FlankExit));
+            D->SetField(TEXT("ascent"),Points(P.Ascent));D->SetField(TEXT("rear_exit"),Points(P.RearExit));
+            TArray<TSharedPtr<FJsonValue>> Deck;
+            const float Floor=P.View.Z-100;
+            const FBox RoofBounds=FBox(P.RoofSamples).ExpandBy(120);
+            for(const auto& Block:L.FixedPieces)
+            {
+                const auto Half=Block.Transform.GetScale3D()*50;
+                const FTransform F(Block.Transform.GetRotation(),Block.Transform.GetLocation());
+                if(!FMath::IsNearlyEqual(Half.Z,12.5) || !FMath::IsNearlyEqual(F.GetLocation().Z+Half.Z,double(Floor)) ||
+                    !RoofBounds.IsInsideOrOn(F.GetLocation()+FVector(0,0,100)))continue;
+                Deck.Add(Points({F.TransformPosition({-Half.X,-Half.Y,Half.Z}),F.TransformPosition({Half.X,-Half.Y,Half.Z}),
+                    F.TransformPosition({Half.X,Half.Y,Half.Z}),F.TransformPosition({-Half.X,Half.Y,Half.Z})}));
+            }
+            D->SetArrayField(TEXT("deck"),Deck);
+            D->SetNumberField(TEXT("roof_observers"),P.RoofSamples.Num());
+            Porticos.Add(MakeShared<FJsonValueObject>(D));
+        }
+        O->SetArrayField(TEXT("monastery_porticos"),Porticos);
+        TArray<TSharedPtr<FJsonValue>> Doors;
+        for(const auto& Door:L.DustDoors)
+        {
+            auto D=MakeShared<FJsonObject>();
+            D->SetStringField(TEXT("kind"),Door.Kind==EERDustDoor::Mid ? TEXT("mid"):Door.Kind==EERDustDoor::LongEntry ? TEXT("long_in"):TEXT("long_out"));
+            D->SetField(TEXT("leaves"),Points({Door.Hinges[0],Door.Tips[0],Door.Hinges[1],Door.Tips[1]}));
+            D->SetField(TEXT("path"),Points(Door.Passage));
+            if(Door.Kind==EERDustDoor::Mid)D->SetField(TEXT("junction"),Vector(Door.Junction));
+            Doors.Add(MakeShared<FJsonValueObject>(D));
+        }
+        O->SetArrayField(TEXT("dust_doors"),Doors);
+        TArray<TSharedPtr<FJsonValue>> Windows;
+        for(const auto& W:L.MirageWindows)
+        {
+            auto D=MakeShared<FJsonObject>();
+            D->SetField(TEXT("window"),Vector(W.Window));D->SetField(TEXT("mid"),Vector(W.Mid));
+            D->SetField(TEXT("approach"),Points(W.Approach));D->SetField(TEXT("connector"),Points(W.Connector));
+            D->SetField(TEXT("flank"),Points(W.Flank));Windows.Add(MakeShared<FJsonValueObject>(D));
+        }
+        O->SetArrayField(TEXT("mirage_windows"),Windows);
+        constexpr int32 Step=200;
+        const FVector Origin=-L.ArenaSize*.5;
+        const int32 NX=FMath::CeilToInt32(L.ArenaSize.X/Step)+1,NY=FMath::CeilToInt32(L.ArenaSize.Y/Step)+1;
+        TArray<TSharedPtr<FJsonValue>> Heights;
+        for(int32 Y=0;Y<NY;++Y)for(int32 X=0;X<NX;++X)
+            Heights.Add(MakeShared<FJsonValueNumber>(ERProcedural::AlleyGroundHeight(L,{Origin.X+X*Step,Origin.Y+Y*Step})/100.));
+        auto Terrain=MakeShared<FJsonObject>();Terrain->SetField(TEXT("origin"),Vector(Origin));
+        Terrain->SetNumberField(TEXT("spacing"),Step/100.);Terrain->SetNumberField(TEXT("columns"),NX);
+        Terrain->SetArrayField(TEXT("heights"),Heights);O->SetObjectField(TEXT("terrain_grid"),Terrain);
+    }
     if(!L.TerrainHeights.IsEmpty())
     {
         TArray<TSharedPtr<FJsonValue>> Heights;
@@ -235,6 +293,7 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     if(L.FeatureNames.Contains(TEXT("RockCentralMassif")))
         for(int32 Index=L.CrossingRoutes.Num();Index<L.GroundRoutes.Num();++Index)
             Paths({L.GroundRoutes[Index]},TEXT("cave"));
+    if(L.AlleyProfile!=EERAlleyProfile::Classic && L.RoomAccessRoutes.Num()>=2)Paths({L.RoomAccessRoutes[0],L.RoomAccessRoutes[1]},TEXT("cross_alley"));
     if(L.FeatureNames.Contains(TEXT("RockGully")))Paths({L.GroundRoutes.Last()},TEXT("ford"));
     if(L.Rooms.Num()==4 && L.FeatureNames.Contains(TEXT("HallPassage")))Paths({L.RoomAccessRoutes.Last()},TEXT("connector"));
     if(!L.UnderpassRoute.IsEmpty())Paths({L.UnderpassRoute},TEXT("lower"));
@@ -280,6 +339,8 @@ bool FERMapSizingTest::RunTest(const FString&)
         FERProceduralConfig C;C.TemplateAsset=T;C.ExpectedTeamSize=TeamSize;FERBlockRoomConfig B;FERProceduralLayout L,Again;
         TArray<int32> Cases=Seeds;for(int32 I=0;I<Count;++I)Cases.AddUnique(I);Cases.Append({-17,INT32_MIN,INT32_MAX});
         TSet<int32> RoomCounts,BlockCounts;TSet<FIntPoint> Bounds;
+        TArray<TSet<EERAlleyProfile>> AlleyFamilies;
+        if(Id==TEXT("MiddleEasternAlleys") && (TeamSize==3 || TeamSize==4))AlleyFamilies.SetNum(Count/3);
         for(int32 Seed:Cases)
         {
             C.Seed=Seed;
@@ -294,6 +355,22 @@ bool FERMapSizingTest::RunTest(const FString&)
                 TestTrue(TEXT("room footprints remain inside measured arena"),FMath::Abs(Node.Center.X)+Node.Size.X*.5+20<=L.ArenaSize.X*.5 && FMath::Abs(Node.Center.Y)+Node.Size.Y*.5+20<=L.ArenaSize.Y*.5);
             if(L.UnderpassAxis==1)for(int32 I=1;I<L.UnderpassRoute.Num();++I)
                 TestTrue(TEXT("underground approach never folds back into ramp"),L.UnderpassRoute[I].Y>=L.UnderpassRoute[I-1].Y-.01);
+            if(Id==TEXT("MiddleEasternAlleys") && (TeamSize==3 || TeamSize==4))
+            {
+                if(Seed>=0 && AlleyFamilies.IsValidIndex(Seed/3))AlleyFamilies[Seed/3].Add(L.AlleyProfile);
+                const bool Monastery=L.AlleyProfile==EERAlleyProfile::Monastery;
+                const bool Mirage=L.AlleyProfile==EERAlleyProfile::Mirage;
+                TestTrue(TEXT("small teams get a district family"),L.AlleyProfile!=EERAlleyProfile::Classic);
+                TestEqual(TEXT("district surface approaches match family"),L.DistrictRoutes.Num(),Mirage || Monastery ? 3:2);
+                TestEqual(TEXT("underground rotation matches family"),L.UnderpassAxis,Monastery ? 0:Mirage ? 2:1);
+                if(Monastery)
+                {
+                    TestTrue(TEXT("paired surface routes around a raised cloister"),L.AlleyCloister.IsValid && L.UnderpassRoute.IsEmpty());
+                    const float Center=ERProcedural::AlleyGroundHeight(L,FVector2D::ZeroVector);
+                    for(float Side:{-1.f,1.f})TestTrue(TEXT("court overlooks both lower streets"),
+                        Center-ERProcedural::AlleyGroundHeight(L,{Side*L.ArenaSize.X*.31,0})>120);
+                }
+            }
             if(Id==TEXT("MiddleEasternAlleys") && TeamSize==3)
             {
                 TestTrue(TEXT("3v3 central cross alley has multiple elbows"),L.RoomAccessRoutes.Num()>=2 && L.RoomAccessRoutes[0].Num()>=4);
@@ -366,6 +443,7 @@ bool FERMapSizingTest::RunTest(const FString&)
             if(Id==TEXT("Rooms") || Id==TEXT("Village"))TestTrue(TEXT("small plans sample multiple arena proportions"),Bounds.Num()>=4);
         }
         TestEqual(TEXT("authored central recipe untouched"),T->CentralBuilding.ArenaMin,OriginalCentral);TestEqual(TEXT("authored town recipe untouched"),T->Town.ArenaMin,OriginalTown);TestEqual(TEXT("authored village recipe untouched"),T->Village.MaxCentralBlocks,OriginalBlocks);
+        for(const auto& Triple:AlleyFamilies)TestEqual(TEXT("each group of three Alleys seeds includes all families"),Triple.Num(),3);
         UE_LOG(LogTemp,Display,TEXT("ER_MAP_SIZING_VERIFIED template=%s team=%d seeds=%d"),*Id,TeamSize,Cases.Num());
     }
     FString JSON;auto Writer=TJsonWriterFactory<>::Create(&JSON);FJsonSerializer::Serialize(Plans,Writer);
@@ -402,6 +480,60 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
             const auto& L=Map->GetLayout();TestTrue(TEXT("valid calibrated cells"),Map->ValidateCells());
             TestTrue(TEXT("all spawn zones and their exits pass real collision"),ERProcedural::SpawnZonesClearInWorld(World,Map->GetActorTransform(),L));
             FCollisionQueryParams Q(SCENE_QUERY_STAT(ERMapSizingPhysics),false);FHitResult Hit;const auto Capsule=FCollisionShape::MakeCapsule(34,92.5);
+            if(L.AlleyProfile==EERAlleyProfile::Mirage && TeamSize==3)
+            {
+                TestEqual(TEXT("two playable window rooms"),L.MirageWindows.Num(),2);
+                TestTrue(TEXT("windows see mid, both approaches are screened, all spawn slots hidden"),ERPlayability::AlleyViewsValidInWorld(World,Map->GetActorTransform(),L));
+                for(const auto& W:L.MirageWindows)for(const auto* Route:{&W.Connector,&W.Flank})
+                {
+                    for(int32 I=1;I<Route->Num();++I)
+                    {
+                        const auto A=(*Route)[I-1],B=(*Route)[I];
+                        if(World->SweepSingleByChannel(Hit,A,B,FQuat::Identity,ECC_Pawn,Capsule,Q))
+                            AddError(FString::Printf(TEXT("Mirage connector seed %d blocked %s -> %s by %s"),Seed,*A.ToString(),*B.ToString(),*GetNameSafe(Hit.GetComponent())));
+                        const int32 N=FMath::Max(1,FMath::CeilToInt32(FVector::Dist(A,B)/35));
+                        for(int32 J=0;J<=N;++J)
+                        {
+                            const FVector Foot=FMath::Lerp(A,B,double(J)/N);
+                            TestTrue(TEXT("Mirage connector has continuous floor support"),World->LineTraceTestByChannel(Foot,Foot-FVector(0,0,145),ECC_Visibility,Q));
+                        }
+                    }
+                }
+                UE_LOG(LogTemp,Display,TEXT("ER_MIRAGE_PHYSICS seed=%d windows=%d starts=%d"),Seed,L.MirageWindows.Num(),L.AlphaSpawns.Num()+L.OmegaSpawns.Num());
+            }
+            if(L.AlleyProfile==EERAlleyProfile::Dust)
+            {
+                TestEqual(TEXT("paired Mid and staggered Long doors"),L.DustDoors.Num(),6);
+                for(const auto& Door:L.DustDoors)for(int32 I=1;I<Door.Passage.Num();++I)
+                    for(float Side:{-12.f,0.f,12.f})
+                    {
+                        const FVector Margin(Side,0,0),A=Door.Passage[I-1]+Margin,B=Door.Passage[I]+Margin;
+                        TestFalse(TEXT("Dust door clears a standing capsule in both directions with lateral margin"),
+                            World->SweepTestByChannel(A,B,FQuat::Identity,ECC_Pawn,Capsule,Q) ||
+                            World->SweepTestByChannel(B,A,FQuat::Identity,ECC_Pawn,Capsule,Q));
+                    }
+            }
+            if(L.AlleyProfile==EERAlleyProfile::Monastery)
+            {
+                TestEqual(TEXT("paired cloister porticos only for 3v3"),L.MonasteryPorticos.Num(),TeamSize==3 ? 2:0);
+                if(TeamSize==3)
+                {
+                    TestTrue(TEXT("walkable porticos, two supported roof routes, sheltered forks, visible crossing and screened spawns"),
+                        ERPlayability::AlleyViewsValidInWorld(World,Map->GetActorTransform(),L));
+                    UE_LOG(LogTemp,Display,TEXT("ER_PORTICO_PHYSICS seed=%d roofs=%d starts=%d"),Seed,L.MonasteryPorticos.Num(),L.AlphaSpawns.Num()+L.OmegaSpawns.Num());
+                }
+                const auto Center=L.AlleyCloister.GetCenter();
+                const FVector Eye=Center+FVector(0,0,160);
+                TestTrue(TEXT("standing route through the cloister has a solid pavilion overhead"),
+                    World->LineTraceSingleByChannel(Hit,Eye,Eye+FVector(0,0,240),ECC_Visibility,Q) &&
+                    FMath::IsNearlyEqual(Hit.ImpactPoint.Z,Center.Z+310.,2.));
+                for(float Side:{-1.f,1.f})
+                {
+                    const FVector Opening=Eye+FVector(0,Side*(L.AlleyCloister.GetExtent().Y-100),0);
+                    TestFalse(TEXT("cloister entry and exit open to the sky above the pavilion"),
+                        World->LineTraceTestByChannel(Opening,Opening+FVector(0,0,350),ECC_Visibility,Q));
+                }
+            }
             for(const auto* Starts:{&L.AlphaSpawns,&L.OmegaSpawns})for(const auto& P:*Starts)
             {
                 TestFalse(*(Id+TEXT(" clear standing spawn")),World->OverlapBlockingTestByChannel(P.GetLocation(),FQuat::Identity,ECC_Pawn,Capsule,Q));

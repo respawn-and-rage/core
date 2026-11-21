@@ -53,7 +53,7 @@ geometry or layout is imported. What each template should tend to:
 | Central Building | Lake, Safehouse, Bank | Three equal-weight small-team families with a waterfront villa, a central bank with service access, or a raised house in a narrow garden. |
 | Town | Chinatown, Italy, Monastery | A street ring around building masses, passages through them, narrow side alleys, upper rooms and roofs over the street, small courts. |
 | Village | Shoots, St. Marc | Long multi-storey timber blocks facing a central lane, or separate houses and sheds around a yard; side lanes and corner shacks. |
-| Alleys | Dust II, Mirage | Three lanes split by solid blocks, few connectors, a middle seen from above, raised and sunken stretches, two wide courts near each base. |
+| Alleys | Dust II, Mirage, Monastery | Three equally weighted families for 3v3 and 4v4: a low street and a raised approach with a longitudinal tunnel, a low middle street with two raised flanks, or a raised cloister with two lower bypasses. |
 | Rocky | Lunacy | Circular rock field divided by a climbable crest, two tunnels and small lunar outposts. |
 
 ## Shared rules

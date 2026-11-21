@@ -228,7 +228,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
         EnrichOpenGround(C.Seed,Layout,Cells);
         const bool BlocksRockyTraversal=Layout.RockyCoverOnly && Layout.Boulders.Num()!=Plain.Boulders.Num() &&
             !AuditTraversal(Layout).Passed();
-        if(BlocksRockyTraversal || (C.ExpectedTeamSize>0 && !ERPlayability::InitialSpawnsOccluded(Layout)))
+        if(BlocksRockyTraversal || !ERPlayability::AlleyViewsValid(Layout) || (C.ExpectedTeamSize>0 && !ERPlayability::InitialSpawnsOccluded(Layout)))
         {
             UE_LOG(LogTemp,Warning,TEXT("ER_OPEN_GROUND_REVERTED seed=%d team=%d"),C.Seed,C.ExpectedTeamSize);
             Layout=MoveTemp(Plain);Layout.GroundPanelStart=Layout.Panels.Num();Layout.GroundFixedStart=Layout.FixedPieces.Num();Layout.GroundLadderStart=Layout.Ladders.Num();
@@ -307,7 +307,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
                 else if(!BuildSpawnZones(0,Next,Cells)){++SpawnRejected;continue;}
             }
             else if(!BuildSpawnZones(C.Seed,Next,Cells)){++SpawnRejected;continue;}
-            if(!ERPlayability::InitialSpawnsOccluded(Next)){++SpawnRejected;continue;}
+            if(!ERPlayability::InitialSpawnsOccluded(Next) || !ERPlayability::AlleyViewsValid(Next)){++SpawnRejected;continue;}
             if(Recipe->Archetype==EERMapArchetype::Village && Recipe->Village.Watercourses && VillageProfile(C.Seed)!=0)
             {
                 if(!Next.VillageGeography)PlanVillageGeography(Next,C.Seed);
@@ -563,7 +563,9 @@ bool AERProceduralMap::ValidateGeneratedCollision() const
     const bool Occluded=ERPlayability::InitialSpawnsOccludedInWorld(GetWorld(),GetActorTransform(),Layout);
     const bool Zones=ERProcedural::SpawnZonesClearInWorld(GetWorld(),GetActorTransform(),Layout);
     if(!Occluded || !Zones)UE_LOG(LogTemp,Warning,TEXT("ER_MAP_COLLISION_REJECT seed=%d team=%d occluded=%d zones=%d"),LayoutConfig.Seed,LayoutConfig.ExpectedTeamSize,Occluded ? 1:0,Zones ? 1:0);
-    return Occluded && Zones;
+    const bool Doors=ERPlayability::AlleyViewsValidInWorld(GetWorld(),GetActorTransform(),Layout);
+    if(!Doors)UE_LOG(LogTemp,Warning,TEXT("ER_ALLEY_VIEW_REJECT seed=%d"),LayoutConfig.Seed);
+    return Occluded && Zones && Doors;
 }
 void AERProceduralMap::OnGenerationFinished()
 {

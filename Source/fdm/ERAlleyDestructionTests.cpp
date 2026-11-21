@@ -1,10 +1,14 @@
 #include "ERAlleyDestruction.h"
 #include "ERProceduralMap.h"
 #include "ERWeapon.h"
+#include "ERCharacter.h"
+#include "ERMovement.h"
 #include "ERBlockTarget.h"
 #include "Components/DynamicMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "Engine/Engine.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/AutomationTest.h"
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERAlleyArchitectureTest,"EclipseRecoil.Destruction.MiddleEasternArchitecture",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -12,8 +16,10 @@ bool FERAlleyArchitectureTest::RunTest(const FString& Parameters)
 {
     UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
     auto* W=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!W)return false;
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(W);
+    ON_SCOPE_EXIT { W->DestroyWorld(false);GEngine->DestroyWorldContext(W); };
     auto* M=W->SpawnActor<AERProceduralMap>();M->LayoutConfig.TemplateAsset=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys"));M->LayoutConfig.Seed=73;M->bCeilings=false;
-    if(!TestTrue(TEXT("destructible district builds"),M->Regenerate())){W->DestroyWorld(false);return false;}
+    if(!TestTrue(TEXT("destructible district builds"),M->Regenerate()))return false;
     for(const auto& Panel:M->GetLayout().Panels)
         if(Panel.Id>=100001 && !Panel.Skin.IsEmpty())
             TestTrue(TEXT("house skins use brick resistance"),Panel.Material==EERBlockMaterial::Brick);
@@ -29,7 +35,7 @@ bool FERAlleyArchitectureTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("penetration resumes world tracing and hits a target inside the hollow house"),Shot.TerminalHit.GetActor()==Target && Target->Health<500);
         Target->Destroy();
         // Use a fresh intact surface for the independent HP/capsule checks.
-        if(!TestTrue(TEXT("another intact facade is available after the penetration shot"),ERAlleyDestruction::FindWall(M,B))){W->DestroyWorld(false);return false;}
+        if(!TestTrue(TEXT("another intact facade is available after the penetration shot"),ERAlleyDestruction::FindWall(M,B)))return false;
         const float HP=M->GetCellWorld().GetHealth(B.Cell);TestTrue(TEXT("original surface hit resolves calibrated cell HP"),HP>0 && M->ApplyHitDamage(B.Hit,HP*.5));
         TestTrue(TEXT("partial damage remains server-side HP"),FMath::IsNearlyEqual(M->GetCellWorld().GetHealth(B.Cell),HP*.5));
         const double Floor=M->GetCellWorld().GetPanels()[B.Cell.Panel].Transform.GetLocation().Z;
@@ -57,10 +63,42 @@ bool FERAlleyArchitectureTest::RunTest(const FString& Parameters)
     FVector Roof;FERCellId R;
     if(TestTrue(TEXT("original roof is a real walkable damageable surface"),ERAlleyDestruction::FindRoof(M,Roof,R)))
     {
-        ERAlleyDestruction::Cut(M,R.Panel,FBox(Roof-FVector(110,110,160),Roof+FVector(110,110,20)));
-        FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(ERArchitectureRoof),false);
-        const bool Hits=W->LineTraceSingleByChannel(Hit,Roof+FVector(0,0,100),Roof-FVector(0,0,300),ECC_WorldStatic,Q);
-        TestTrue(TEXT("roof cut opens a physical fall route"),!Hits || Hit.ImpactPoint.Z<Roof.Z-100);
+        const FVector Above=Roof+FVector(0,0,98),Below=Roof-FVector(0,0,150);
+        const auto Standing=FCollisionShape::MakeCapsule(34,92.5);
+        FCollisionQueryParams DropQuery(SCENE_QUERY_STAT(ERAlleyRoofDrop),false);
+        TestTrue(TEXT("intact roof supports the standing capsule"),W->SweepTestByChannel(Above,Below,FQuat::Identity,ECC_Pawn,Standing,DropQuery));
+        auto* Pawn=W->SpawnActor<AERCharacter>(Above,FRotator::ZeroRotator);
+        if(!TestNotNull(TEXT("character spawns on the roof"),Pawn))return false;
+        DropQuery.AddIgnoredActor(Pawn);
+        auto* Movement=CastChecked<UERMovement>(Pawn->GetCharacterMovement());
+        Movement->bRunPhysicsWithNoController=true;
+        Movement->SetMovementMode(MOVE_Falling);
+        auto Advance=[&](){Movement->MoveAutonomous(0,1.f/60,0,FVector::ZeroVector);};
+        // Walking-to-falling transitions in the editor require a playing
+        // world past its first second, even when collision is already ready.
+        W->SetBegunPlay(true);
+        for(int32 Frame=0;Frame<72;++Frame){W->Tick(LEVELTICK_TimeOnly,1.f/60);Advance();}
+        const double StandingZ=Pawn->GetActorLocation().Z;
+        TestTrue(TEXT("character stands on the intact slab"),Movement->IsMovingOnGround() && FMath::IsNearlyEqual(StandingZ,Above.Z,12.));
+        TestTrue(TEXT("roof cut removes live slab cells"),ERAlleyDestruction::Cut(M,R.Panel,FBox(Roof-FVector(110,110,160),Roof+FVector(110,110,20)))>0);
+        // The game schedules support work after damage. Let the attached
+        // ceiling fixture lose its mount through the same evaluator.
+        for(int32 I=0;I<500 && M->IsSupportPending();++I)M->StepSupport();
+        TestFalse(TEXT("roof breach support evaluation completes"),M->IsSupportPending());
+        TestFalse(TEXT("standing capsule clears the breach"),
+            W->SweepTestByChannel(Above,Below,FQuat::Identity,ECC_Pawn,Standing,DropQuery));
+        bool Fell=false;
+        for(int32 Frame=0;Frame<180;++Frame)
+        {
+            Advance();
+            Fell|=Movement->IsFalling();
+        }
+        const double LandingZ=Pawn->GetActorLocation().Z;
+        TestTrue(TEXT("character falls through the hole and lands inside the house"),
+            Fell && Movement->IsMovingOnGround() && LandingZ<Below.Z && FVector::Dist2D(Pawn->GetActorLocation(),Roof)<34);
+        AddInfo(FString::Printf(TEXT("ER_ALLEY_ROOF_FALL seed=73 standing_z=%.1f landing_z=%.1f fell=%d grounded=%d"),
+            StandingZ,LandingZ,int32(Fell),int32(Movement->IsMovingOnGround())));
+        Pawn->Destroy();
         const auto Before=M->GetCellWorld().GetDetachedCount();
         ERAlleyDestruction::SeverSupports(M,R.Panel);
         for(int32 I=0;I<500 && M->IsSupportPending();++I)M->StepSupport();
@@ -68,7 +106,7 @@ bool FERAlleyArchitectureTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("damaged/collapsed mesh mappings stay valid"),M->ValidateCells());
     }
     M->LayoutConfig.Seed=73;TestTrue(TEXT("regeneration restores all original skin cells and collisions"),M->Regenerate() && M->GetCellWorld().GetRemovedCount()==0 && M->ValidateCells());
-    W->DestroyWorld(false);AddInfo(TEXT("ER_ALLEY_ARCHITECTURE_TEST_COMPLETE"));return true;
+    AddInfo(TEXT("ER_ALLEY_ARCHITECTURE_TEST_COMPLETE"));return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERAlleyBrickTowerTest,"EclipseRecoil.Destruction.MiddleEasternBrickTowers",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)

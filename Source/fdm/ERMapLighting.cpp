@@ -3,6 +3,8 @@
 
 namespace
 {
+constexpr double CeilingLensThickness = 4.;
+
 struct FLampBuilder
 {
     TArray<FERCellPanelDesc>& Panels;
@@ -37,16 +39,19 @@ struct FLampBuilder
         return Index;
     }
 
-    FERMapLamp& Ceiling(const FVector& Center)
+    FERMapLamp& Ceiling(const FVector& Center, bool SupportedBySlab = false)
     {
         auto& Lamp = Lamps.AddDefaulted_GetRef();
-        Lamp.Lenses.Add(AddPanel(Center, FQuat::Identity, {60,60,4}, true));
+        const int32 Lens = AddPanel(Center, FQuat::Identity, {60,60,CeilingLensThickness}, true);
+        Panels[Lens].bAnchored = !SupportedBySlab;
+        Lamp.Lenses.Add(Lens);
         Lamp.Position = Center - FVector(0,0,12);
         return Lamp;
     }
 
     void CeilingGrid(FVector Center, FVector2D Size, FQuat Frame = FQuat::Identity,
-        const TArray<FERLayoutFixedPiece>* Mounts = nullptr, TArray<FERMapLightZone>* HallZones = nullptr)
+        const TArray<FERLayoutFixedPiece>* Mounts = nullptr, TArray<FERMapLightZone>* HallZones = nullptr,
+        bool SupportedBySlab = false)
     {
         const int32 Columns = FMath::Clamp(FMath::CeilToInt32(Size.X / 1100.), 1, 8);
         const int32 Rows = FMath::Clamp(FMath::CeilToInt32(Size.Y / 1100.), 1, 8);
@@ -71,7 +76,7 @@ struct FLampBuilder
                     if (!Slab) continue;
                     Point.Z = Slab->Transform.GetLocation().Z - Slab->Transform.GetScale3D().Z * 50. - 3.;
                 }
-                auto& Lamp = Ceiling(Point);
+                auto& Lamp = Ceiling(Point, SupportedBySlab);
                 if (HallZones)
                 {
                     Lamp.Candelas = 0.f;
@@ -299,8 +304,12 @@ void ERMapLighting::Build(FERProceduralLayout& Layout, const UERMapTemplate& Rec
     for (const auto& House : Layout.Houses)
     {
         const FVector Size = House.Frame.GetScale3D();
-        Builder.CeilingGrid(House.Frame.TransformPositionNoScale({0,0,Size.Z-26.}), FVector2D(Size),
-            House.Frame.GetRotation());
+        // A procedural house owns a destructible slab. Mount the lens flush
+        // with its underside so the cut-out fixture detaches with its support.
+        const bool SlabMount = !House.StructureName.IsNone();
+        const double Offset = SlabMount ? ERProcedural::AlleyHouseRoofThickness + CeilingLensThickness * .5 : 26.;
+        Builder.CeilingGrid(House.Frame.TransformPositionNoScale({0,0,Size.Z-Offset}), FVector2D(Size),
+            House.Frame.GetRotation(), nullptr, nullptr, SlabMount);
     }
     if (Recipe.Archetype == EERMapArchetype::UrbanTown)
         for (const auto& Piece : Layout.FixedPieces)

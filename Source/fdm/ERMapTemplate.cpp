@@ -115,8 +115,8 @@ bool BuildTemplate(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERP
                     const FQuat Q=R*(Structure ? Rotation.Quaternion():FQuat::Identity);
                     P.Transform=FTransform(Q,Center-Q.RotateVector(P.Size*.5));
                     P.Cell=FVector(FERCellWorld::FitCell(P.Size.X,Cells.CellSize),FERCellWorld::FitCell(P.Size.Y,Cells.CellSize),FERCellWorld::FitCell(P.Size.Z,Cells.CellSize));
-                    // Authored town foundations are at 0 or +180cm, as for the imported shells.
-                    P.bAnchorBottom=P.Transform.GetLocation().Z<=180.1;
+                    // Terrain-seated pieces can stand above the authored 0/+180cm foundations.
+                    P.bAnchorBottom=Piece.Anchored || P.Transform.GetLocation().Z<=180.1;
                     P.Surface=Structure ? Structure->Source->GetMaterial(0):Piece.FixedSurface.Get();
                     if(Structure){P.Skin=Structure->Corners;P.SkinCRC=Structure->GeometryCRC;P.SkinName=Structure->Source->GetFName();for(auto& V:P.Skin){V.Position*=P.Size;V.Normal=(V.Normal*Structure->Source->GetBoundingBox().GetSize()/P.Size).GetSafeNormal();}}
                     else ERMeshCells::BoxSkin(P);

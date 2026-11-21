@@ -66,8 +66,11 @@ struct FSpawnSpace
             const double Ground=!Layout.TerrainHeights.IsEmpty() ? ERProcedural::TerrainFieldHeight(Layout,XY):
                 Layout.CircularArena ? ERProcedural::CentralGroundHeight(Layout,XY):ERProcedural::AlleyGroundHeight(Layout,XY);
             // A pocket needs level ground under all of it, which a point between grid heights cannot tell.
-            if(!Layout.TerrainHeights.IsEmpty())for(const FVector2D& Near:{FVector2D(60,0),FVector2D(-60,0),FVector2D(0,60),FVector2D(0,-60)})
-                if(FMath::Abs(ERProcedural::TerrainFieldHeight(Layout,XY+Near)-Ground)>3)return false;
+            if(!Layout.TerrainHeights.IsEmpty() || Layout.AlleyProfile!=EERAlleyProfile::Classic)for(const FVector2D& Near:{FVector2D(60,0),FVector2D(-60,0),FVector2D(0,60),FVector2D(0,-60)})
+                {
+                    const double Nearby=Layout.TerrainHeights.IsEmpty() ? ERProcedural::AlleyGroundHeight(Layout,XY+Near):ERProcedural::TerrainFieldHeight(Layout,XY+Near);
+                    if(FMath::Abs(Nearby-Ground)>3)return false;
+                }
             return FMath::Abs(P.Z-100-Ground)<3;
         }
         // Secondary pockets stay on the primary floor, never on a guessed roof.
@@ -298,7 +301,7 @@ bool ERProcedural::SpawnZonesClearInWorld(UWorld* World,const FTransform& Frame,
         {
             FHitResult Hit;
             if(World->SweepSingleByChannel(Hit,Frame.TransformPosition(Zone.ExitRoute[I-1]),Frame.TransformPosition(Zone.ExitRoute[I]),FQuat::Identity,ECC_Pawn,Capsule,Query) && Hit.ImpactNormal.Z<.72)
-            {UE_LOG(LogTemp,Warning,TEXT("ER_SPAWN_ZONE_EXIT_REJECT team=%d component=%s"),Zone.Team,*GetNameSafe(Hit.GetComponent()));return false;}
+            {UE_LOG(LogTemp,Warning,TEXT("ER_SPAWN_ZONE_EXIT_REJECT team=%d component=%s from=%s to=%s impact=%s normal=%s"),Zone.Team,*GetNameSafe(Hit.GetComponent()),*Zone.ExitRoute[I-1].ToString(),*Zone.ExitRoute[I].ToString(),*Hit.ImpactPoint.ToString(),*Hit.ImpactNormal.ToString());return false;}
         }
     }
     return true;

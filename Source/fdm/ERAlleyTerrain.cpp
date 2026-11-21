@@ -22,6 +22,25 @@ float AlleyBaseHeight(FVector Arena,FVector2D P,bool Balanced)
     auto Smooth=[](float A,float B,float V){const float T=FMath::Clamp((V-A)/(B-A),0.f,1.f);return T*T*(3-2*T);};
     return 120*(1-Smooth(.16f,.28f,Y))+180*Smooth(.68f,.88f,Y);
 }
+float AlleyDistrictBaseHeight(const FERProceduralLayout& L,FVector2D P)
+{
+    const float Base=AlleyBaseHeight(L.ArenaSize,P,true);
+    if(L.AlleyProfile==EERAlleyProfile::Classic)return Base;
+    // The canonical approach is the negative-Y half. Its opposite has
+    // the same choice of grade after a half-turn or runtime reflection.
+    const float X=2*P.X/L.ArenaSize.X,Y=FMath::Abs(2*P.Y/L.ArenaSize.Y);
+    if(L.AlleyProfile==EERAlleyProfile::Monastery)
+    {
+        const float Across=1-FMath::SmoothStep(.22f,.52f,FMath::Abs(X));
+        const float Along=1-FMath::SmoothStep(.20f,.50f,Y);
+        return FMath::Lerp(Base,220.f,Across*Along);
+    }
+    const bool Dust=L.AlleyProfile==EERAlleyProfile::Dust;
+    const float Across=Dust ? (P.Y>0 ? -X:X):FMath::Abs(X);
+    const float Wing=FMath::SmoothStep(Dust ? .02f:.14f,Dust ? .40f:.52f,Across);
+    const float Approach=FMath::SmoothStep(.04f,.26f,Y)*(1-FMath::SmoothStep(.45f,.65f,Y));
+    return FMath::Lerp(Base,Dust ? 145.f:195.f,Wing*Approach);
+}
 static float AlleyGroundField(const FERProceduralLayout& L,FVector2D P)
 {
     if(!L.GradedTerrain)return 0;
@@ -29,7 +48,7 @@ static float AlleyGroundField(const FERProceduralLayout& L,FVector2D P)
     auto BaseAt=[&](FVector2D Q)
     {
         if(!L.SeededDistrict)return AlleyBaseHeight(L.ArenaSize,Q);
-        return AlleyBaseHeight(L.ArenaSize,Q,true);
+        return AlleyDistrictBaseHeight(L,Q);
     };
     if(L.SeededDistrict)
     {

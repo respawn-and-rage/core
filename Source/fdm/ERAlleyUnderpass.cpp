@@ -49,7 +49,7 @@ bool PlanAlleyUnderpass(const UERMapTemplate& T,int32 Seed,FVector Base,TArray<F
 {
     if(!T.Town.LowCoverAndUnderpass)return true;
     const auto& V=T.Town;const FVector Half=L.ArenaSize*.5;FRandomStream R(int32(HashCombine(uint32(Seed),0x54554e4cu)));
-    L.UnderpassAxis=1+((uint32(Seed)>>2)&1);
+    L.UnderpassAxis=L.AlleyProfile==EERAlleyProfile::Dust ? 1:L.AlleyProfile==EERAlleyProfile::Mirage ? 2:1+((uint32(Seed)>>2)&1);
     auto Snap=[&](float Value,int32 Axis)
     {const float W=L.ArenaSize[Axis]+40;const int32 N=FMath::CeilToInt(W/75);return (FMath::RoundToInt((Value/W+.5f)*N)-N*.5f)*(W/N);};
     auto Rect=[&](FVector2D A,FVector2D B,float Width)

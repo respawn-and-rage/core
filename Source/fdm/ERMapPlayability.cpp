@@ -841,6 +841,154 @@ EERPlayabilityMode ERPlayability::Mode()
     return Cached;
 #endif
 }
+// Sample the near and recessed positions across the aperture. Both approaches
+// stay screened up to their landings, even from the opposite window.
+template<typename TClear>
+static bool CheckMirageViews(const FERProceduralLayout& L,TClear Clear)
+{
+    const FVector Eye(0,0,FERPlayabilityPolicy().EyeOffset);
+    for(const auto& W:L.MirageWindows)
+    {
+        const FVector Facing=(W.Mid-W.Window).GetSafeNormal2D();
+        const FVector Along=FVector::CrossProduct(Facing,FVector::UpVector);
+        for(float Depth:{0.f,60.f})for(float Side:{-32.f,0.f,32.f})
+        {
+            const FVector From=W.Window+Eye+Facing*Depth+Along*Side;
+            for(float Across:{-55.f,0.f,55.f})
+                if(!Clear(From,W.Mid+Eye+Along*Across)){UE_LOG(LogTemp,Verbose,TEXT("ER_MIRAGE_BLOCKED_MID from=%s"),*From.ToString());return false;}
+            auto Hidden=[&](FVector P)
+            {
+                const FVector Edge=FVector::CrossProduct((P-From).GetSafeNormal2D(),FVector::UpVector)*28;
+                for(const auto& Offset:{Eye+Edge,Eye-Edge,FVector(0,0,92.5),FVector(0,0,-70)})
+                    if(Clear(From,P+Offset)){UE_LOG(LogTemp,Verbose,TEXT("ER_MIRAGE_EXPOSURE from=%s to=%s"),*From.ToString(),*(P+Offset).ToString());return false;}
+                return true;
+            };
+            for(const auto& Other:L.MirageWindows)
+            {
+                if(Other.Approach.IsEmpty() || Other.Connector.Num()<5)return false;
+                for(const auto& P:Other.Approach)if(!Hidden(P))return false;
+                for(int32 I=1;I<=4;++I)
+                {
+                    const auto A=Other.Connector[I-1],B=Other.Connector[I];
+                    const int32 N=FMath::Max(1,FMath::CeilToInt32(FVector::Dist(A,B)/30));
+                    for(int32 J=0;J<=N;++J)if(!Hidden(FMath::Lerp(A,B,double(J)/N)))return false;
+                }
+            }
+            for(const auto* Bank:{&L.AlphaSpawns,&L.OmegaSpawns})for(const auto& Start:*Bank)
+                if(!Hidden(Start.GetLocation()))return false;
+        }
+        const auto Landing=W.Connector[4]+Eye;
+        for(const auto* Bank:{&L.AlphaSpawns,&L.OmegaSpawns})for(const auto& S:*Bank)
+        {
+            const auto Center=S.GetLocation();
+            const auto Edge=FVector::CrossProduct((Center-Landing).GetSafeNormal2D(),FVector::UpVector)*28;
+            for(const auto& Offset:{Eye+Edge,Eye-Edge,FVector(0,0,92.5),FVector(0,0,-70)})
+                if(Clear(Landing,Center+Offset))return false;
+        }
+    }
+    return true;
+}
+// Test the actual walking line and shoulders under the portico, and the
+// reachable roof edges as well as the dedicated lookout.
+template<typename TClear>
+static bool CheckCloister(const FERProceduralLayout& L,TClear Clear)
+{
+    const FVector Eye(0,0,FERPlayabilityPolicy().EyeOffset);
+    for(const auto& P:L.MonasteryPorticos)
+    {
+        const FVector Along=(P.Covered.Last()-P.Covered[1]).GetSafeNormal2D();
+        for(float Side:{-32.f,0.f,32.f})
+            if(!Clear(P.View+Eye+Along*Side,P.Crossing+Eye+FVector(0,Side,0))){UE_LOG(LogTemp,Verbose,TEXT("ER_PORTICO_CROSSING from=%s"),*P.View.ToString());return false;}
+        for(int32 I=1;I<P.Covered.Num();++I)
+        {
+            const auto A=P.Covered[I-1],B=P.Covered[I];
+            const auto Edge=FVector::CrossProduct((B-A).GetSafeNormal2D(),FVector::UpVector)*32;
+            const int32 N=FMath::Max(1,FMath::CeilToInt32(FVector::Dist(A,B)/35));
+            for(int32 J=0;J<=N;++J)for(float Side:{-1.f,0.f,1.f})
+            {
+                const FVector Head=FMath::Lerp(A,B,double(J)/N)+Edge*Side+Eye;
+                if(Clear(Head,Head+FVector(0,0,180))){UE_LOG(LogTemp,Verbose,TEXT("ER_PORTICO_UNCOVERED head=%s"),*Head.ToString());return false;}
+                for(const auto& Other:L.MonasteryPorticos)for(const auto& Observer:Other.RoofSamples)
+                    if(Clear(Observer+Eye,Head) || Clear(Observer+Eye,Head+FVector(0,0,15)) || Clear(Observer+Eye,Head-Eye) || Clear(Observer+Eye,Head-Eye-FVector(0,0,80))){UE_LOG(LogTemp,Verbose,TEXT("ER_PORTICO_VISIBLE_ENTRY from=%s head=%s"),*Observer.ToString(),*Head.ToString());return false;}
+            }
+        }
+        for(const auto& Observer:P.RoofSamples)for(const auto* Bank:{&L.AlphaSpawns,&L.OmegaSpawns})
+            for(const auto& S:*Bank)
+            {
+                const auto Center=S.GetLocation();
+                const auto Edge=FVector::CrossProduct((Center-Observer).GetSafeNormal2D(),FVector::UpVector)*28;
+                for(const auto& Offset:{Eye+Edge,Eye-Edge,FVector(0,0,92.5),Edge,-Edge,FVector(0,0,-80)})
+                    if(Clear(Observer+Eye,Center+Offset)){UE_LOG(LogTemp,Verbose,TEXT("ER_PORTICO_VISIBLE_START from=%s to=%s"),*Observer.ToString(),*Center.ToString());return false;}
+            }
+    }
+    return true;
+}
+template<typename TClear>
+static bool CheckAlleyViews(const FERProceduralLayout& L,TClear Clear)
+{
+    const float Eye=FERPlayabilityPolicy().EyeOffset;
+    for(const auto& Door:L.DustDoors)
+    {
+        if(Door.Kind==EERDustDoor::Mid)
+        {
+            const FVector Target(Door.Junction.X,Door.Junction.Y,100+Eye+ERProcedural::AlleyGroundHeight(L,FVector2D(Door.Junction)));
+            if(!Clear(Door.Passage[0]+FVector(0,0,Eye),Target))return false;
+        }
+        for(int32 I=0;I<Door.Passage.Num();++I)for(float SideFactor:{-1.f,0.f,1.f})
+        {
+            const bool Apron=I==0 || I==Door.Passage.Num()-1;
+            const float Across=SideFactor*(Apron ? 105.f:20.f);
+            const FVector From=Door.Passage[I]+FVector(Across,0,Eye);
+            for(const auto* Bank:{&L.AlphaSpawns,&L.OmegaSpawns})for(const auto& Spawn:*Bank)
+            {
+                const FVector Center=Spawn.GetLocation();
+                const FVector Side=FVector::CrossProduct((Center-From).GetSafeNormal2D(),FVector::UpVector)*28;
+                for(const FVector& Sample:{Center+FVector(0,0,92.5),Center+Side+FVector(0,0,Eye),Center-Side+FVector(0,0,Eye),
+                    Center+Side,Center-Side,Center-FVector(0,0,85)})
+                    if(Clear(From,Sample))return false;
+            }
+        }
+    }
+    return CheckMirageViews(L,Clear) && CheckCloister(L,Clear);
+}
+bool ERPlayability::AlleyViewsValid(const FERProceduralLayout& L)
+{
+    if(L.DustDoors.IsEmpty() && L.MirageWindows.IsEmpty() && L.MonasteryPorticos.IsEmpty())return true;
+    const FLayoutSolids Solids(L,L.Panels,true);
+    for(const auto& W:L.MirageWindows)for(int32 I=1;I<W.Flank.Num();++I)
+        if(!Solids.PawnClearWorld(W.Flank[I-1],W.Flank[I]))return false;
+    return CheckAlleyViews(L,[&](FVector A,FVector B){return Solids.SightClear(A,B);});
+}
+bool ERPlayability::AlleyViewsValidInWorld(UWorld* World,const FTransform& Frame,const FERProceduralLayout& L)
+{
+    if(L.DustDoors.IsEmpty() && L.MirageWindows.IsEmpty() && L.MonasteryPorticos.IsEmpty())return true;
+    if(!World)return false;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(ERAlleyViews),false);
+    for(TActorIterator<APawn> It(World);It;++It)Query.AddIgnoredActor(*It);
+    const auto Capsule=FCollisionShape::MakeCapsule(34,92.5);
+    for(const auto& W:L.MirageWindows)for(const auto* Route:{&W.Connector,&W.Flank})
+        for(int32 I=1;I<Route->Num();++I)
+        {
+            const auto A=Frame.TransformPosition((*Route)[I-1]),B=Frame.TransformPosition((*Route)[I]);
+            if(World->SweepTestByChannel(A,B,FQuat::Identity,ECC_Pawn,Capsule,Query))return false;
+        }
+    for(const auto& P:L.MonasteryPorticos)
+        for(const auto* Route:{&P.Covered,&P.CourtExit,&P.FlankExit,&P.Ascent,&P.RearExit})
+            for(int32 I=1;I<Route->Num();++I)
+            {
+                const auto A=Frame.TransformPosition((*Route)[I-1]),B=Frame.TransformPosition((*Route)[I]);
+                FHitResult Hit;
+                if(World->SweepSingleByChannel(Hit,A,B,FQuat::Identity,ECC_Pawn,Capsule,Query)){UE_LOG(LogTemp,Warning,TEXT("ER_PORTICO_ROUTE_BLOCKED from=%s to=%s hit=%s at=%s"),*A.ToString(),*B.ToString(),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactPoint.ToString());return false;}
+                const int32 N=FMath::Max(1,FMath::CeilToInt32(FVector::Dist(A,B)/35));
+                for(int32 J=0;J<=N;++J)
+                {
+                    const auto Foot=FMath::Lerp(A,B,double(J)/N);
+                    if(!World->LineTraceTestByChannel(Foot,Foot-FVector(0,0,143),ECC_Visibility,Query)){UE_LOG(LogTemp,Warning,TEXT("ER_PORTICO_NO_FLOOR point=%s"),*Foot.ToString());return false;}
+                }
+            }
+    return CheckAlleyViews(L,[&](FVector A,FVector B)
+        {return !World->LineTraceTestByChannel(Frame.TransformPosition(A),Frame.TransformPosition(B),ECC_Visibility,Query);});
+}
 bool ERPlayability::InitialSpawnsOccluded(const FERProceduralLayout& L)
 {
     if(L.AlphaSpawns.IsEmpty() || L.OmegaSpawns.IsEmpty())return false;

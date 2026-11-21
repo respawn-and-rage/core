@@ -120,6 +120,8 @@ namespace ERPlayability
 
     // Mandatory initial-map rule, independent of optional reporting/selection.
     // Layout proof uses visible opaque known solids; unknown art/terrain never proves safety.
+    bool AlleyViewsValid(const FERProceduralLayout& Layout);
+    bool AlleyViewsValidInWorld(UWorld* World,const FTransform& MapFrame,const FERProceduralLayout& Layout);
     bool InitialSpawnsOccluded(const FERProceduralLayout& Layout);
     bool InitialSpawnsOccludedInWorld(UWorld* World,const FTransform& MapFrame,const FERProceduralLayout& Layout);
 

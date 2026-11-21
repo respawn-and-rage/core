@@ -59,7 +59,7 @@ void FinishAlleyHouseModules(const UERMapTemplate& T,const TArray<FERMapTemplate
     };
     TArray<FERMeshCorner> Slabs[2];
     Box(FVector::ZeroVector,{Size.X,Size.Y,Floor});Slabs[0]=MoveTemp(P.Skin);
-    Box({0,0,Size.Z-20},Size);Slabs[1]=MoveTemp(P.Skin);
+    Box({0,0,Size.Z-AlleyHouseRoofThickness},Size);Slabs[1]=MoveTemp(P.Skin);
     P.Skin.Reset();
     for(int32 Face=0;Face<4;++Face)
     {
@@ -93,7 +93,7 @@ void FinishAlleyHouseModules(const UERMapTemplate& T,const TArray<FERMapTemplate
             Holes.Add(FBox2D({U-65,Floor+100},{U+65,Floor+220}));
         if(Size.Z>=600 && Length>=450)
             Holes.Add(FBox2D({Length*.5-70,Size.Z-220},{Length*.5+70,Size.Z-100}));
-        TArray<double> X{0,Length},Z{Floor,Size.Z-20};
+        TArray<double> X{0,Length},Z{Floor,Size.Z-AlleyHouseRoofThickness};
         for(const auto& H:Holes){X.AddUnique(H.Min.X);X.AddUnique(H.Max.X);Z.AddUnique(H.Min.Y);Z.AddUnique(H.Max.Y);}
         X.Sort();Z.Sort();
         for(int32 I=1;I<X.Num();++I)for(int32 J=1;J<Z.Num();++J)
@@ -118,7 +118,7 @@ void FinishAlleyHouseModules(const UERMapTemplate& T,const TArray<FERMapTemplate
     {
         auto& Deck=L.Panels.AddDefaulted_GetRef();Deck=Base;
         Deck.Id=200001+Index*2+Slab;Deck.Skin=MoveTemp(Slabs[Slab]);
-        const float Bottom=Slab ? Size.Z-20:0,Thickness=Slab ? 20:Floor;
+        const float Bottom=Slab ? Size.Z-AlleyHouseRoofThickness:0,Thickness=Slab ? AlleyHouseRoofThickness:Floor;
         Deck.Transform.AddToTranslation(Deck.Transform.TransformVectorNoScale(FVector(0,0,Bottom)));
         Deck.bAnchorBottom=Slab==0;Deck.Size.Z=Thickness;Deck.Cell.Z=FERCellWorld::FitCell(Thickness,5);
         for(auto& Corner:Deck.Skin)Corner.Position.Z-=Bottom;

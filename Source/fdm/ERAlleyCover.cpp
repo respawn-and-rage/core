@@ -73,7 +73,7 @@ bool BuildAlleyLowCover(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
             for(int32 Copy=0;Copy<2;++Copy)
             {
                 auto& B=Pieces.AddDefaulted_GetRef();B.Center=Copy ? MP:P;B.Size=Size;B.RotationYaw=Yaw+Copy*180;
-                B.Destructible=Kind==0;B.Anchored=Kind==0;B.Material=Kind==0 ? EERBlockMaterial::Wood:EERBlockMaterial::Stone;
+                B.Destructible=Kind==0;B.Anchored=true;B.Material=Kind==0 ? EERBlockMaterial::Wood:EERBlockMaterial::Stone;
                 if(B.Destructible)B.CellSurface=V.WoodSurface;else B.FixedSurface=V.WallSurface;
                 const auto Box=Copy ? Other:Bounds;L.LowCovers.Add(Box);Occupied.Add(Box.ExpandBy(FVector(100,100,0)));
             }

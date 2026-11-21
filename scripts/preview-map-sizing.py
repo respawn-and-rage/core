@@ -13,6 +13,7 @@ import math
 import os
 from pathlib import Path
 import subprocess
+from statistics import median
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -137,7 +138,7 @@ def card(d, plan, x, y, w, h, scale):
     ident=plan['template']; tw,th,_=plan['dimensions_m']; n=plan['team_size']
     geography = plan.get('village_geography', 0)
     village_names = ('Village', 'Borgo sulle due rive', 'Isola del mulino', 'Canale sinuoso', 'Borgo allagato')
-    name = village_names[geography] if geography else plan.get('central_family', plan.get('rocky_landform', NAMES[ident]))
+    name = village_names[geography] if geography else (plan.get('alley_family') or plan.get('central_family') or plan.get('rocky_landform') or NAMES[ident])
     d.text(x+24,y+14,name,26,bold=True)
     area=plan['area_m2']
     dw,dh=(f'{tw:.1f}',f'{th:.1f}') if plan.get('central_family') else (f'{tw:g}',f'{th:g}')
@@ -169,8 +170,10 @@ def card(d, plan, x, y, w, h, scale):
                     continue
                 k=j*cols+i
                 height=(heights[k]+heights[k+1]+heights[k+cols]+heights[k+cols+1])/4
-                t=height/top
+                t=max(0,min(1,height/top))
                 color=rocky_elevation_color(height-datum) if rocky else '#%02x%02x%02x'%(round(235-45*t),round(234-26*t),round(220-44*t))
+                if plan.get("alley_family"):
+                    color=("#adcbda" if height<-.2 else "#f4efdc" if height<.6 else "#e9cd94" if height<1.4 else "#d1aa6e")
                 d.polygon([p((x0,y0)),p((x1,y0)),p((x1,y1)),p((x0,y1))],color)
     profile=plan.get('village_terrain_profile',[])
     if profile:
@@ -227,6 +230,10 @@ def card(d, plan, x, y, w, h, scale):
             d.line(poly+[poly[0]],'#343c46',.85)
         elif not rocky:
             d.polygon(poly, '#171c20', '#171c20', .8)
+    if 'cloister_bounds' in plan:
+        (x0,y0,_),(x1,y1,_)=plan['cloister_bounds']
+        corners=[p((x0,y0)),p((x1,y0)),p((x1,y1)),p((x0,y1))]
+        d.line(corners+[corners[0]],'#784725',2,True)
     family=plan.get('central_family')
     if family in ('Bank','Safehouse'):
         for solid in solids:
@@ -240,6 +247,7 @@ def card(d, plan, x, y, w, h, scale):
     flight=wall_stairs(plan)
     if flight:
         d.line([p(v) for v in flight],'#a54b1e',3.2)
+    streets=alley_streets(plan) if plan.get("alley_family") else []
     crossings_drawn=0
     for route in plan['routes']:
         kind=route['kind']
@@ -247,6 +255,9 @@ def card(d, plan, x, y, w, h, scale):
             continue
         color={'connector':'#2b817b','lower':'#7043a2','tunnel':'#7043a2','upper':'#186d84',
                'rock_shelf':'#a96a35','ford':'#26798c','bridge':'#875424','cave':'#9c2f84'}.get(kind,'#6d9462')
+        if streets and kind=='crossing':
+            color=ALLEY_ROUTE_COLORS[streets.index(route['points']) % len(ALLEY_ROUTE_COLORS)]
+        if kind=='cross_alley':color='#168e99'
         if plan.get('central_family') and kind=='crossing':
             color='#31663a' if crossings_drawn==0 else '#a54b1e'
             crossings_drawn+=1
@@ -256,6 +267,15 @@ def card(d, plan, x, y, w, h, scale):
             d.circle(a,b,3.2,'#186d84')
         if kind=='connector':
             cx,cy=p((0,0,0));d.text(cx,cy-20,'PASSAGGIO',11,color=color,bold=True,center=True)
+    draw_dust_doors(d,plan.get('dust_doors',[]),p)
+    for portico in plan.get('monastery_porticos',[]):
+        draw_portico(d,portico,p)
+    for window in plan.get('mirage_windows',[]):
+        draw_mirage_window(d,window,p)
+    for i,path in enumerate(streets):
+        marker=min(path,key=lambda v:abs(v[1]+.14*th))
+        a,b=p(marker)
+        d.circle(a,b,4,'#ffffff');d.circle(a,b,2.8,ALLEY_ROUTE_COLORS[i % len(ALLEY_ROUTE_COLORS)])
     if plan.get('central_family'):
         for v in plan.get('roof_ladders',[]):
             a,b=p(v)
@@ -314,6 +334,10 @@ def card(d, plan, x, y, w, h, scale):
             note+=' · guado centrale'
         if any(route['kind']=='cave' for route in plan['routes']):
             note+=' · cavità coperta'
+    elif plan.get('alley_family'):
+        orientation='longitudinale' if plan['underpass_axis']==1 else 'trasversale'
+        note=(f'{len(streets)} strade principali · chiostro con padiglione' if 'cloister_bounds' in plan
+              else f'{len(streets)} strade principali · tunnel {orientation}')
     elif ident=='FireTraining':
         crossing=next((r for r in plan['routes'] if r['kind']=='crossing'),None)
         top=crossing['points'][0][2]-1 if crossing else 0
@@ -462,6 +486,291 @@ figure{{margin:0;border:1px solid #c3cdca}}figcaption{{padding:.55rem .9rem;min-
 {''.join(sections)}</html>''')
 
 
+ALLEY_ROUTE_COLORS = ('#1e7161', '#b94b20', '#3765a1')
+
+
+def alley_streets(plan):
+    """Order surface routes by west-to-east position on Alpha's approach."""
+    station = -.14 * plan['dimensions_m'][1]
+    streets = [r['points'] for r in plan['routes'] if r['kind']=='crossing']
+    return sorted(streets, key=lambda path: min(path, key=lambda p:abs(p[1]-station))[0])
+
+
+def alley_section(streets, depth, station):
+    """Side elevation of the approach from Alpha to the map centre."""
+    width,height=380,105
+    left,right,zero=34,width-12,76
+    def x(y):
+        return right+y/depth*(right-left)
+    def y(z):
+        return zero-24*z
+    parts=[f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="Profilo delle strade da Alpha al centro">']
+    for level in range(3):
+        parts.append(f'<path d="M{left} {y(level)}H{right}" stroke="#c8c9bd"/><text x="2" y="{y(level)+4}">{level} m</text>')
+    parts.append(f'<path d="M{x(station):.1f} 15V{zero}" stroke="#697981" stroke-dasharray="3 3"/>')
+    for i,path in enumerate(streets):
+        points=" ".join(f'{x(p[1]):.1f},{y(p[2]-1):.1f}' for p in path if p[1]<=0)
+        parts.append(f'<polyline points="{points}" fill="none" stroke="{ALLEY_ROUTE_COLORS[i]}" stroke-width="2"/>')
+    parts.append(f'<text x="{left}" y="98">−{depth:g} m</text><text x="{right}" y="98" text-anchor="end">centro</text></svg>')
+    return ''.join(parts)
+
+
+def draw_dust_doors(d, doors, project, detail=False):
+    for door in doors:
+        hinges=door['leaves']
+        if door['kind']=='mid':
+            d.line([project(door['path'][0]),project(door['junction'])],'#af3065',2,True)
+            d.circle(*project(door['junction']),3,'#af3065')
+        if detail:
+            d.line([project(v) for v in door['path']],'#137c80',2)
+        for hinge,tip in zip(hinges[::2],hinges[1::2]):
+            d.line([project(hinge),project(tip)],'#71341e',4 if detail else 2.4)
+            d.circle(*project(hinge),3 if detail else 1.7,'#502311')
+
+
+def clipped_footprint(corners,xmin,xmax,ymin,ymax):
+    polygon=hull(corners)
+    # Clip surrounding buildings at the edge of the inset, including
+    # long facades whose corners all lie outside this view.
+    for axis,edge,sign in ((0,xmin,1),(0,xmax,-1),(1,ymin,1),(1,ymax,-1)):
+        if not polygon:break
+        clipped=[]
+        for a,b in zip(polygon[-1:]+polygon[:-1],polygon):
+            a_in=(a[axis]-edge)*sign>=0
+            b_in=(b[axis]-edge)*sign>=0
+            if a_in!=b_in:
+                t=(edge-a[axis])/(b[axis]-a[axis])
+                clipped.append((a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])))
+            if b_in:clipped.append(b)
+        polygon=clipped
+    return polygon
+
+
+def draw_mirage_window(d,w,project):
+    for route in ('flank','connector'):
+        d.line([project(p) for p in w[route]],'#087c73',2.6)
+    d.line([project(w['window']),project(w['mid'])],'#a52161',2.5,True)
+    for point,color in ((w['window'],'#a52161'),(w['connector'][0],'#087c73')):
+        d.circle(*project(point),4,color)
+
+
+def draw_portico(sheet, portico, project):
+    for name,color in (('flank_exit','#718579'),('court_exit','#49998e'),('covered','#007d6b'),
+                       ('ascent','#a06322'),('rear_exit','#a06322')):
+        sheet.line([project(p) for p in portico[name]],color,2)
+    sheet.line([project(portico['view']),project(portico['crossing'])],'#a42764',2,True)
+    sheet.circle(*project(portico['view']),3,'#a42764')
+
+
+def portico_detail(plan,output):
+    portico=next(p for p in plan['monastery_porticos'] if p['view'][1]<0)
+    sheet=Drawing(900,515)
+    sheet.text(20,15,f'Monastery   /   3v3   /   seed {plan["seed"]}',24,bold=True)
+    points=sum((portico[k] for k in ('covered','court_exit','flank_exit','ascent','rear_exit')),[])
+    xmin=min(p[0] for p in points)-2
+    xmax=max(p[0] for p in points)+2
+    ymin=min(p[1] for p in points)-1.6
+    ymax=max(p[1] for p in points)+1.7
+    scale=min(393/(xmax-xmin),300/(ymax-ymin))
+    z=portico['covered'][0][2]-1
+    roof=portico['view'][2]-1
+    for i,title in enumerate((f'Portico e bivio   +{z:.1f} m',f'Tetto e scale   +{roof:.1f} m')):
+        sheet.text(20+i*445,56,title.replace('.',','),19,bold=True)
+        def project(p):
+            return (25+i*445+(p[0]-xmin)*scale,95+(p[1]-ymin)*scale)
+        for poly in portico['deck']:
+            sheet.polygon([project(p) for p in poly],'#dae7df' if i==0 else '#e5d5ba','#a29d8a',.8)
+        for solid in plan['solids']:
+            corners=solid['corners']
+            if min(p[2] for p in corners)> (roof+1.5 if i else z+1.9) or max(p[2] for p in corners)< (roof+.05 if i else z+.6):continue
+            poly=clipped_footprint(corners,xmin,xmax,ymin,ymax)
+            if poly:sheet.polygon([project(p) for p in poly],'#a09889','#918b81',.8)
+        if i==0:
+            for name,color in (('flank_exit','#56958b'),('court_exit','#56958b'),('covered','#007862')):
+                sheet.line([project(p) for p in portico[name]],color,3)
+            for label,pt,dx,dy in (('Ingresso',portico['covered'][0],-22,-23),
+                                    ('Bivio',portico['covered'][-1],6,-20),('Chiostro',portico['court_exit'][-1],-15,6),
+                                    ('Vicolo',portico['flank_exit'][-1],-16,-22)):
+                x,y=project(pt);sheet.circle(x,y,3.5,'#106c5f');sheet.text(x+dx,y+dy,label,14,bold=True)
+        else:
+            for name in ('ascent','rear_exit'):
+                sheet.line([project(p) for p in portico[name]],'#95581a',2.5)
+            sheet.line([project(portico['view']),project(portico['crossing'])],'#a42764',3,True)
+            for name,label,offset in (('view','Affaccio',(5,-22)),('crossing','Passaggio',(-20,6))):
+                x,y=project(portico[name])
+                sheet.circle(x,y,3.5,'#a42764')
+                sheet.text(x+offset[0],y+offset[1],label,14,bold=True)
+            x,y=project(portico['rear_exit'][-1])
+            sheet.text(x-36,y-22,'Al vicolo',14,bold=True)
+    sheet.line([(22,420),(22+2*scale,420)],'#344650',3)
+    sheet.text(30+2*scale,412,'2 m',14)
+    sheet.text(20,449,'Verde · percorsi a terra     Ocra · salite e discese     Rosa · visuale sul passaggio',17)
+    sheet.text(20,484,'Il dettaglio mostra il lato Alpha. La pianta completa include entrambi i portici.',15)
+    sheet.save(output/f'MiddleEasternAlleys-seed{plan["seed"]}-portici')
+
+
+def mirage_detail(plan, output):
+    w=next(w for w in plan['mirage_windows'] if w['window'][1]<0)
+    sheet=Drawing(760,492)
+    sheet.text(20,15,f'Mirage   /   3v3   /   seed {plan["seed"]}',23,bold=True)
+    sheet.text(20,51,'Dal bivio di mid alla finestra e alla strada laterale',18)
+    xmin=-3
+    xmax=max(p[0] for p in w['flank'])+1.5
+    ymin=w['connector'][0][1]-3
+    ymax=w['window'][1]+3
+    scale=min(700/(xmax-xmin),305/(ymax-ymin))
+    def proj(p):
+        return (30+(p[0]-xmin)*scale,87+(p[1]-ymin)*scale)
+    for solid in sorted(plan['solids'],key=lambda s:min(p[2] for p in s['corners'])):
+        corners=solid['corners']
+        lo=min(p[2] for p in corners);hi=max(p[2] for p in corners)
+        if lo>3.55 or hi<0:continue
+        poly=clipped_footprint(corners,xmin,xmax,ymin,ymax)
+        if poly:
+            sheet.polygon([proj(p) for p in poly], '#a69b8b' if hi>2.8 else '#ddcbb2','#968d80',.8)
+    for route in plan['routes']:
+        if route['kind']!='crossing':continue
+        segment=[]
+        for v in route['points']:
+            if xmin<=v[0]<=xmax and ymin<=v[1]<=ymax:segment.append(proj(v))
+            else:
+                sheet.line(segment,'#7894a5',2);segment=[]
+        sheet.line(segment,'#7894a5',2)
+    draw_mirage_window(sheet,w,proj)
+    for label,point,dx,dy in (('Bivio',w['connector'][0],-12,-22),('Mid',w['mid'],-38,7),
+            ('Finestra +1,8 m',w['window'],10,12),('Fianco',w['flank'][-1],-44,-21)):
+        x,y=proj(point)
+        sheet.text(x+dx,y+dy,label,15,bold=True)
+    sheet.line([(22,417),(22+2*scale,417)],'#344650',3)
+    sheet.text(29+2*scale,409,'2 m',14)
+    sheet.text(20,445,'Verde · percorso del connettore     Rosa · visuale su mid',17)
+    sheet.text(20,472,'Pianta dal lato Alpha. Le coperture superiori sono omesse.',14)
+    sheet.save(output/f'MiddleEasternAlleys-seed{plan["seed"]}-finestra')
+
+
+def dust_door_detail(plan, output):
+    sheet=Drawing(720,434)
+    sheet.text(16,12,f'Dust II   /   {plan["team_size"]}v{plan["team_size"]}   /   seed {plan["seed"]}',23,bold=True)
+    north=[d for d in plan['dust_doors'] if d['path'][2][1]<0]
+    scale=19
+    for index,title in enumerate(('Mid · visuale sull’incrocio','Long · due soglie sfalsate')):
+        doors=[d for d in north if (d['kind']=='mid')==(index==0)]
+        samples=[d['path'][2] for d in doors]
+        cx=sum(p[0] for p in samples)/len(samples)
+        cy=sum(p[1] for p in samples)/len(samples)+(.9 if index==0 else 0)
+        def project(p):
+            return (180+index*360+(p[0]-cx)*scale,223+(p[1]-cy)*scale)
+        def inside(p):
+            return abs(p[0]-cx)<8.7 and abs(p[1]-cy)<7.5
+        sheet.text(16+index*360,52,title,18,bold=True)
+        for solid in plan['solids']:
+            corners=solid['corners']
+            if min(p[2] for p in corners)>samples[0][2]+1 or max(p[2] for p in corners)<samples[0][2]-.8:continue
+            if max(p[0] for p in corners)<cx-8.7 or min(p[0] for p in corners)>cx+8.7:continue
+            if max(p[1] for p in corners)<cy-7.5 or min(p[1] for p in corners)>cy+7.5:continue
+            polygon=clipped_footprint(corners,cx-8.7,cx+8.7,cy-7.5,cy+7.5)
+            if polygon:sheet.polygon([project(p) for p in polygon],'#b4a794','#897b69',1)
+        for route in plan['routes']:
+            if route['kind'] not in ('cross_alley','crossing'):continue
+            segment=[]
+            for p in route['points']:
+                if inside(p):segment.append(project(p))
+                elif segment:
+                    sheet.line(segment,'#64a6a0',2);segment=[]
+            sheet.line(segment,'#64a6a0',2)
+        draw_dust_doors(sheet,doors,project,True)
+    sheet.line([(20,390),(20+scale*2,390)],'#35444a',3)
+    sheet.text(64,382,'2 m',14)
+    sheet.text(16,408,'Marrone · ante     Verde · percorso del giocatore     Tratteggio rosa · vista Mid',15)
+    sheet.save(output/f'MiddleEasternAlleys-seed{plan["seed"]}-porte')
+
+
+def alley_report(plans, output):
+    n=plans[0]['team_size']
+    scale=min(min(445/p['dimensions_m'][0],390/p['dimensions_m'][1]) for p in plans)
+    descriptions={
+        'Dust II':'La via bassa presenta un tratto più rettilineo. Sul lato opposto si guadagna quota prima di rientrare verso il centro. Lo spiraglio delle Mid Doors guarda il vicolo trasversale. Sulla via lunga due portoni sfalsati racchiudono uno spazio di attesa. Il tunnel longitudinale offre una terza traversata coperta.',
+        'Mirage':'Tre strade raggiungono il centro. Quella di mezzo resta bassa, i fianchi salgono e i vicoli trasversali permettono di cambiare strada. Il sottopasso collega i due lati del quartiere.',
+        'Monastery':'Dalla strada centrale si sale al chiostro. Il padiglione copre il tratto di mezzo e lascia aperti gli ingressi. Entrambi i vicoli laterali aggirano la corte a quota inferiore. Il contorno tratteggiato color terra delimita il chiostro.'
+    }
+    if any(p.get('monastery_porticos') for p in plans):
+        descriptions['Monastery']+=' Sotto ciascun portico a L si arriva a un bivio coperto. Da lì si può entrare nel chiostro, proseguire verso il vicolo o salire al tetto. Una seconda scala riporta al vicolo trasversale.'
+    depth=5*math.ceil(max(p["dimensions_m"][1] for p in plans)/10)
+    groups=[(name,[p for p in plans if p['alley_family']==name]) for name in descriptions]
+    groups=[g for g in groups if g[1]]
+    overview=Drawing(620*len(groups),735)
+    overview.text(24,18,f'Alleys  /  {n} contro {n}',32,bold=True)
+    overview.text(24,65,'Quote e percorsi · scala comune · griglia di 5 m',20)
+    sections=[]
+    for col,(name,items) in enumerate(groups):
+        card(overview,items[0],col*620,102,620,623,scale)
+        figures=[]
+        distances=[]
+        for plan in items:
+            stem=f'MiddleEasternAlleys-seed{plan["seed"]}'
+            thumb=Drawing(620,630)
+            card(thumb,plan,0,0,620,625,scale)
+            thumb.image.resize((620,630),Image.Resampling.LANCZOS).save(output/f'{stem}-scala.png')
+            station=-.14*plan['dimensions_m'][1]
+            streets=alley_streets(plan)
+            samples=[min(path,key=lambda p:abs(p[1]-station)) for path in streets]
+            lengths=[sum(math.dist(a[:2],b[:2]) for a,b in zip(path,path[1:]) if a[1]<0 and b[1]<=0) for path in streets]
+            distances.append(lengths)
+            heights=' · '.join(f'{p[2]-1:+.1f} m' for p in samples)
+            if 'cloister_bounds' in plan:
+                lo,hi=plan['cloister_bounds']
+                detail=f'Chiostro {hi[0]-lo[0]:g} × {hi[1]-lo[1]:g} m a +{lo[2]:.1f} m'
+                at_mid=[min(path,key=lambda point:abs(point[1]))[2]-1 for path in streets]
+                detail+=' · quote a metà campo ' + ' / '.join(f'{z:+.1f}' for z in at_mid) + ' m'
+            else:
+                tunnel=next(r['points'] for r in plan['routes'] if r['kind']=='lower')
+                detail=f'Fondo del tunnel {min(p[2] for p in tunnel)-1:.1f} m'
+            if plan.get('monastery_porticos'):
+                portico_detail(plan,output)
+                detail+=f'<br><a href="{stem}-portici.svg">Ingrandisci portico, tetto e scale</a>'
+            if plan.get('mirage_windows'):
+                mirage_detail(plan,output)
+                detail+=f'<br><a href="{stem}-finestra.svg">Ingrandisci finestra e connettore</a>'
+            if plan.get('dust_doors'):
+                dust_door_detail(plan,output)
+                detail+=f'<br><a href="{stem}-porte.svg">Ingrandisci Mid e Long</a>'
+            figures.append(f'<figure><a href="{stem}.svg"><img loading="lazy" src="{stem}-scala.png" alt="{name}, pianta del seed {plan["seed"]}"></a>'
+                           f'<figcaption>{alley_section(streets,depth,station)}Sezione da ovest a est a {abs(station):.1f} m dal centro, lato Alpha<br><strong>{heights}</strong>'
+                           f'<br>{detail}</figcaption></figure>')
+        summary=' · '.join(f'{median(lane):.1f} m' for lane in zip(*distances))
+        door_example=''
+        if items[0].get('monastery_porticos'):
+            stem=f'MiddleEasternAlleys-seed{items[0]["seed"]}-portici'
+            door_example=f'<a href="{stem}.svg"><img style="max-width:900px" src="{stem}.png" alt="Portico a L e tetto su due piante alla stessa scala"></a>'
+        if items[0].get('mirage_windows'):
+            stem=f'MiddleEasternAlleys-seed{items[0]["seed"]}-finestra'
+            door_example=f'<a href="{stem}.svg"><img style="max-width:760px" src="{stem}.png" alt="Bivio protetto, connettore e visuale su mid"></a>'
+        if items[0].get('dust_doors'):
+            door_stem=f'MiddleEasternAlleys-seed{items[0]["seed"]}-porte'
+            door_example=(f'<a href="{door_stem}.svg"><img style="max-width:720px" src="{door_stem}.png" '
+                          'alt="A sinistra le Mid Doors con la visuale verso l’incrocio, a destra lo sfalsamento dei due portoni di Long"></a>')
+        sections.append(f'<section id="{name.lower().replace(" ", "-")}"><h2>{name} · {len(items)} mappe</h2><p>{descriptions[name]}</p>'
+                        f'{door_example}'
+                        f'<p>Dalla corte Alpha alla metà campo, le lunghezze mediane delle strade, da ovest a est, sono <strong>{summary}</strong>. '
+                        f'Le distanze seguono le svolte dei percorsi in pianta.</p><div class="grid">{"".join(figures)}</div></section>')
+    overview.save(output/f'overview-{n}v{n}')
+    (output/'index.html').write_text(f'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alleys · percorsi e quote</title><style>
+*{{box-sizing:border-box}}body{{font:17px/1.5 system-ui;background:#f7f6f1;color:#243440;margin:2rem auto;max-width:1400px;padding:0 1.2rem}}
+h1,h2{{line-height:1.15}}figcaption svg{{display:block;width:100%;margin-bottom:.55em;font:12px system-ui;fill:#40515b}}p{{max-width:88ch}}a{{color:#175d68}}img{{display:block;width:100%;height:auto}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,345px),1fr));gap:1.2rem}}figure{{margin:0;border:1px solid #bdc8c5}}figcaption{{padding:.7rem .9rem}}section{{margin:3rem 0}}.key{{display:inline-block;padding:0 .4em;color:#202d32}}
+</style><h1>Alleys · {n} contro {n}</h1>
+<p>{len(plans)} quartieri generati in Unreal. Il budget per mappa è di {plans[0]['target_area_m2']:.0f} m². Le miniature sono alla stessa scala. Apri una pianta per ingrandirla.</p>
+<p>Il colore del terreno indica la quota rispetto al livello zero del generatore.
+<span class="key" style="background:#adcbda">sotto −0,2 m</span> <span class="key" style="background:#f4efdc">fino a +0,6 m</span>
+<span class="key" style="background:#e9cd94">fino a +1,4 m</span> <span class="key" style="background:#d1aa6e">oltre +1,4 m</span>.</p>
+<p>Le strade principali hanno ciascuna un colore. I cerchi segnano la sezione misurata sul lato Alpha. Sotto ciascuna pianta il profilo mostra come le strade scendono o salgono avvicinandosi al centro. La verticale tratteggiata indica la sezione. Le quote sono stimate dai percorsi della capsula, sottraendo il metro di altezza nominale del suo centro.
+Il turchese unisce le strade, il viola tratteggiato segue il tunnel e l’azzurro scuro indica gli accessi ai tetti.</p>
+<a href="overview-{n}v{n}.svg"><img src="overview-{n}v{n}.png" alt="Confronto alla stessa scala"></a>
+{''.join(sections)}<p>Riferimenti di Valve per la distinzione fra percorsi lunghi, corti e sotterranei e per il rapporto fra centro e posizione rialzata.
+<a href="https://www.counter-strike.net/dust2">Dust II</a> · <a href="https://blog.counter-strike.net/2014/07/9892/">Mirage</a> · <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=125440154">Monastery</a>.</p></html>''')
+
+
 def render(plans, output):
     output.mkdir(parents=True,exist_ok=True)
     for plan in plans:
@@ -472,6 +781,9 @@ def render(plans, output):
         if plan["template"]=="Rocky":
             rocky_elevation_legend(d,25,1093)
         d.save(output/f'{plan["template"]}-seed{plan["seed"]}')
+    if all(p.get('alley_family') for p in plans):
+        alley_report(plans,output)
+        return
     if all(p.get('central_family') for p in plans):
         family_report(plans,output)
         return
