@@ -137,6 +137,18 @@ struct FERLayoutSpawnZone
     FVector Center=FVector::ZeroVector;
     TArray<FVector> ExitRoute;
 };
+struct FERSugarcaneApproach
+{
+    FBox Yard, Press;
+    FVector Entry, Fork, Gap;
+    TArray<FVector> Conveyor, LowReturn;
+};
+
+struct FERKillhouseApproach
+{
+    FVector Entry, Fork, OuterDoor, InnerDoor, WallStand, Mid, Cargo;
+};
+
 struct FERProceduralLayout
 {
     TArray<FERLayoutSpawnZone> SpawnZones;
@@ -258,6 +270,9 @@ struct FERProceduralLayout
     int32 VillageBaseVariant=0;
     TArray<FVector2D> VillageTerrainProfile; // Y/elevation knots; constant across X.
     TArray<FBox> WarehouseBaseCourts,WarehouseCatwalks;
+    TArray<FERKillhouseApproach> KillhouseApproaches;
+    TArray<FERSugarcaneApproach> SugarcaneApproaches;
+    FBox SugarcaneBridge=FBox(ForceInit);
     int32 RoomsTheme=0;
     int32 RoomsMacroVariant=INDEX_NONE; // Baked plan in use: lanes*1000+sample, or legacy.
     int32 ThemeIndex=INDEX_NONE,ThemeRevision=0;

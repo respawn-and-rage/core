@@ -306,6 +306,14 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
                     (Zoned.SpawnZones.Num()==2 || AuditTraversal(Zoned).Passed()))Next=MoveTemp(Zoned);
                 else if(!BuildSpawnZones(0,Next,Cells)){++SpawnRejected;continue;}
             }
+            else if(RequestedZones>1 && (Next.FeatureNames.Contains(TEXT("Killhouse")) || Next.FeatureNames.Contains(TEXT("Sugarcane"))))
+            {
+                // Retain the protected barracks as a candidate while the
+                // bounded retries look for more screened secondary pockets.
+                FERProceduralLayout Zoned=Next;
+                if(BuildSpawnZones(C.Seed,Zoned,Cells) && ERPlayability::InitialSpawnsOccluded(Zoned))Next=MoveTemp(Zoned);
+                else if(!BuildSpawnZones(0,Next,Cells)){++SpawnRejected;continue;}
+            }
             else if(!BuildSpawnZones(C.Seed,Next,Cells)){++SpawnRejected;continue;}
             if(!ERPlayability::InitialSpawnsOccluded(Next) || !ERPlayability::AlleyViewsValid(Next)){++SpawnRejected;continue;}
             if(Recipe->Archetype==EERMapArchetype::Village && Recipe->Village.Watercourses && VillageProfile(C.Seed)!=0)

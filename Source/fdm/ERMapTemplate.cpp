@@ -192,7 +192,7 @@ bool BuildTemplate(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERP
         Fixed(FVector(Half.X+10,0,ShellHeight*.5),FVector(20,Size.Y+40,ShellHeight));
         for(float Sign:{-1.f,1.f})Fixed(FVector(0,Sign*(Half.Y+10),ShellHeight*.5),FVector(Size.X,20,ShellHeight));
     }
-    if(T->RoofMesh)
+    if(T->RoofMesh && L.SugarcaneApproaches.IsEmpty())
     {
         const int32 NX=FMath::CeilToInt(Size.X/500),NY=FMath::CeilToInt(Size.Y/500);
         // Tiles reach the outer faces of the 20cm shell walls, like the collision ceiling:

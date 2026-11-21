@@ -123,7 +123,7 @@ namespace ERPlayability
     bool AlleyViewsValid(const FERProceduralLayout& Layout);
     bool AlleyViewsValidInWorld(UWorld* World,const FTransform& MapFrame,const FERProceduralLayout& Layout);
     bool InitialSpawnsOccluded(const FERProceduralLayout& Layout);
-    bool InitialSpawnsOccludedInWorld(UWorld* World,const FTransform& MapFrame,const FERProceduralLayout& Layout);
+    bool InitialSpawnsOccludedInWorld(UWorld* World,const FTransform& MapFrame,const FERProceduralLayout& Layout,TArray<TPair<FVector,FVector>>* HighViewRays=nullptr);
 
     // Graph queries. Blocked edges do not exist. Node order is the tie-break.
     TArray<int32> Components(const FERTacticalGraph& Graph);

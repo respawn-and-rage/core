@@ -69,6 +69,11 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
         !Ratio(V.ElevatedTargetRatio) || !Ratio(V.ElevatedMaxRatio) || !Ratio(V.OverheadMaxRatio) || !Ratio(V.OpenRegionMinRatio) ||
         V.ElevatedTargetRatio>V.ElevatedMaxRatio || V.ElevatedMaxRatio>V.OverheadMaxRatio)return Fail(TEXT("recipe"));
     for(const auto* Palette:{&V.WoodSurfaces,&V.ConcreteSurfaces,&V.ContainerSurfaces})if(Palette->Num()>8 || Palette->Contains(nullptr))return Fail(TEXT("palette"));
+    // One of each family per aligned pair of match seeds. Placement retries
+    // and the bounded reference attempt must preserve the selected family.
+    const uint32 Match=uint32(T.CompositionSeed);
+    const bool Killhouse=T.SizingTeamSize==3 && ((Match^HashCombine(Match/2u,0x46495245u))&1u)==0;
+    const bool Sugarcane=T.SizingTeamSize==3 && !Killhouse;
     const bool Reference=Attempt==FireTrainingAttempts-1;
     FRandomStream R(Reference ? 0x46495245:int32(HashCombine(uint32(Seed),uint32(Attempt)*0x9E3779B9u)));
     auto Pick=[&](float A,float B){return float(R.RandRange(FMath::CeilToInt32(A/50),FMath::FloorToInt32(B/50))*50);};
@@ -107,12 +112,16 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
     const float XO=-W*.5f,XI0=XO+20,XI1=-XO-20;
     Box({XO+10,0,Eave*.5f},{20,Length,Eave},EERBlockMaterial::Concrete,true);
     Box({0,-HL+10,Eave*.5f},{W-40,20,Eave},EERBlockMaterial::Concrete,true);
-    auto& Roof=Box({0,0,Eave+10},{W,Length,20},EERBlockMaterial::Metal,true);
+    const float HallHalf=Sugarcane ? HL-1950:HL;
+    auto& Roof=Box({0,0,Eave+10},{W,HallHalf*2,20},EERBlockMaterial::Metal,true);
     Roof.Mirrored=false;Roof.Roof=true;
     // ---- Plan: west catwalk band, two lanes around central cargo, east rooms.
     const float Dw=Reference ? 220:R.RandRange(0,2)*40.f+180,DeckZ=300,CatwalkX=XI0+(Reference ? 100:Pick(100,400));
-    const float CatwalkZ=Reference ? FMath::Min(500.f,Eave-250):Pick(350,Eave-250);
+    const float CatwalkZ=Killhouse ? Pick(350,500):Sugarcane ? Pick(350,450):Reference ? FMath::Min(500.f,Eave-250):Pick(350,Eave-250);
     L.WarehouseCatwalkVariant=Reference ? 0:R.RandRange(0,5);
+    if(Killhouse)L.WarehouseCatwalkVariant=6;
+    if(Sugarcane)L.WarehouseCatwalkVariant=0;
+    if(Killhouse || Sugarcane)L.FeatureNames.Add(Killhouse ? TEXT("Killhouse"):TEXT("Sugarcane"));
     const float Dr=W<=1600 ? 400:W<=2000 ? Pick(450,500):Pick(500,600);
     const float XR0=XI1-Dr,XWL=XI0+Dw+170,XEL=XR0-170,CB0=XWL+150,CB1=XEL-150;
     const float YFront=-HL+1350;
@@ -208,6 +217,14 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
     Timber(BX1-12,BY0,true,BY1-BY0,0,280,{});
     Timber(BX0+12,BY0,false,BX1-BX0-24,0,280,{});
     Timber(BX0+12,BY1-12,false,BX1-BX0-24,0,280,{{SpawnX-BX0-12,140,0,220}});
+    if(Killhouse || Sugarcane)
+    {
+        Timber(BX0+110,BY0+390,false,BX1-BX0-220,0,280,{});
+        // Free-standing returns shield the thin board joints at the front
+        // corners from diagonal views. Leave the central doorway and gates clear.
+        for(float Side:{-1.f,1.f})
+            Box({SpawnX+Side*305,BY1+45,225},{400,20,450},EERBlockMaterial::Concrete,false);
+    }
     Slab(BX0,BX1,BY0,BY1,DeckZ);
     const float BaseLadderY=BY1-150;
     for(float Side:{-1.f,1.f})
@@ -238,9 +255,11 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
     // Independent orthogonal routes: straight, ring and bent crossings. Rails
     // follow the boundary of the complete deck union, leaving every junction open.
     const float EndInset=FMath::Min(Reference ? 1500.f:Pick(1200,1750),HL-500);
-    const float YA=-HL+EndInset,YB=-YA;
-    const FBox Flank(FVector(CatwalkX,YA,CatwalkZ-20),FVector(CatwalkX+Dw,YB,CatwalkZ));
-    const float LadderX=CatwalkX+Dw*.5f,EastX=-LadderX;
+    const float YA=Killhouse ? -Pick(300,450):Sugarcane ? -HallHalf+430:-HL+EndInset,YB=-YA;
+    const float West=Killhouse ? -Pick(200,300):Sugarcane ? -Pick(450,550)-Dw*.5f:CatwalkX;
+    const float East=Killhouse ? -West:West+Dw;
+    const FBox Flank(FVector(West,YA,CatwalkZ-20),FVector(East,YB,CatwalkZ));
+    const float LadderX=(West+East)*.5f,EastX=-LadderX;
     const float Bend=FMath::Min(YB-250,Reference ? 350.f:Pick(350,FMath::Max(350.f,YB*.65f)));
     const float Kink=Reference ? 400.f:Pick(350,FMath::Max(350.f,W*.18f));
     TArray<TArray<FVector>> HighPaths;
@@ -257,7 +276,7 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
         HighPaths.Add({Point(LadderX,-Bend),Point(-Kink,-Bend),Point(-Kink,Bend),Point(EastX,Bend)});
     else if(Pattern==4)
         HighPaths.Add({Point(LadderX,-Bend),Point(-Kink,-Bend),Point(-Kink,0),Point(0,0)});
-    else
+    else if(Pattern==5)
         HighPaths.Add({Point(LadderX,-Bend),Point(-Kink,-Bend),Point(-Kink,0),Point(Kink,0),Point(Kink,Bend),Point(EastX,Bend)});
     TArray<FBox> Network{Flank};
     for(const auto& Path:HighPaths)for(int32 I=1;I<Path.Num();++I)
@@ -279,7 +298,8 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
         const auto Paired=HalfTurn(Deck);
         if(!Network.ContainsByPredicate([&](const FBox& Existing){return Existing.Min.Equals(Paired.Min,.01) && Existing.Max.Equals(Paired.Max,.01);}))Network.Add(Paired);
     }
-    L.WarehouseCatwalks={Flank,HalfTurn(Flank)};
+    L.WarehouseCatwalks={Flank};
+    if(!Killhouse)L.WarehouseCatwalks.Add(HalfTurn(Flank));
     auto KeepCanonical=[&]()
     {
         auto& Piece=Pieces.Last();
@@ -348,17 +368,157 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
     }
     for(const FVector2D End:{FVector2D(YA,-90),FVector2D(YB,90)})
     {
+        // The south tower ladder already emits its north mate.
+        if((Killhouse && End.X>0) || (Sugarcane && End.X<0))continue;
         const FVector Base(LadderX,End.X+(End.Y<0 ? -35:35),0);
         Ladder(Base,End.Y,CatwalkZ,true,true);ReserveLadder(Base,End.Y,CatwalkZ);
     }
     L.CrossingRoutes.Add({Point(LadderX,YA+100),Point(LadderX,YB-100)});
-    L.CrossingRoutes.Add({Point(EastX,YA+100),Point(EastX,YB-100)});
+    if(Killhouse)
+    {
+        L.CrossingRoutes.Add({Point(West+65,0),Point(East-65,0)});
+        for(float X:{West+24,East-24})
+            Box({X,YA+24,(CatwalkZ-20)*.5f},{48,48,CatwalkZ-20},EERBlockMaterial::Wood,false);
+    }
+    else L.CrossingRoutes.Add({Point(EastX,YA+100),Point(EastX,YB-100)});
     for(const auto& Path:HighPaths)
     {
         L.CrossingRoutes.Add(Path);TArray<FVector> Paired;
         for(const auto& P:Path)Paired.Add({-P.X,-P.Y,P.Z});L.CrossingRoutes.Add(MoveTemp(Paired));
     }
-    L.FeatureNames.Append({TEXT("Catwalk"),TEXT("CatwalkBridge"),TEXT("SteelParapets")});
+    L.FeatureNames.Append({TEXT("Catwalk"),TEXT("SteelParapets")});
+    if(!Killhouse)L.FeatureNames.Add(TEXT("CatwalkBridge"));
+    auto Container=[&](FVector Center,FVector Size,int32 Index)->FERMapTemplatePiece&
+    {
+        auto& B=Box(Center,Size,EERBlockMaterial::Metal,false);B.Strength=8;
+        if(!V.ContainerSurfaces.IsEmpty())
+        {
+            const uint32 PaletteSeed=HashCombineFast(uint32(Seed),0x46414354u);
+            B.CellSurface=V.ContainerSurfaces[HashCombineFast(PaletteSeed,uint32(Index*2))%V.ContainerSurfaces.Num()];
+            B.MirroredCellSurface=V.ContainerSurfaces[HashCombineFast(PaletteSeed,uint32(Index*2+1))%V.ContainerSurfaces.Num()];
+        }
+        for(int32 Copy=0;Copy<2;++Copy)L.Containers.Add({FTransform(FRotator(0,Copy ? 180:0,0),Copy ? FVector(-Center.X,-Center.Y,Center.Z):Center),Size});
+        return B;
+    };
+    if(Killhouse || Sugarcane)
+    {
+        const float Bay=Pick(500,700),Depth=Pick(700,1000);
+        const float Outer=Bay+350,Turn=Depth*.5f+450;
+        TArray<FVector> FlankPath{{410,YFront,100},{Outer,YFront,100},{Outer,-Turn,100},
+            {Outer,Turn,100},{410,Turn,100},{410,-YFront,100}};
+        if(Sugarcane)
+        {
+            const float Face=-HallHalf,Toe=Face-520,PressX=LadderX-200;
+            const FBox Press(FVector(PressX-145,-Depth-110,0),FVector(PressX+145,-110,CatwalkZ-50));
+            Box(Press.GetCenter(),Press.GetSize(),EERBlockMaterial::Metal,true);
+            Box({PressX,Press.GetCenter().Y,CatwalkZ-35},{230,Depth-80,30},EERBlockMaterial::Metal,true);
+            L.SugarcaneBridge=FBox(FVector(LadderX,-Dw*.5,CatwalkZ-20),FVector(EastX,Dw*.5,CatwalkZ));
+            // Loading bays in the facade. Walk beneath the lintels or enter at belt level.
+            auto Facade=[&](float A,float B,float Bottom)
+            {Box({(A+B)*.5f,Face,(Bottom+Eave)*.5f},{B-A,24,Eave-Bottom},EERBlockMaterial::Concrete,true);};
+            Facade(-1830,-1610,0);Facade(-1610,-1310,295);Facade(-1310,LadderX-150,0);
+            Facade(LadderX-150,LadderX+150,CatwalkZ+240);Facade(LadderX+150,-170,0);
+            Facade(-170,170,325);Facade(170,1680,0);
+            // The yard fork has a low canopy and a solid back wall. Both ends open.
+            Slab(-1320,-780,Face-740,Face-400,305);
+            const FBox Awning(FVector(-1320,Face-740,285),FVector(-780,Face-400,305));
+            for(const auto& B:{Awning,HalfTurn(Awning)}){L.OverheadClosures.Add(B);Grid.Add(B,Mask(B)&6);}
+            Box({-1050,Face-410,142.5},{540,20,285},EERBlockMaterial::Concrete,true);
+            // An opaque machine guard hides the entire low doorway from the bridge.
+            Box({-1250,Face+620,245},{1160,28,490},EERBlockMaterial::Metal,true);
+            const FBox Yard(FVector(XI0,-HL+20,0),FVector(XI1,Face,Eave));
+            for(float Sign:{1.f,-1.f})
+            {
+                auto P=[&](float X,float Y,float Z=100.f){return FVector(Sign*X,Sign*Y,Z);};
+                auto& Side=L.SugarcaneApproaches.AddDefaulted_GetRef();
+                Side.Yard=Sign>0 ? Yard:HalfTurn(Yard);Side.Press=Sign>0 ? Press:HalfTurn(Press);
+                Side.Entry=P(-830,Face-600);Side.Fork=P(-1050,Face-600);Side.Gap=P(0,-510);
+                Side.Conveyor={P(LadderX,Toe-65),P(LadderX,Toe),P(LadderX,YA,CatwalkZ+100),P(LadderX,YA+100,CatwalkZ+100)};
+                const FVector Start=P(LadderX,Toe,0),End=P(LadderX,YA,CatwalkZ);
+                const FQuat Q=(End-Start).Rotation().Quaternion();
+                const FVector Size(FVector::Dist(Start,End),180,16);
+                const FVector Center=(Start+End)*.5-Q.GetAxisZ()*8;
+                L.FixedPieces.Add({FTransform(Q,Center,Size/100),EERBlockMaterial::Metal,nullptr,FRotator::ZeroRotator,false,false,V.DeckSurface.Get()});
+                // Slim side frames give the sloping belt a readable silhouette.
+                for(float Offset:{-94.f,94.f})
+                    L.FixedPieces.Add({FTransform(Q,Center+Q.GetAxisY()*Offset+Q.GetAxisZ()*8,FVector(Size.X,8,24)/100),EERBlockMaterial::Metal});
+                const FBox Belt(FVector(LadderX-98,Toe,0),FVector(LadderX+98,YA,CatwalkZ));
+                const FBox Top=Sign>0 ? Belt:HalfTurn(Belt);
+                L.OverheadClosures.Add(Top);Grid.Add(Top,Mask(Top));
+                Side.LowReturn={P(-1460,Face-145),P(-1460,Face+120),P(-1460,Face+410)};
+                L.RoomAccessRoutes.Add({P(-410,YFront),Side.Entry,Side.Fork});
+                L.RoomAccessRoutes.Add({Side.Fork,P(-1050,Toe-65),Side.Conveyor[0]});
+                L.StairRoutes.Add(Side.Conveyor);
+                L.RoomAccessRoutes.Add({Side.Fork,P(-1460,Face-600),Side.LowReturn[0],Side.LowReturn[1],Side.LowReturn[2],
+                    P(-1950,Face+410),P(-1950,-640),P(-Outer,-640)});
+            }
+            Reserve({-1000,Face-190,290},{2030,1840,580});
+            Reserve({0,0,310},{2*(Outer+160),1450,620});
+            FlankPath={{410,YFront,100},{1950,YFront,100},{1950,-640,100},{Outer,-640,100},
+                {Outer,640,100},{1950,640,100},{1950,-YFront,100},{410,-YFront,100}};
+        }
+        if(Killhouse)
+        {
+            const float X=-Outer-260,Front=-1250,Back=Front-820,Elbow=Front-380;
+            // One half-turn gives both teams a classroom on their left and a yard on their right.
+            Timber(X-400,Back,true,820,0,280,{});
+            Timber(X-388,Back,false,336,0,280,{{158,150,0,230}});
+            Timber(X-52,Back,true,440,0,280,{});
+            Timber(X-52,Elbow,false,440,0,280,{});
+            Timber(X+388,Elbow,true,380,0,280,{{260,105,95,155}});
+            Timber(X-388,Front-12,false,776,0,280,{{158,150,0,230},{618,150,0,230}});
+            auto Canopy=[&](float X0,float X1,float Y0,float Y1)
+            {
+                Slab(X0,X1,Y0,Y1,300);
+                const FBox Top(FVector(X0,Y0,280),FVector(X1,Y1,300));
+                for(const auto& B:{Top,HalfTurn(Top)}){L.OverheadClosures.Add(B);Grid.Add(B,Mask(B)&6);}
+            };
+            Canopy(X-400,X-40,Back,Elbow);
+            Canopy(X-400,X+400,Elbow,Front);
+            // From the tower the two doorways project behind opposite ends of this wall.
+            // Moving across the deck uncovers one end at a time.
+            const float ScreenY=Front+340,ScreenX=X*(ScreenY/(Front+35));
+            Box({ScreenX,ScreenY,235},{514,24,470},EERBlockMaterial::Concrete,false);
+            Container({Outer,-1730,130},{600,244,260},-1);
+            const FBox CargoTop(FVector(Outer-300,-1852,258),FVector(Outer+300,-1608,260));
+            for(float Side:{-1.f,1.f})
+            {
+                const FVector Base(Outer+Side*335,-1730,0);
+                Ladder(Base,Side<0 ? 180:0,260,true);ReserveLadder(Base,Side<0 ? 180:0,260);
+            }
+            Elevate(CargoTop,2);
+            const float WallX=Outer-400;
+            Box({WallX,-1090,55},{240,24,110},EERBlockMaterial::Concrete,false);
+            Reserve({X,-1220,265},{1000,1980,530});
+            Reserve({(X-400)*.5f,-620,330},{-X+570,1250,660});
+            Reserve({Outer-200,-1150,165},{1150,1500,330});
+            const float Outside=Outer+900;
+            FlankPath={{410,YFront,100},{Outside,YFront,100},{Outside,-500,100},{Outer,-500,100},
+                {Outer,500,100},{Outside,500,100},{Outside,-YFront,100},{410,-YFront,100}};
+            for(float Sign:{1.f,-1.f})
+            {
+                auto P=[&](float PX,float PY){return FVector(Sign*PX,Sign*PY,100);};
+                const FERKillhouseApproach Side{P(X-230,Back+90),P(X-230,Elbow+170),
+                    P(X-230,Front+35),P(X+230,Front+35),P(WallX,-1170),P(East+155,0),P(Outer,-1730)};
+                L.KillhouseApproaches.Add(Side);
+                L.RoomAccessRoutes.Add({P(-410,YFront),P(X-230,YFront),Side.Entry,Side.Fork});
+                L.RoomAccessRoutes.Add({Side.Fork,Side.OuterDoor,P(X-230,Front+130),P(-Outside,Front+130)});
+                L.RoomAccessRoutes.Add({Side.Fork,P(X+230,Elbow+170),Side.InnerDoor,P(X+230,Front+140),
+                    P(-380,Front+140),P(-380,YA-125),P(0,YA-125)});
+                L.RoomAccessRoutes.Add({P(410,YFront),P(WallX,YFront),P(WallX,-2020),P(WallX-110,-2020),
+                    P(WallX-110,-1460),P(WallX,-1460),Side.WallStand});
+                L.RoomAccessRoutes.Add({Side.WallStand,P(WallX-195,-1170),P(WallX-195,-920),Side.Mid,P(Outer,0)});
+            }
+        }
+        TArray<FVector> Mate;
+        for(const auto& P:FlankPath)Mate.Add({-P.X,-P.Y,P.Z});
+        for(const auto& Path:{FlankPath,Mate}){L.GroundRoutes.Add(Path);L.RoomAccessRoutes.Add(Path);}
+        // Keep the fork and the climb reachable even after optional furnishing.
+        TArray<FVector> Middle{{Outer,-Turn,100},{0,-Turn,100},{0,Killhouse ? YA-125:Turn,100}};
+        L.GroundRoutes.Add(Middle);L.RoomAccessRoutes.Add(Middle);
+        for(auto& P:Middle){P.X=-P.X;P.Y=-P.Y;}
+        L.GroundRoutes.Add(Middle);L.RoomAccessRoutes.Add(Middle);
+    }
     // Keep the narrow high decks clear of the original wall knee brackets.
     // Local timber corridor beneath the south-west walkway, with two real doors.
     const float CorridorEnd=FMath::Min(-450.f,YA+1260);
@@ -522,7 +682,7 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
     }
     if(Area>=2200 && GroundRooms<2){UE_LOG(LogTemp,Warning,TEXT("ER_FIRE_ROOMS_REJECT seed=%d attempt=%d rooms=%d width=%.0f length=%.0f occupied=%d reserved=%d patrol=%d route=%d"),Seed,Attempt,GroundRooms,W,Length,RoomRejects[2],RoomRejects[3],RoomRejects[4],RoomRejects[5]);return false;}
     // Paired local islands on a different height plane, with two real accesses.
-    if(!Reference && W>4500 && Chance(.7f))
+    if(!Killhouse && !Reference && W>4500 && Chance(.7f))
     {
         const float Z=CatwalkZ>=650 ? CatwalkZ-300:CatwalkZ+300;
         const float X=Pick(XWL+400,XEL-400),Y=FMath::Clamp(-HL*.25f,-HL+1800,-600.f);
@@ -548,18 +708,6 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
         }
     }
     // Containers: hollow reinforced steel cells; stacks only under a tall roof.
-    auto Container=[&](FVector Center,FVector Size,int32 Index)->FERMapTemplatePiece&
-    {
-        auto& B=Box(Center,Size,EERBlockMaterial::Metal,false);B.Strength=8;
-        if(!V.ContainerSurfaces.IsEmpty())
-        {
-            const uint32 PaletteSeed=HashCombineFast(uint32(Seed),0x46414354u);
-            B.CellSurface=V.ContainerSurfaces[HashCombineFast(PaletteSeed,uint32(Index*2))%V.ContainerSurfaces.Num()];
-            B.MirroredCellSurface=V.ContainerSurfaces[HashCombineFast(PaletteSeed,uint32(Index*2+1))%V.ContainerSurfaces.Num()];
-        }
-        for(int32 Copy=0;Copy<2;++Copy)L.Containers.Add({FTransform(FRotator(0,Copy ? 180:0,0),Copy ? FVector(-Center.X,-Center.Y,Center.Z):Center),Size});
-        return B;
-    };
     int32 Cargo=0;
     const int32 CargoWanted=Reference ? 1:(CB1-CB0>=700 ? R.RandRange(1,2):1)+(Wanted(.6f,.25f) ? 1:0)+(HL>=3500 ? R.RandRange(1,2):0)
         +R.RandRange(0,FMath::FloorToInt(Area/1500));

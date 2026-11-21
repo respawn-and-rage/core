@@ -9,6 +9,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "Serialization/JsonSerializer.h"
@@ -88,7 +89,7 @@ TSharedPtr<FJsonValue> Points(const TArray<FVector>& Path)
 {
     TArray<TSharedPtr<FJsonValue>> A;for(auto P:Path)A.Add(Vector(P));return MakeShared<FJsonValueArray>(A);
 }
-TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralConfig& C,const FString& Id,int32 TeamSize,int32 Seed)
+TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralConfig& C,const FString& Id,int32 TeamSize,int32 Seed,const TArray<TPair<FVector,FVector>>& Rays)
 {
     auto O=MakeShared<FJsonObject>();O->SetStringField(TEXT("template"),Id);O->SetNumberField(TEXT("team_size"),TeamSize);O->SetNumberField(TEXT("seed"),Seed);
     if(Id==TEXT("Rocky"))
@@ -160,6 +161,8 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
         }
         O->SetArrayField(TEXT("room_details"),Details);
     }
+    for(FName Family:{FName(TEXT("Killhouse")),FName(TEXT("Sugarcane"))})
+        if(L.FeatureNames.Contains(Family))O->SetStringField(TEXT("fire_family"),Family.ToString());
     O->SetNumberField(TEXT("catwalk_variant"),L.WarehouseCatwalkVariant);O->SetNumberField(TEXT("indoor_height_m"),L.IndoorCeiling/100);
     O->SetNumberField(TEXT("naves"),L.WarehouseNaves);O->SetNumberField(TEXT("bays"),L.WarehouseBays);O->SetNumberField(TEXT("rooms"),L.Rooms.Num());
     TArray<TSharedPtr<FJsonValue>> Solids,Floors,Routes,Spawns,Shell;
@@ -287,6 +290,53 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     {for(const auto& Path:Set)if(Path.Num()>1){auto R=MakeShared<FJsonObject>();R->SetStringField(TEXT("kind"),Kind);R->SetField(TEXT("points"),Points(Path));Routes.Add(MakeShared<FJsonValueObject>(R));}};
     if(Id==TEXT("Town") || Id==TEXT("Rocky") || L.FeatureNames.Contains(TEXT("FlankThroughHouse")) || L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery")))Paths(L.RoomAccessRoutes,TEXT("passage"));
     Paths(L.CrossingRoutes,Id==TEXT("Rocky") ? TEXT("tunnel"):TEXT("crossing"));Paths(L.DistrictRoutes,TEXT("crossing"));Paths(L.VillagePassages,TEXT("passage"));Paths(L.VillageSideBypasses,TEXT("flank"));
+    if(O->HasField(TEXT("fire_family")))
+    {
+        TArray<TSharedPtr<FJsonValue>> Classrooms;
+        for(const auto& Side:L.KillhouseApproaches)
+        {
+            auto K=MakeShared<FJsonObject>();
+            K->SetField(TEXT("fork"),Vector(Side.Fork));K->SetField(TEXT("entry"),Vector(Side.Entry));
+            K->SetField(TEXT("doors"),Points({Side.OuterDoor,Side.InnerDoor}));
+            K->SetField(TEXT("wall"),Vector(Side.WallStand));K->SetField(TEXT("mid"),Vector(Side.Mid));
+            TArray<TSharedPtr<FJsonValue>> Roof;
+            for(const auto& B:L.OverheadClosures)
+                if(B.IsInsideXY(Side.Entry) || B.IsInsideXY(Side.Fork))
+                    Roof.Add(Points({B.Min,{B.Max.X,B.Min.Y,B.Min.Z},B.Max,{B.Min.X,B.Max.Y,B.Min.Z}}));
+            K->SetArrayField(TEXT("roof"),Roof);
+            const int32 First=2*Classrooms.Num();
+            if(Rays.IsValidIndex(First+1))
+            {
+                K->SetField(TEXT("outer_ray"),Points({Rays[First].Key,Rays[First].Value}));
+                K->SetField(TEXT("inner_ray"),Points({Rays[First+1].Key,Rays[First+1].Value}));
+            }
+            K->SetField(TEXT("cargo"),Vector(Side.Cargo));Classrooms.Add(MakeShared<FJsonValueObject>(K));
+        }
+        if(!Classrooms.IsEmpty())O->SetArrayField(TEXT("classrooms"),Classrooms);
+        if(!L.SugarcaneApproaches.IsEmpty())
+        {
+            auto Outline=[&](const FBox& B){return Points({B.Min,{B.Max.X,B.Min.Y,B.Min.Z},B.Max,{B.Min.X,B.Max.Y,B.Min.Z}});};
+            TArray<TSharedPtr<FJsonValue>> Sides;
+            for(const auto& Side:L.SugarcaneApproaches)
+            {
+                auto S=MakeShared<FJsonObject>();S->SetField(TEXT("yard"),Outline(Side.Yard));S->SetField(TEXT("press"),Outline(Side.Press));
+                S->SetField(TEXT("entry"),Vector(Side.Entry));S->SetField(TEXT("fork"),Vector(Side.Fork));
+                TArray<TSharedPtr<FJsonValue>> Branches;
+                for(const auto& Path:L.RoomAccessRoutes)if(Path.Num()>1 && Path[0].Equals(Side.Fork))Branches.Add(Points(Path));
+                S->SetArrayField(TEXT("branches"),Branches);
+                for(const auto& Roof:L.OverheadClosures)if(Roof.IsInsideXY(Side.Fork))S->SetField(TEXT("canopy"),Outline(Roof));
+                S->SetField(TEXT("conveyor"),Points(Side.Conveyor));S->SetField(TEXT("return"),Points(Side.LowReturn));
+                const auto& Ray=Rays[Sides.Num()];S->SetField(TEXT("gap_ray"),Points({Ray.Key,Ray.Value}));Sides.Add(MakeShared<FJsonValueObject>(S));
+            }
+            O->SetArrayField(TEXT("sugar_sides"),Sides);O->SetField(TEXT("sugar_bridge"),Outline(L.SugarcaneBridge));
+        }
+        Paths(L.GroundRoutes,TEXT("hall_flank"));
+        TArray<FVector> Access;
+        for(const auto& Ladder:L.Ladders)
+            if(FMath::IsNearlyEqual(Ladder.DeckHeight,float(L.WarehouseCatwalks[0].Max.Z)))
+                Access.Add(Ladder.Frame.GetLocation()+FVector(0,0,Ladder.DeckHeight));
+        O->SetField(TEXT("high_ladders"),Points(Access));
+    }
     Paths(L.VillageWaterCrossings,TEXT("bridge"));
     if(!L.VillageFord.IsEmpty())Paths({L.VillageFord},TEXT("ford"));
     Paths(L.RooftopRoutes,TEXT("upper"));Paths(L.StairRoutes,TEXT("stairs"));Paths(L.RockScrambles,TEXT("rock_shelf"));
@@ -332,6 +382,10 @@ bool FERMapSizingTest::RunTest(const FString&)
     if(!TestTrue(TEXT("supported design size"),TeamSize>=1 && TeamSize<=16) || !TestTrue(TEXT("bounded seed count"),Count>=0 && Count<=4096))return false;
     const auto Ids=Templates();
     TArray<TSharedPtr<FJsonValue>> Plans;
+    UWorld* PlanWorld=nullptr;
+    AERProceduralMap* PlanMap=nullptr;
+    ON_SCOPE_EXIT { if(PlanWorld){PlanWorld->DestroyWorld(false);GEngine->DestroyWorldContext(PlanWorld);} };
+
     for(const auto& Id:Ids)
     {
         auto* T=LoadObject<UERMapTemplate>(nullptr,*(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_")+Id));if(!TestNotNull(*Id,T))return false;
@@ -340,6 +394,8 @@ bool FERMapSizingTest::RunTest(const FString&)
         TArray<int32> Cases=Seeds;for(int32 I=0;I<Count;++I)Cases.AddUnique(I);Cases.Append({-17,INT32_MIN,INT32_MAX});
         TSet<int32> RoomCounts,BlockCounts;TSet<FIntPoint> Bounds;
         TArray<TSet<EERAlleyProfile>> AlleyFamilies;
+        TArray<uint8> FireFamilies;
+        if(Id==TEXT("FireTraining") && TeamSize==3)FireFamilies.Init(0,Count/2);
         if(Id==TEXT("MiddleEasternAlleys") && (TeamSize==3 || TeamSize==4))AlleyFamilies.SetNum(Count/3);
         for(int32 Seed:Cases)
         {
@@ -355,6 +411,12 @@ bool FERMapSizingTest::RunTest(const FString&)
                 TestTrue(TEXT("room footprints remain inside measured arena"),FMath::Abs(Node.Center.X)+Node.Size.X*.5+20<=L.ArenaSize.X*.5 && FMath::Abs(Node.Center.Y)+Node.Size.Y*.5+20<=L.ArenaSize.Y*.5);
             if(L.UnderpassAxis==1)for(int32 I=1;I<L.UnderpassRoute.Num();++I)
                 TestTrue(TEXT("underground approach never folds back into ramp"),L.UnderpassRoute[I].Y>=L.UnderpassRoute[I-1].Y-.01);
+            if(Id==TEXT("FireTraining") && TeamSize==3)
+            {
+                const bool Tower=L.FeatureNames.Contains(TEXT("Killhouse"));
+                TestTrue(TEXT("each 3v3 hall has exactly one family"),Tower!=L.FeatureNames.Contains(TEXT("Sugarcane")));
+                if(Seed>=0 && FireFamilies.IsValidIndex(Seed/2))FireFamilies[Seed/2]|=Tower ? 1:2;
+            }
             if(Id==TEXT("MiddleEasternAlleys") && (TeamSize==3 || TeamSize==4))
             {
                 if(Seed>=0 && AlleyFamilies.IsValidIndex(Seed/3))AlleyFamilies[Seed/3].Add(L.AlleyProfile);
@@ -432,7 +494,26 @@ bool FERMapSizingTest::RunTest(const FString&)
                     TestTrue(TEXT("deterministic Village geography heights"),L.TerrainHeights==Again.TerrainHeights);
                     TestTrue(TEXT("deterministic Village bridges"),L.VillageWaterCrossings==Again.VillageWaterCrossings);
                 }
-                Plans.Add(MakeShared<FJsonValueObject>(Plan(L,C,Id,TeamSize,Seed)));
+                TArray<TPair<FVector,FVector>> Rays;
+                if(!L.KillhouseApproaches.IsEmpty() || !L.SugarcaneApproaches.IsEmpty())
+                {
+                    // Export the tower positions from the live meshes and intact cell collision.
+                    if(!PlanMap)
+                    {
+                        UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
+                        PlanWorld=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);
+                        if(!TestNotNull(TEXT("plan collision world"),PlanWorld))return false;
+                        GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(PlanWorld);
+                        PlanMap=PlanWorld->SpawnActor<AERProceduralMap>();
+                        if(!TestNotNull(TEXT("plan collision map"),PlanMap))return false;
+                    }
+                    PlanMap->LayoutConfig=C;
+                    if(!TestTrue(TEXT("training plan has intact world collision"),PlanMap->Regenerate()))return false;
+                    if(!TestTrue(TEXT("training views validated before export"),ERPlayability::InitialSpawnsOccludedInWorld(
+                        PlanWorld,PlanMap->GetActorTransform(),PlanMap->GetLayout(),&Rays)) ||
+                        !TestEqual(TEXT("physical sightlines for each training approach"),Rays.Num(),2*L.KillhouseApproaches.Num()+L.SugarcaneApproaches.Num()))return false;
+                }
+                Plans.Add(MakeShared<FJsonValueObject>(Plan(L,C,Id,TeamSize,Seed,Rays)));
                 UE_LOG(LogTemp,Display,TEXT("ER_MAP_PLAN template=%s team=%d seed=%d dimensions_m=%.2fx%.2f spawn_zones=%d"),*Id,TeamSize,Seed,L.ArenaSize.X/100,L.ArenaSize.Y/100,L.SpawnZones.Num()/2);
             }
         }
@@ -443,6 +524,7 @@ bool FERMapSizingTest::RunTest(const FString&)
             if(Id==TEXT("Rooms") || Id==TEXT("Village"))TestTrue(TEXT("small plans sample multiple arena proportions"),Bounds.Num()>=4);
         }
         TestEqual(TEXT("authored central recipe untouched"),T->CentralBuilding.ArenaMin,OriginalCentral);TestEqual(TEXT("authored town recipe untouched"),T->Town.ArenaMin,OriginalTown);TestEqual(TEXT("authored village recipe untouched"),T->Village.MaxCentralBlocks,OriginalBlocks);
+        for(uint8 Pair:FireFamilies)TestTrue(TEXT("each aligned pair of Fire Training seeds includes both families"),Pair==3);
         for(const auto& Triple:AlleyFamilies)TestEqual(TEXT("each group of three Alleys seeds includes all families"),Triple.Num(),3);
         UE_LOG(LogTemp,Display,TEXT("ER_MAP_SIZING_VERIFIED template=%s team=%d seeds=%d"),*Id,TeamSize,Cases.Num());
     }
@@ -480,6 +562,90 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
             const auto& L=Map->GetLayout();TestTrue(TEXT("valid calibrated cells"),Map->ValidateCells());
             TestTrue(TEXT("all spawn zones and their exits pass real collision"),ERProcedural::SpawnZonesClearInWorld(World,Map->GetActorTransform(),L));
             FCollisionQueryParams Q(SCENE_QUERY_STAT(ERMapSizingPhysics),false);FHitResult Hit;const auto Capsule=FCollisionShape::MakeCapsule(34,92.5);
+            if(Id==TEXT("FireTraining") && TeamSize==3)
+            {
+                const bool Tower=L.FeatureNames.Contains(TEXT("Killhouse"));
+                TestTrue(TEXT("one training family"),Tower!=L.FeatureNames.Contains(TEXT("Sugarcane")));
+                TestTrue(TEXT("central tower or connected industrial walkways"),Tower ? L.WarehouseCatwalks.Num()==1:L.WarehouseCatwalks.Num()>=4);
+                if(Tower)
+                {
+                    TestEqual(TEXT("both halves have the classroom and yard"),L.KillhouseApproaches.Num(),2);
+                    TArray<TPair<FVector,FVector>> Rays;
+                    TestTrue(TEXT("classroom fork, low wall, spawn screening and exclusive tower views"),
+                        ERPlayability::InitialSpawnsOccludedInWorld(World,Map->GetActorTransform(),L,&Rays));
+                    TestEqual(TEXT("one tower witness per usable exit and classroom"),Rays.Num(),4);
+                    for(const auto& Ray:Rays)
+                        TestFalse(TEXT("the tower sightline drawn in the plan is physically open"),
+                            World->LineTraceTestByChannel(Map->GetActorTransform().TransformPosition(Ray.Key),Map->GetActorTransform().TransformPosition(Ray.Value),ECC_Visibility,Q));
+                    UE_LOG(LogTemp,Display,TEXT("ER_KILLHOUSE_CLASSROOM seed=%d classrooms=%d door_rays=%d"),Seed,L.KillhouseApproaches.Num(),Rays.Num());
+                }
+                TestTrue(TEXT("two alternative ground routes"),L.GroundRoutes.Num()>=2);
+                if(!Tower)
+                {
+                    TArray<TPair<FVector,FVector>> Rays;
+                    TestTrue(TEXT("covered sugar forks, bridge sees the gap, returns and all spawns screened"),
+                        ERPlayability::InitialSpawnsOccludedInWorld(World,Map->GetActorTransform(),L,&Rays));
+                    TestEqual(TEXT("both yards have an independently visible gap"),Rays.Num(),2);
+                    for(const auto& Side:L.SugarcaneApproaches)
+                    {
+                        const auto& Belt=Side.Conveyor;
+                        auto* Walker=World->SpawnActor<AERCharacter>(Belt[0],FRotator::ZeroRotator);
+                        if(!TestNotNull(TEXT("standing pawn at conveyor"),Walker))continue;
+                        auto* Move=CastChecked<UERMovement>(Walker->GetCharacterMovement());
+                        Move->bRunPhysicsWithNoController=true;Move->SetMovementMode(MOVE_Walking);
+                        for(int32 Dir:{1,-1})
+                        {
+                            int32 Goal=Dir>0 ? 1:Belt.Num()-2;
+                            for(int32 Tick=0;Tick<600 && Belt.IsValidIndex(Goal);++Tick)
+                            {
+                                const FVector To=Belt[Goal]-Walker->GetActorLocation();
+                                if(To.Size2D()<15 && FMath::Abs(To.Z)<35){Goal+=Dir;continue;}
+                                Move->MoveAutonomous(0,1.f/60,0,To.GetSafeNormal2D()*Move->GetMaxAcceleration());
+                            }
+                            if(Belt.IsValidIndex(Goal)){AddError(FString::Printf(TEXT("Sugarcane conveyor seed=%d dir=%d stopped=%s target=%s"),Seed,Dir,*Walker->GetActorLocation().ToString(),*Belt[Goal].ToString()));break;}
+                            Move->StopMovementImmediately();
+                        }
+                        Walker->Destroy();
+                    }
+                    UE_LOG(LogTemp,Display,TEXT("ER_SUGARCANE_CHECK seed=%d yards=%d gap_views=%d starts=%d"),Seed,L.SugarcaneApproaches.Num(),Rays.Num(),L.AlphaSpawns.Num()+L.OmegaSpawns.Num());
+                }
+                for(const auto& Path:L.CrossingRoutes)for(int32 I=1;I<Path.Num();++I)
+                {
+                    const int32 Steps=FMath::Max(1,FMath::CeilToInt32(FVector::Dist(Path[I-1],Path[I])/60));
+                    for(int32 J=0;J<=Steps;++J)
+                    {
+                        const auto P=FMath::Lerp(Path[I-1],Path[I],double(J)/Steps);
+                        if(!World->LineTraceSingleByChannel(Hit,P,P-FVector(0,0,106),ECC_WorldStatic,Q) || FMath::Abs(P.Z-Hit.ImpactPoint.Z-100)>2)
+                        {AddError(FString::Printf(TEXT("Fire Training seed %d missing upper floor at %s"),Seed,*P.ToString()));break;}
+                    }
+                }
+                // Check both ground approaches across the central five metres.
+                // Look along each high route, including between its turns.
+                TArray<FVector> Eyes;
+                for(const auto& Path:L.CrossingRoutes)for(int32 I=1;I<Path.Num();++I)
+                {
+                    const int32 Steps=FMath::Max(1,FMath::CeilToInt32(FVector::Dist2D(Path[I-1],Path[I])/100));
+                    for(int32 J=0;J<=Steps;++J)Eyes.Add(FMath::Lerp(Path[I-1],Path[I],double(J)/Steps)+FVector(0,0,77.5));
+                }
+                for(int32 Flank=0;Flank<FMath::Min(2,L.GroundRoutes.Num());++Flank)
+                {
+                    const auto& Ground=L.GroundRoutes[Flank];
+                    bool Seen=false;
+                    for(int32 I=1;I<Ground.Num() && !Seen;++I)
+                    {
+                        const auto& A=Ground[I-1];const auto& B=Ground[I];
+                        if(A.Y*B.Y>=0)continue;
+                        for(double Y:{-250.,-125.,0.,125.,250.})
+                        {
+                            const FVector Target=FMath::Lerp(A,B,(Y-A.Y)/(B.Y-A.Y))+FVector(0,0,50);
+                            Seen=Eyes.ContainsByPredicate([&](const FVector& Eye){return !World->LineTraceTestByChannel(Eye,Target,ECC_Visibility,Q);});
+                            if(Seen)break;
+                        }
+                    }
+                    TestTrue(*FString::Printf(TEXT("Fire Training seed %d: upper route sees flank %d at mid"),Seed,Flank),Seen);
+                }
+                UE_LOG(LogTemp,Display,TEXT("ER_FIRE_FAMILY seed=%d family=%s crossings=%d starts=%d"),Seed,Tower ? TEXT("Killhouse"):TEXT("Sugarcane"),L.CrossingRoutes.Num(),L.AlphaSpawns.Num()+L.OmegaSpawns.Num());
+            }
             if(L.AlleyProfile==EERAlleyProfile::Mirage && TeamSize==3)
             {
                 TestEqual(TEXT("two playable window rooms"),L.MirageWindows.Num(),2);

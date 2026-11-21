@@ -138,7 +138,7 @@ def card(d, plan, x, y, w, h, scale):
     ident=plan['template']; tw,th,_=plan['dimensions_m']; n=plan['team_size']
     geography = plan.get('village_geography', 0)
     village_names = ('Village', 'Borgo sulle due rive', 'Isola del mulino', 'Canale sinuoso', 'Borgo allagato')
-    name = village_names[geography] if geography else (plan.get('alley_family') or plan.get('central_family') or plan.get('rocky_landform') or NAMES[ident])
+    name = village_names[geography] if geography else (plan.get('fire_family') or plan.get('alley_family') or plan.get('central_family') or plan.get('rocky_landform') or NAMES[ident])
     d.text(x+24,y+14,name,26,bold=True)
     area=plan['area_m2']
     dw,dh=(f'{tw:.1f}',f'{th:.1f}') if plan.get('central_family') else (f'{tw:g}',f'{th:g}')
@@ -341,7 +341,7 @@ def card(d, plan, x, y, w, h, scale):
     elif ident=='FireTraining':
         crossing=next((r for r in plan['routes'] if r['kind']=='crossing'),None)
         top=crossing['points'][0][2]-1 if crossing else 0
-        note=f"{plan.get('ground_rooms',0)} stanze interne · {plan.get('ground_covers',0)} coperture · soffitto {plan.get('indoor_height_m',0):g} m · rete a +{top:g} m · "+{0:'passerelle a H',1:'ponti sfalsati',2:'anello sopraelevato',3:'doppi gomiti',4:'raccordi sfalsati',5:'passerella a S'}.get(plan.get('catwalk_variant',0),'')
+        note=f"{plan.get('ground_rooms',0)} stanze interne · {plan.get('ground_covers',0)} coperture · soffitto {plan.get('indoor_height_m',0):g} m · rete a +{top:g} m · "+{0:'passerelle a H',1:'ponti sfalsati',2:'anello sopraelevato',3:'doppi gomiti',4:'raccordi sfalsati',5:'passerella a S',6:'torre centrale'}.get(plan.get('catwalk_variant',0),'')
     elif ident=='CentralBuilding':
         if plan.get('circular') and 'building_size_m' in plan:
             bw,bd,_=plan['building_size_m'];floors=plan['building_floors']
@@ -771,6 +771,225 @@ Il turchese unisce le strade, il viola tratteggiato segue il tunnel e l’azzurr
 <a href="https://www.counter-strike.net/dust2">Dust II</a> · <a href="https://blog.counter-strike.net/2014/07/9892/">Mirage</a> · <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=125440154">Monastery</a>.</p></html>''')
 
 
+def killhouse_detail(plan, output):
+    side=plan['classrooms'][0]
+    diagram=Drawing(1020,685)
+    diagram.text(26,18,f"Killhouse 3v3   /   Seed {plan['seed']}",26,bold=True)
+    diagram.text(26,55,"Dall’ingresso dell’aula al centro del capannone",18)
+    # Crop the playable south half around its classroom, yard and tower.
+    left,right,bottom,top=-23,23,-24,6
+    scale=14.5
+    def xy(v):
+        return (26+(v[0]-left)*scale,112+(v[1]-bottom)*scale)
+    def footprint(points,fill,outline=None):
+        clipped=points
+        for axis,limit,sign in ((0,left,1),(0,right,-1),(1,bottom,1),(1,top,-1)):
+            vertices=[]
+            for a,b in zip(clipped,clipped[1:]+clipped[:1]):
+                ain=sign*(a[axis]-limit)>=0
+                bin_=sign*(b[axis]-limit)>=0
+                if ain:vertices.append(a)
+                if ain!=bin_:
+                    t=(limit-a[axis])/(b[axis]-a[axis])
+                    vertices.append(tuple(a[k]+t*(b[k]-a[k]) for k in range(2)))
+            clipped=vertices
+        if len(clipped)>=3:diagram.polygon([xy(p) for p in clipped],fill,outline)
+    footprint([(left,bottom),(right,bottom),(right,top),(left,top)],'#ebe7dd','#8f9189')
+    for deck in plan['upper_decks']:
+        outline=deck['outline']
+        if min(v[0] for v in outline)<0<max(v[0] for v in outline) and min(v[1] for v in outline)<0<max(v[1] for v in outline):
+            footprint(outline,'#d0dddd','#76959b')
+        cx,cy,_=side['cargo']
+        if min(v[0] for v in outline)<cx<max(v[0] for v in outline) and min(v[1] for v in outline)<cy<max(v[1] for v in outline):
+            footprint(outline,'#ac8263','#7a5c46')
+    for roof in side['roof']:
+        footprint(roof,'#d2e4cd','#8eae88')
+    for solid in plan['solids']:
+        pts=solid['corners']
+        if min(v[2] for v in pts)<=.65<=max(v[2] for v in pts):
+            footprint(hull(pts),'#7b766d')
+    def line(points,colour,dashed=False):
+        diagram.line([xy(v) for v in points],colour,3,dash=dashed)
+    fork=side['fork']
+    outer,inner=side['doors']
+    line([side['entry'],fork,outer],'#357545')
+    line([fork,(inner[0],fork[1]),inner],'#357545')
+    line([side['wall'],side['mid']],'#175f97',True)
+    for name,col in [('outer_ray','#bb5b21'),('inner_ray','#7b4f96')]:
+        line(side[name],col,True)
+        for v in side[name]:diagram.circle(*xy(v),3.5,col)
+    for name,label,col in [('fork','B','#357545'),('wall','M','#175f97'),('mid','C','#175f97')]:
+        x,y=xy(side[name]);diagram.circle(x,y,10,col);diagram.text(x,y-6,label,13,'#ffffff',True,True)
+    x,y=xy(side['cargo'])
+    diagram.text(x,y-6,'Container',12,'#302b25',True,True)
+    diagram.text(722,112,'Leggere la pianta',20,bold=True)
+    for i,(colour,title,detail) in enumerate([
+            ('#357545','B   Bivio sotto la tettoia','Il verde chiaro indica il tetto.'),
+            ('#175f97','M → C   Dal muretto al centro','Visuale sopra il riparo basso.'),
+            ('#bb5b21','Torre → uscita sul fianco','Prima posizione sulla torre.'),
+            ('#7b4f96','Torre → uscita interna','Seconda posizione sulla torre.')]):
+        diagram.text(722,163+80*i,title,17,colour,True)
+        diagram.text(722,188+80*i,detail,15)
+    diagram.text(722,498,'Grigio azzurro   torre',15)
+    diagram.line([(28,587),(28+5*scale,587)],'#394544',3)
+    diagram.text(37+5*scale,578,'5 m',15)
+    diagram.text(26,623,'Dettaglio di una metà. La squadra opposta trova la stessa disposizione ruotata di 180°.',17)
+    diagram.save(output/f"Killhouse-seed{plan['seed']}-aula")
+
+
+def sugarcane_detail(plan,output):
+    sides=plan['sugar_sides']
+    near=sides[0]
+    w,h,_=plan['dimensions_m']
+    sheet=Drawing(1060,750)
+    sheet.text(26,18,f"Sugarcane 3v3   /   Seed {plan['seed']}",26,bold=True)
+    sheet.text(26,55,f"{w:g} × {h:g} m    ·    {plan['area_m2']:.0f} m²    ·    ponte a +{plan['sugar_bridge'][2][2]:g} m",17)
+    sheet.text(26,100,'Pianta completa',20,bold=True)
+    sheet.text(518,100,'Dal cortile al ponte',20,bold=True)
+    def draw(bounds,area,detail):
+        x0,y0,x1,y1=bounds
+        sx,sy,sw,sh=area
+        scale=min(sw/(x1-x0),sh/(y1-y0))
+        def xy(v):
+            return sx+(sw-scale*(x1-x0))/2+(v[0]-x0)*scale,sy+(sh-scale*(y1-y0))/2+(y1-v[1])*scale
+        def poly(pts,fill,stroke=None):
+            # The exported solids in this plan are clipped before drawing the enlargement.
+            vertices=[v[:2] for v in pts]
+            for axis,limit,sign in ((0,x0,1),(0,x1,-1),(1,y0,1),(1,y1,-1)):
+                clipped=[]
+                for a,b in zip(vertices,vertices[1:]+vertices[:1]):
+                    keep=sign*(a[axis]-limit)>=0
+                    if keep:clipped.append(a)
+                    if keep!=(sign*(b[axis]-limit)>=0):
+                        t=(limit-a[axis])/(b[axis]-a[axis])
+                        clipped.append(tuple(a[k]+t*(b[k]-a[k]) for k in range(2)))
+                vertices=clipped
+            if len(vertices)>=3:sheet.polygon([xy(v) for v in vertices],fill,stroke)
+        def line(route,colour,dash=False):
+            sheet.line([xy(v) for v in route],colour,2 if not detail else 3,dash=dash)
+        poly([(x0,y0),(x1,y0),(x1,y1),(x0,y1)],'#f1eee7','#8a8982')
+        for side in sides:
+            poly(side['yard'],'#e5ecd8')
+        for solid in plan['solids']:
+            pts=solid['corners']
+            if min(v[2] for v in pts)<=.65<=max(v[2] for v in pts):poly(hull(pts),'#91897c')
+        for side in sides:
+            poly(side['press'],'#a3754e','#775136')
+            poly(side['canopy'],'#c4d7b8','#61805e')
+        for deck in plan['upper_decks']:
+            poly(deck['outline'],'#d6e3e5','#91aab0')
+        poly(plan['sugar_bridge'],'#a7cbd5','#567f89')
+        for side in ([near] if detail else sides):
+            line([side['entry'],side['fork']],'#477451')
+            for branch in side['branches']:
+                line(branch,'#477451')
+            line(side['conveyor'],'#287d91')
+            line(side['gap_ray'],'#a64b35',True)
+            for v,letter,col in [(side['fork'],'B','#42694a'),(side['return'][1],'R','#695773'),
+                                  (side['gap_ray'][0],'P','#296d85'),(side['gap_ray'][1],'V','#9c4d31')]:
+                x,y=xy(v);sheet.circle(x,y,9 if detail else 4,col)
+                if detail:sheet.text(x,y-6,letter,12,'#ffffff',True,True)
+        if not detail:
+            for spawn in plan['spawns']:
+                sheet.circle(*xy(spawn['point']),2,'#245787' if spawn['team']==0 else '#b65b27')
+        sheet.line([(sx,sy+sh+16),(sx+5*scale,sy+sh+16)],'#354947',2)
+        sheet.text(sx+5*scale+6,sy+sh+9,'5 m',12)
+    draw((-w/2,-h/2,w/2,h/2),(24,137,457,447),False)
+    draw((-21,near['fork'][1]-3.5,9,4),(516,137,515,447),True)
+    sheet.text(26,638,'B   Bivio coperto',17,'#42694a',True)
+    sheet.text(239,638,'R   Rientro basso',17,'#695773',True)
+    sheet.text(472,638,'P   Ponte',17,'#296d85',True)
+    sheet.text(616,638,'V   Varco fra le presse',17,'#9c4d31',True)
+    sheet.text(26,682,'In verde chiaro i cortili scoperti, in marrone le presse. Il tratteggio indica una visuale verificata in Unreal.',16)
+    sheet.text(26,711,'In azzurro le passerelle. La linea blu segue il nastro dal cortile alla quota del ponte.',16)
+    sheet.save(output/f"Sugarcane-seed{plan['seed']}-cortile")
+
+
+def fire_report(plans, output):
+    descriptions={
+        'Killhouse': 'Dalla base si sceglie tra un’aula a L con bivio coperto e un piazzale con container trasversale. Il muretto guarda il centro. Le due linee dalla torre indicano da dove si vede ciascuna uscita.',
+        'Sugarcane': 'Dal cortile il nastro porta sul ponte fra due presse sfalsate. Il portone laterale riporta al reparto a terra, dietro la schermatura.'
+    }
+    patterns=('ponte centrale', 'due ponti interni', 'anello con ponti alle estremità',
+              'due attraversamenti a gomito', 'raccordi sfalsati', 'attraversamenti a S',
+              'torre con due scale opposte')
+    scale=min(min(347/p['dimensions_m'][0],345/p['dimensions_m'][1]) for p in plans)
+    def levels(sheet,plan,x,y,upper):
+        w,h,_=plan['dimensions_m']
+        def proj(v):
+            return (x+180+v[0]*scale,y+178+v[1]*scale)
+        sheet.polygon([proj(v) for v in [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]],'#efe9db','#797669',1)
+        for solid in plan['solids']:
+            pts=solid['corners']
+            if min(p[2] for p in pts)>.65 or max(p[2] for p in pts)<.65:continue
+            sheet.polygon([proj(p) for p in hull(pts)],'#e3ddcf' if upper else '#8b8172')
+        if upper:
+            for deck in plan['upper_decks']:
+                sheet.polygon([proj(p) for p in deck['outline']],'#cadfdf','#779a9a',.7)
+            for p in plan['high_ladders']:
+                sheet.circle(*proj(p),3.5,'#a45320')
+        else:
+            for spawn in plan['spawns']:
+                sheet.circle(*proj(spawn['point']),2.2,'#2668a2' if spawn['team']==0 else '#c07033')
+        for route in plan['routes']:
+            if route['kind']==('crossing' if upper else 'hall_flank'):
+                sheet.line([proj(p) for p in route['points']],'#167781' if upper else '#28724f',2)
+    pages=[]
+    ordered=sorted(plans,key=lambda p:p['seed'])
+    families=[f for f in descriptions if any(p['fire_family']==f for p in plans)]
+    overview=Drawing(770,488*len(families))
+    for j,f in enumerate(families):
+        items=[p for p in ordered if p['fire_family']==f]
+        cards=[]
+        heights=[]
+        for i,plan in enumerate(items):
+            stem=f'FireTraining-seed{plan["seed"]}'
+            crossing=next(r for r in plan['routes'] if r['kind']=='crossing')
+            height=crossing['points'][0][2]-1
+            heights.append(height)
+            w,h,_=plan['dimensions_m']
+            title=f'{f}   /   seed {plan["seed"]}   /   {w:g} × {h:g} m   /   {plan["area_m2"]:.0f} m²'
+            fig=Drawing(770,488)
+            for sheet,dy in [(fig,0)]+([(overview,488*j)] if i==0 else []):
+                sheet.text(20,dy+12,title,23,bold=True)
+                sheet.text(20,dy+55,'Piano terra',16,bold=True)
+                sheet.text(397,dy+55,f'Percorso alto   +{height:g} m',16,bold=True)
+                levels(sheet,plan,10,dy+82,False)
+                levels(sheet,plan,390,dy+82,True)
+                sheet.line([(24,dy+451),(24+5*scale,dy+451)],'#334d4c',2)
+                sheet.text(31+5*scale,dy+445,'5 m',12)
+                sheet.text(103,dy+444,'Verde  percorsi a terra     Turchese  attraversamenti in quota     Ocra  scale a pioli',14)
+            fig.save(output/(stem+'-livelli'))
+            preview=stem+'-livelli'
+            caption='Piante dei due livelli'
+            detail=''
+            if plan.get('classrooms'):
+                killhouse_detail(plan,output)
+                preview=f'Killhouse-seed{plan["seed"]}-aula'
+                caption='Aula, piazzale e visuali dalla torre'
+                detail=f'<a href="{stem}-livelli.svg">Confronta piano terra e torre</a><br>'
+
+            if plan.get('sugar_sides'):
+                sugarcane_detail(plan,output)
+                preview=f'Sugarcane-seed{plan["seed"]}-cortile'
+                caption='Cortile, nastro e visuale dal ponte'
+                detail=f'<a href="{stem}-livelli.svg">Pianta dei due livelli</a><br>'
+            pattern=patterns[plan['catwalk_variant']]
+            zones=len(plan['spawn_zones'])//2
+            cards.append(f'<figure><a href="{preview}.svg"><img loading="lazy" src="{preview}.png" alt="{caption} del seed {plan["seed"]}"></a><figcaption>{pattern.capitalize()} · zone di spawn per squadra: {zones}<br>{detail}<a href="{stem}.svg">Pianta completa · seed {plan["seed"]}</a></figcaption></figure>')
+        area=[p['area_m2'] for p in items]
+        summary=f"Superficie da {min(area):.0f} a {max(area):.0f} m² · quota del percorso principale da {min(heights):g} a {max(heights):g} m."
+        if f=='Sugarcane' and all(p.get('sugar_sides') for p in items):
+            summary+=" Su ogni mappa Unreal verifica la copertura dei due bivi, la visuale dal ponte al varco e la schermatura dei rientri bassi e degli spawn."
+        pages.append(f'<section><h2>{f} · {len(items)} mappe</h2><p>{descriptions[f]}</p><p>{summary}</p><div>{"".join(cards)}</div></section>')
+    n=plans[0]['team_size']
+    overview.save(output/f'overview-{n}v{n}')
+    overview_label='Piano terra e percorsi in quota' if len(families)==1 else 'Confronto diretto fra le famiglie'
+    (output/'index.html').write_text(f'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fire Training · confronto 3v3</title><style>
+body{{font:17px/1.5 system-ui;color:#253b42;background:#f7f6f1;max-width:1500px;margin:2rem auto;padding:0 1rem}}section div{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,540px),1fr));gap:1.2rem}}figure{{margin:0;border:1px solid #bcb6a9}}img{{width:100%;display:block}}a{{color:#226761}}figcaption{{padding:.5rem 1rem}}
+</style><h1>Fire Training · {n} contro {n}</h1><p>{len(plans)} mappe generate in Unreal. Il budget è di {plans[0]['target_area_m2']:.0f} m² per mappa. Le piante mostrano le due quote alla stessa scala. I punti blu e arancio a terra sono gli spawn.</p><p><a href="overview-{n}v{n}.svg">{overview_label}</a></p>{"".join(pages)}<p>Riferimenti di progetto · <a href="https://blog.activision.com/call-of-duty/2019-10/Call-of-Duty-Mobile-Map-Snapshot-Killhouse">Killhouse, Activision</a> · <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=125440847">Sugarcane, Valve</a></p></html>''')
+
+
 def render(plans, output):
     output.mkdir(parents=True,exist_ok=True)
     for plan in plans:
@@ -781,6 +1000,9 @@ def render(plans, output):
         if plan["template"]=="Rocky":
             rocky_elevation_legend(d,25,1093)
         d.save(output/f'{plan["template"]}-seed{plan["seed"]}')
+    if all(p.get('fire_family') for p in plans):
+        fire_report(plans,output)
+        return
     if all(p.get('alley_family') for p in plans):
         alley_report(plans,output)
         return

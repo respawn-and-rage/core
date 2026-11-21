@@ -11,7 +11,7 @@
 // New templates inherit it without declaring anything.
 namespace
 {
-constexpr float Cell=100,Margin=150,LaneHalf=170,StartReach=700,LookoutReach=1800;
+constexpr float Margin=150,LaneHalf=170,StartReach=700,LookoutReach=1800;
 using FPart=FERKitPart;
 struct FFeature
 {
@@ -219,6 +219,7 @@ void AddKitParts(FERProceduralLayout& L,const TArray<FERKitPart>& Parts,const FT
 
 void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& Cells)
 {
+    constexpr float Cell=100;
     L.GroundPanelStart=L.Panels.Num();L.GroundFixedStart=L.FixedPieces.Num();L.GroundLadderStart=L.Ladders.Num();
     // A sealed shell has no open ground, and an unpaired layout cannot place fair mates.
     if(!L.RoomShell.IsEmpty() || L.AlphaSpawns.IsEmpty() || L.AlphaSpawns.Num()!=L.OmegaSpawns.Num())return;

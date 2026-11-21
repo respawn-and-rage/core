@@ -254,7 +254,7 @@ void ERMapLighting::Build(FERProceduralLayout& Layout, const UERMapTemplate& Rec
     if (Recipe.Archetype == EERMapArchetype::FireTraining)
     {
         const float Height = Layout.IndoorCeiling;
-        Builder.CeilingGrid({0,0,Height-5}, {Layout.WarehouseWidth,Layout.WarehouseLength},
+        Builder.CeilingGrid({0,0,Height-5}, {Layout.WarehouseWidth,Layout.SugarcaneApproaches.IsEmpty() ? Layout.WarehouseLength:2.f*float(FMath::Abs(Layout.SugarcaneApproaches[0].Yard.Max.Y))},
             FQuat::Identity, nullptr, &Zones);
         return;
     }

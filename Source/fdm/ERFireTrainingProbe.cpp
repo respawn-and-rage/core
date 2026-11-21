@@ -38,7 +38,7 @@ void AERFireTrainingProbe::Tick(float Delta)
     {
         if(NetworkStage && SeenNetworkStage!=NetworkStage && Map->IsSnapshotCurrent() && Map->GetStateDigest()==ExpectedDigest)
         {
-            bool Good=L.Bases.Num()==2 && L.WarehouseBaseCourts.Num()==2 && L.WarehouseCatwalks.Num()>=4;
+            bool Good=L.Bases.Num()==2 && L.WarehouseBaseCourts.Num()==2 && (L.FeatureNames.Contains(TEXT("Killhouse")) ? L.WarehouseCatwalks.Num()==1:L.WarehouseCatwalks.Num()>=4);
             FCollisionQueryParams Q(SCENE_QUERY_STAT(ERFireNetwork),false,PC->GetPawn());FHitResult Hit;
             for(const auto& Route:L.CrossingRoutes)for(int32 I=1;I<Route.Num();++I)
             {
@@ -153,7 +153,7 @@ void AERFireTrainingProbe::Tick(float Delta)
         else if(Kind==2){Eye={W*.5f-120,-HL+150,L.IndoorCeiling-60};Target={-W*.2f,HL*.2f,120};}
         else if(Kind==3 && !L.CrossingRoutes.IsEmpty()){const auto& R=L.CrossingRoutes[0];Eye=R[0]+FVector(0,-40,70);Target=R.Last()+FVector(0,0,40);}
         else if(Kind==4){const auto& B=L.Bases[0];Eye=B.Point({0,-100,470});Target=B.Point({0,2000,400});}
-        else if(Kind==5){const auto& R=L.CrossingRoutes[2];Eye=R[0]+FVector(0,0,70);Target=R.Last()+FVector(0,0,50);}
+        else if(Kind==5){const auto& R=L.CrossingRoutes.IsValidIndex(2) ? L.CrossingRoutes[2]:L.CrossingRoutes.Last();Eye=R[0]+FVector(0,0,70);Target=R.Last()+FVector(0,0,50);}
         else if(Kind==6)
         {
             const auto* Ladder=L.Ladders.FindByPredicate([&](const auto& D){return FMath::IsNearlyEqual(D.DeckHeight,L.WarehouseCatwalks[0].Max.Z);});

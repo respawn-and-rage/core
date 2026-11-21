@@ -989,11 +989,133 @@ bool ERPlayability::AlleyViewsValidInWorld(UWorld* World,const FTransform& Frame
     return CheckAlleyViews(L,[&](FVector A,FVector B)
         {return !World->LineTraceTestByChannel(Frame.TransformPosition(A),Frame.TransformPosition(B),ECC_Visibility,Query);});
 }
+// The 3v3 training hall has either a local lookout or a traversable high
+// network. Check the actual spawn banks after secondary pockets are fitted.
+template<typename TClear>
+static bool FireTrainingViewsValid(const FERProceduralLayout& L,TClear Clear,TArray<TPair<FVector,FVector>>* HighViewRays=nullptr)
+{
+    const bool Tower=L.FeatureNames.Contains(TEXT("Killhouse"));
+    if(!Tower && !L.FeatureNames.Contains(TEXT("Sugarcane")))return true;
+    auto Screened=[&](const FVector& P)
+    {
+        const FVector Eye=P+FVector(0,0,77.5);
+        for(const auto* Bank:{&L.AlphaSpawns,&L.OmegaSpawns})for(const auto& Start:*Bank)
+        {
+            const FVector C=Start.GetLocation();
+            const FVector Side=FVector::CrossProduct((C-P).GetSafeNormal2D(),FVector::UpVector)*28;
+            for(const auto& Offset:{Side+FVector(0,0,77.5),-Side+FVector(0,0,77.5),FVector(0,0,92.5),FVector(0,0,-65)})
+                if(Clear(Eye,C+Offset)){UE_LOG(LogTemp,Verbose,TEXT("ER_FIRE_HIGH_SPAWN eye=%s start=%s"),*Eye.ToString(),*C.ToString());return false;}
+        }
+        return true;
+    };
+    for(const auto& Path:L.CrossingRoutes)for(int32 I=1;I<Path.Num();++I)
+    {
+        const FVector A=Path[I-1],B=Path[I];
+        const int32 Steps=FMath::Max(1,FMath::CeilToInt32(FVector::Dist2D(A,B)/200));
+        for(int32 J=0;J<=Steps;++J)if(!Screened(FMath::Lerp(A,B,double(J)/Steps)))return false;
+    }
+    if(!Tower)
+    {
+        const auto& Bridge=L.SugarcaneBridge;
+        if(!Bridge.IsValid || L.SugarcaneApproaches.Num()!=2)return false;
+        const FVector Head(0,0,77.5);
+        auto Fail=[](const TCHAR* Detail){UE_LOG(LogTemp,Verbose,TEXT("ER_SUGARCANE_VIEW_REJECT %s"),Detail);return false;};
+        for(const auto& Side:L.SugarcaneApproaches)
+        {
+            const FVector Outside=FMath::Lerp(Side.Conveyor[1],Side.Conveyor[2],.25)+Head;
+            if(!Clear(Outside,Outside+FVector(0,0,L.IndoorCeiling+100)))return Fail(TEXT("yard-sky"));
+            for(int32 J=0;J<=4;++J)
+            {
+                const FVector P=FMath::Lerp(Side.Entry,Side.Fork,J*.25);
+                if(Clear(P+Head,P+FVector(0,0,235)))return Fail(TEXT("fork-roof"));
+                if(Clear(Side.Gap+Head,P+Head) || !Screened(P))return Fail(TEXT("fork-mid"));
+            }
+            for(int32 J=0;J<=6;++J)
+                if(!Screened(FMath::Lerp(Side.Conveyor[1],Side.Conveyor[2],J/6.)))return Fail(TEXT("belt-spawn"));
+            for(const auto& P:Side.LowReturn)if(!Screened(P))return Fail(TEXT("return-spawn"));
+            bool Found=false;
+            const int32 NX=FMath::CeilToInt32((Bridge.GetSize().X-72)/70);
+            for(int32 I=0;I<=NX;++I)for(double T:{0.,.5,1.})for(double Height:{120.,177.5})
+            {
+                const FVector Eye(FMath::Lerp(Bridge.Min.X+36,Bridge.Max.X-36,double(I)/NX),
+                    FMath::Lerp(Bridge.Min.Y+36,Bridge.Max.Y-36,T),Bridge.Max.Z+Height);
+                if(!Screened(Eye-Head))return Fail(TEXT("bridge-spawn"));
+                for(int32 J=0;J<=4;++J)
+                {
+                    const FVector Low=FMath::Lerp(Side.LowReturn[0],Side.LowReturn.Last(),J*.25);
+                    for(double X:{-30.,30.})for(double Z:{-55.,80.})
+                        if(Clear(Eye,Low+FVector(X,0,Z)))return Fail(TEXT("low-return"));
+                    const FVector Approach=FMath::Lerp(Side.Entry,Side.Fork,J*.25);
+                    if(Clear(Eye,Approach+Head))return Fail(TEXT("bridge-fork"));
+                }
+                const FVector Target=Side.Gap+FVector(0,0,50);
+                if(!Found && Clear(Eye,Target) && Clear(Eye,Target+FVector(25,0,0)) && Clear(Eye,Target-FVector(25,0,0)))
+                {
+                    Found=true;
+                    if(HighViewRays)HighViewRays->Emplace(Eye,Target);
+                }
+            }
+            if(!Found)return Fail(TEXT("bridge-gap"));
+        }
+    }
+    if(Tower)
+    {
+        if(L.WarehouseCatwalks.IsEmpty() || L.KillhouseApproaches.Num()!=2)return false;
+        const auto& Deck=L.WarehouseCatwalks[0];
+        const FVector Half=Deck.GetExtent()-FVector(36,36,0);
+        const int32 NX=FMath::CeilToInt32(Half.X*2/35),NY=FMath::CeilToInt32(Half.Y*2/35);
+        const FVector Head(0,0,77.5);
+        auto Fail=[](const TCHAR* Detail){UE_LOG(LogTemp,Verbose,TEXT("ER_KILLHOUSE_VIEW_REJECT %s"),Detail);return false;};
+        for(const auto& Side:L.KillhouseApproaches)
+        {
+            for(float Along:{-70.f,0.f,70.f})
+            {
+                const FVector Stand=Side.WallStand+FVector(Along,0,0);
+                if(!Clear(Stand+Head,Side.Mid+FVector(0,0,50)))return Fail(TEXT("wall-mid"));
+                if(!Screened(Stand))return Fail(TEXT("wall-spawn"));
+            }
+            for(double T:{0.,.25,.5,.75,1.})
+            {
+                const FVector P=FMath::Lerp(Side.Entry,Side.Fork,T);
+                if(Clear(P+Head,P+FVector(0,0,235)))return Fail(TEXT("canopy"));
+            }
+            int32 Combined=0;
+            TPair<FVector,FVector> Rays[2];
+            for(int32 I=0;I<=NX;++I)for(int32 J=0;J<=NY;++J)for(double EyeHeight:{120.,177.5})
+            {
+                const FVector Eye=Deck.GetCenter()+FVector(Half.X*(2.*I/NX-1),Half.Y*(2.*J/NY-1),Deck.GetExtent().Z+EyeHeight);
+                for(double T:{0.,.5,1.})for(double Shoulder:{-28.,28.})
+                    if(Clear(Eye,FMath::Lerp(Side.Entry,Side.Fork,T)+Head+FVector(Shoulder,0,0)))return Fail(TEXT("fork"));
+                auto DoorVisible=[&](const FVector& Door,int32 Index)
+                {
+                    const FVector Chest=Door+FVector(0,0,45);
+                    if(Clear(Eye,Chest))
+                    {
+                        if(HighViewRays && !(Combined&(1<<Index)))Rays[Index]={Eye,Chest};
+                        Combined|=1<<Index;
+                        return true;
+                    }
+                    for(double Across:{-58.,0.,58.})for(double Z:{-65.,80.})
+                        if(Clear(Eye,Door+FVector(Across,0,Z)))return true;
+                    return false;
+                };
+                const int32 Seen=(DoorVisible(Side.OuterDoor,0) ? 1:0)|(DoorVisible(Side.InnerDoor,1) ? 2:0);
+                if(Seen==3)return Fail(TEXT("both-doors"));
+            }
+            if(Combined!=3)return Fail(TEXT("missing-door"));
+            if(HighViewRays){HighViewRays->Add(Rays[0]);HighViewRays->Add(Rays[1]);}
+        }
+        for(double X:{Deck.Min.X+40,Deck.Max.X-40})for(double Y:{Deck.Min.Y+40,Deck.Max.Y-40})
+            if(!Screened({X,Y,Deck.Max.Z+100}))return false;
+    }
+    return true;
+}
 bool ERPlayability::InitialSpawnsOccluded(const FERProceduralLayout& L)
 {
     if(L.AlphaSpawns.IsEmpty() || L.OmegaSpawns.IsEmpty())return false;
     FLayoutSolids Solids(L,L.Panels,true);
-    // All rays lie in this box. Cull unrelated perimeter/slab volumes once,
+    if(!FireTrainingViewsValid(L,[&](FVector A,FVector B){return Solids.SightClear(A,B);}))return false;
+    // All spawn-to-spawn rays lie in this box. Cull unrelated perimeter/slab volumes once,
     // rather than rescanning them for every body sample of every spawn pair.
     FBox BeamBounds(ForceInit);
     for(const auto* Bank:{&L.AlphaSpawns,&L.OmegaSpawns})for(const auto& Start:*Bank)BeamBounds+=Start.GetLocation();
@@ -1004,8 +1126,9 @@ bool ERPlayability::InitialSpawnsOccluded(const FERProceduralLayout& L)
         [&](FVector A,FVector B){return Solids.SightClear(A,B);});
     return Visible==0;
 }
-bool ERPlayability::InitialSpawnsOccludedInWorld(UWorld* World,const FTransform& Frame,const FERProceduralLayout& L)
+bool ERPlayability::InitialSpawnsOccludedInWorld(UWorld* World,const FTransform& Frame,const FERProceduralLayout& L,TArray<TPair<FVector,FVector>>* HighViewRays)
 {
+    if(HighViewRays)HighViewRays->Reset();
     if(!World || L.AlphaSpawns.IsEmpty() || L.OmegaSpawns.IsEmpty())return false;
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ERInitialSpawnOcclusion),false);
     for(TActorIterator<APawn> It(World);It;++It)Query.AddIgnoredActor(*It);
@@ -1014,7 +1137,8 @@ bool ERPlayability::InitialSpawnsOccludedInWorld(UWorld* World,const FTransform&
         FERPlayabilityMetric Metric;int32 Visible=0;
         ProbeSpawnSight(L,FERPlayabilityPolicy(),Frame,Metric,TEXT("initial spawn exposure"),Visible,
             [&](FVector A,FVector B){FHitResult Hit;return !World->LineTraceSingleByChannel(Hit,A,B,Channel,Query);});
-        if(Visible>0)return false;
+        if(Visible>0 || !FireTrainingViewsValid(L,[&](FVector A,FVector B)
+            {return !World->LineTraceTestByChannel(Frame.TransformPosition(A),Frame.TransformPosition(B),Channel,Query);},Channel==ECC_Visibility ? HighViewRays:nullptr))return false;
     }
     return true;
 }

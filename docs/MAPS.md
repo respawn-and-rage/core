@@ -237,7 +237,7 @@ geometry, physics, calibration or damage, and their identity enters the digest.
 | --- | --- | --- | --- |
 | Central Building | Urban | light concrete villa with clear glazing and steel upper decks | asphalt, grass or snow, from the seed |
 | Alleys | Stone | lime-coloured brick houses and stone perimeter | desert sand |
-| Fire Training | Warehouse | concrete courts and through-rooms inside a closed procedural hall | dry light concrete |
+| Fire Training | Warehouse | concrete courts and through-rooms, with open loading yards on Sugarcane 3v3 | dry light concrete |
 | Rooms | Tunnels | cast concrete shell, dry floor, timber cover | dry light concrete |
 | Village | Jungle | timber and corrugated sheet cladding | jungle ground |
 | [Town](maps/town.md) | Town | urban street loop, ground-floor through-shops, closed upper storeys | asphalt or pavers |
