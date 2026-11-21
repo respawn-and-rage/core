@@ -278,6 +278,8 @@ void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
         const FVector Half=House.Frame.GetScale3D()*.5;
         MarkBox(FBox(FVector(-Half.X,-Half.Y,0),FVector(Half.X,Half.Y,1)).TransformBy(FTransform(House.Frame.GetRotation(),House.Frame.GetLocation())));
     }
+    // Keep new climbable props out of jumping range of the Bank divider.
+    if(L.FeatureNames.Contains(TEXT("Bank")))Mark(Lane,{Origin.X,-700},{-Origin.X,700});
     // Lanes are open floor that must stay open: routes, starts, pockets, cover entries and ladders.
     auto Keep=[&](FVector P,float Reach){Mark(Lane,FVector2D(P)-FVector2D(Reach),FVector2D(P)+FVector2D(Reach));};
     auto Paths=[&](const TArray<TArray<FVector>>& Set)

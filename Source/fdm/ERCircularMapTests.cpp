@@ -15,24 +15,46 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
     int32 SinglePoolLayouts=0,WaterfrontLayouts=0,RoofPoolLayouts=0,SmallRoofPoolLayouts=0;
     int32 PhysicalRoofSeed=INDEX_NONE,PhysicalSingleSeed=INDEX_NONE,PhysicalWallPoolSeed=INDEX_NONE,PhysicalRailingPoolSeed=INDEX_NONE,PhysicalWaterfrontSeed=INDEX_NONE;
     int32 PhysicalAlphaStairSeed=INDEX_NONE,PhysicalOmegaStairSeed=INDEX_NONE;
+    TSet<int32> FamilyTriplet;
+    int32 BankProbe=INDEX_NONE;
     int32 SmallCoverSites=0,LargeCoverSites=0;
     bool TimberAnnex=false;
     for(int32 TeamSize:{1,2,3,4,8,16})for(int32 Seed=0;Seed<516;++Seed)
     {
         C.ExpectedTeamSize=TeamSize;C.Seed=Seed;FERProceduralLayout L;
         if(!ERProcedural::Build(C,B,L)){AddError(FString::Printf(TEXT("circular layout failed size=%d seed=%d"),TeamSize,Seed));return false;}
+        const auto Family=ERProcedural::CentralFamily(*T,TeamSize,Seed);
+        const bool Classic=Family==ERProcedural::ECentralFamily::None;
+        const bool Bank=Family==ERProcedural::ECentralFamily::Bank;
+        const bool Safehouse=Family==ERProcedural::ECentralFamily::Safehouse;
+        const bool Lake=Family==ERProcedural::ECentralFamily::Lake;
+        if(!Classic)
+        {
+            FamilyTriplet.Add(int32(Family));
+            if(Seed%3==2)
+            {
+                if(!TestEqual(TEXT("one Lake, Bank and Safehouse per seed triplet"),FamilyTriplet.Num(),3))return false;
+                FamilyTriplet.Reset();
+            }
+            if(Bank && TeamSize==3 && BankProbe==INDEX_NONE)BankProbe=Seed;
+        }
+        if(!Classic && (Lake!=L.FeatureNames.Contains(TEXT("VillaWaterfront")) ||
+           (Bank && (L.CrossingRule!=EERCrossingRule::FencedCrossings || L.CrossingRoutes.Num()!=3 || L.SecondaryStructures.Num()!=2)) ||
+           (Safehouse && (L.CrossingRule!=EERCrossingRule::ClimbableWall || !L.FeatureNames.Contains(TEXT("ExteriorWallCrossingStairs")))) ||
+           (!Lake && !L.PoolWater.IsEmpty())))return false;
         if(L.CentralBuildingSize.X>1500 || L.CentralBuildingSize.Y>2200 ||
-            L.BuildingFloors!=(TeamSize==1 ? 2 : TeamSize>=4 ? 4 : 3))
+            L.BuildingFloors!=(Classic ? (TeamSize==1 ? 2 : TeamSize>=4 ? 4 : 3):Lake ? 3:2))
         {AddError(TEXT("villa exceeds its footprint or storey budget"));return false;}
         const bool RailingAnnex=L.FeatureNames.Contains(TEXT("RailingCrossingAnnex"));
         if(!TestEqual(TEXT("every secondary roof has a ladder"),L.GroundLadderStart,
-            L.SecondaryStructures.Num()+(RailingAnnex ? 1:0)))return false;
+            L.SecondaryStructures.Num()+(Bank ? 2:RailingAnnex ? 1:0)+((Bank || Safehouse) ? 2:0)))return false;
         TimberAnnex|=L.SecondaryStructures.ContainsByPredicate([](const auto& Structure)
             {return Structure.Material==EERBlockMaterial::Wood;});
         if(!L.FeatureNames.Contains(FName(TEXT("VillaTerraces"))))
         {AddError(TEXT("upper storey is missing its terraces"));return false;}
-        if(!L.FeatureNames.Contains(FName(TEXT("VillaSingleStair"))) ||
-           !L.FeatureNames.Contains(FName(TEXT("VillaSlopedGlassGuard"))) ||
+        const bool PairedWings=L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery"));
+        if((!PairedWings && (!L.FeatureNames.Contains(FName(TEXT("VillaSingleStair"))) ||
+           !L.FeatureNames.Contains(FName(TEXT("VillaSlopedGlassGuard"))))) ||
            !L.FeatureNames.Contains(FName(TEXT("VillaInteriorRooms"))))
         {AddError(TEXT("villa needs its single stairwell and divided rooms"));return false;}
         const int32 InteriorFlights=L.BuildingFloors-1+int32(L.FeatureNames.Contains(FName(TEXT("RooftopPool"))));
@@ -49,7 +71,7 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
                 ++WoodTableLegs;
         }
         const int32 ExpectedGlass=InteriorFlights*32+(InteriorFlights==L.BuildingFloors ? 10:0);
-        if(StairGlassPanes!=ExpectedGlass || WoodTableLegs<L.BuildingFloors*8)
+        if((!PairedWings && StairGlassPanes!=ExpectedGlass) || WoodTableLegs<L.BuildingFloors*8)
         {AddError(FString::Printf(TEXT("stair glass and wood table legs must use destructible cells: glass=%d/%d wood=%d/%d"),
             StairGlassPanes,ExpectedGlass,WoodTableLegs,L.BuildingFloors*8));return false;}
         const bool AlphaStair=L.StairRoutes[0][0].Y<0;
@@ -58,11 +80,23 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
             int32& PhysicalSeed=AlphaStair ? PhysicalAlphaStairSeed:PhysicalOmegaStairSeed;
             if(PhysicalSeed==INDEX_NONE)PhysicalSeed=Seed;
         }
+        double WestWall=DBL_MAX;
+        for(const auto& Footprint:L.CentralFootprints)
+            if(Footprint.Min.Y<=0 && Footprint.Max.Y>=0)WestWall=FMath::Min(WestWall,Footprint.Min.X);
         for(int32 Flight=0;Flight<InteriorFlights;++Flight)
-            if((L.StairRoutes[Flight][0].Y<0)!=AlphaStair ||
+            if(PairedWings)
+            {
+                if(!L.StairRoutes.IsValidIndex(2*Flight+1))return false;
+                const auto& North=L.StairRoutes[2*Flight];
+                const auto& South=L.StairRoutes[2*Flight+1];
+                if(North.Num()!=18 || South.Num()!=North.Num())return false;
+                for(int32 I=0;I<North.Num();++I)
+                    if(!South[I].Equals(FVector(North[I].X,-North[I].Y,North[I].Z),.01))return false;
+            }
+            else if((L.StairRoutes[Flight][0].Y<0)!=AlphaStair ||
                (L.StairRoutes[Flight].Last().Y>0)!=AlphaStair ||
-               FMath::Abs(L.StairRoutes[Flight][0].X-L.CentralBuildingCenter.X)>300.f)
-            {AddError(TEXT("single central ramp must face the same team on every floor"));return false;}
+               !FMath::IsNearlyEqual(L.StairRoutes[Flight][0].X-WestWall,130.,.01))
+            {AddError(TEXT("west-wall ramp must stay against the facade and face the same team on every floor"));return false;}
         if(!L.PoolWater.IsEmpty())
         {
             if(!TestEqual(TEXT("a layout has only one body of water"),L.PoolWater.Num(),1))return false;
@@ -101,7 +135,7 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
             if(Single)
             {
                 ++SinglePoolLayouts;
-                if(TeamSize==3)
+                if(TeamSize==2)
                 {
                     int32& PhysicalSeed=L.CrossingRule==EERCrossingRule::ClimbableWall ? PhysicalWallPoolSeed:
                         L.CrossingRule==EERCrossingRule::FencedCrossings ? PhysicalRailingPoolSeed:PhysicalSingleSeed;
@@ -129,9 +163,10 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
                 FMath::Abs(P.X-L.CentralBuildingCenter.X)<L.CentralBuildingSize.X*.5f;});}))
         {AddError(TEXT("central divider must stop at the villa, leaving an interior route"));return false;}
         if(!L.CircularArena || L.LayoutSymmetry!=EERTemplateSymmetry::Mirror || L.AlphaSpawns.Num()!=10 || L.OmegaSpawns.Num()!=10)return false;
-        if(L.CrossingRule==EERCrossingRule::ClimbableWall ? L.ArenaSize.Y<L.ArenaSize.X*1.2f :
-            !FMath::IsNearlyEqual(L.ArenaSize.X,L.ArenaSize.Y,.01f))return false;
-        if(FMath::Abs(ERProcedural::PlayableAreaM2(L)-TeamSize*1500)>TeamSize*150+.01)return false;
+        if(Classic && (L.CrossingRule==EERCrossingRule::ClimbableWall ? L.ArenaSize.Y<L.ArenaSize.X*1.2f :
+            !FMath::IsNearlyEqual(L.ArenaSize.X,L.ArenaSize.Y,.01f)))return false;
+        const float Budget=ERProcedural::TargetAreaM2(TeamSize,*T,Seed);
+        if(FMath::Abs(ERProcedural::PlayableAreaM2(L)-Budget)>Budget*.1+.01)return false;
         for(int32 I=0;I<10;++I)
         {
             const auto A=L.AlphaSpawns[I].GetLocation(),O=L.OmegaSpawns[I].GetLocation();
@@ -160,7 +195,7 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("five cover profiles sampled"),CoverKinds.Num(),5);
     TestTrue(TEXT("cover dimensions vary"),CoverDimensions.Num()>8);
     TestEqual(TEXT("both hill configurations sampled"),Modes.Num(),2);
-    TestEqual(TEXT("four building profiles sampled"),Shapes.Num(),4);
+    TestEqual(TEXT("seven building profiles sampled"),Shapes.Num(),7);
     TestEqual(TEXT("three crossing rules sampled"),Rules.Num(),3);
     TestTrue(TEXT("3v3 building dimensions vary"),Dimensions.Num()>10);
     UWorld::InitializationValues Values;Values.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
@@ -168,12 +203,13 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
     auto* Map=World->SpawnActor<AERProceduralMap>();Map->LayoutConfig.TemplateAsset=T;Map->LayoutConfig.ExpectedTeamSize=2;Map->bCeilings=false;
     FCollisionQueryParams Q(SCENE_QUERY_STAT(ERCircularTerrain),false);FHitResult Hit;const auto Capsule=FCollisionShape::MakeCapsule(34,92.5);
     TArray<FIntPoint> PhysicalCases{{2,42},{2,73},{2,7919},{2,1},{1,11}};
+    if(BankProbe!=INDEX_NONE)PhysicalCases.AddUnique({3,BankProbe});
     if(PhysicalAlphaStairSeed!=INDEX_NONE)PhysicalCases.AddUnique({2,PhysicalAlphaStairSeed});
     if(PhysicalOmegaStairSeed!=INDEX_NONE)PhysicalCases.AddUnique({2,PhysicalOmegaStairSeed});
     if(PhysicalRoofSeed!=INDEX_NONE)PhysicalCases.AddUnique({2,PhysicalRoofSeed});
-    if(PhysicalSingleSeed!=INDEX_NONE)PhysicalCases.AddUnique({3,PhysicalSingleSeed});
-    if(PhysicalWallPoolSeed!=INDEX_NONE)PhysicalCases.AddUnique({3,PhysicalWallPoolSeed});
-    if(PhysicalRailingPoolSeed!=INDEX_NONE)PhysicalCases.AddUnique({3,PhysicalRailingPoolSeed});
+    if(PhysicalSingleSeed!=INDEX_NONE)PhysicalCases.AddUnique({2,PhysicalSingleSeed});
+    if(PhysicalWallPoolSeed!=INDEX_NONE)PhysicalCases.AddUnique({2,PhysicalWallPoolSeed});
+    if(PhysicalRailingPoolSeed!=INDEX_NONE)PhysicalCases.AddUnique({2,PhysicalRailingPoolSeed});
     if(PhysicalWaterfrontSeed!=INDEX_NONE)PhysicalCases.AddUnique({2,PhysicalWaterfrontSeed});
     for(const FIntPoint& Case:PhysicalCases)
     {
@@ -207,9 +243,9 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
         }
         TestEqual(TEXT("all ladder descriptors spawn actors"),PhysicalLadders,L.Ladders.Num());
         const auto& Panels=Map->GetCellWorld().GetPanels();
-        const auto* Pane=Panels.FindByPredicate([](const auto& Panel)
+        const auto* Pane=Panels.FindByPredicate([&](const auto& Panel)
         {
-            return Panel.Material==EERBlockMaterial::Glass && Panel.Size.Z>=230;
+            return Panel.Material==EERBlockMaterial::Glass && FMath::IsNearlyEqual(Panel.Transform.GetLocation().Z,L.CentralBuildingCenter.Z+110,1.);
         });
         if(TestNotNull(TEXT("panoramic opening has a glass pane"),Pane))
         {
@@ -246,7 +282,8 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
             // Test the upper storey on its level deck. Ground routes follow
             // the terrain and are swept separately at their sampled heights.
             if(Path[0].Z<L.CentralBuildingCenter.Z+400)continue;
-            if(World->SweepSingleByChannel(Hit,Path[0],Path.Last(),FQuat::Identity,ECC_Pawn,Capsule,Q))
+            for(int32 Leg=1;Leg<Path.Num();++Leg)
+            if(World->SweepSingleByChannel(Hit,Path[Leg-1],Path[Leg],FQuat::Identity,ECC_Pawn,Capsule,Q))
                 AddError(FString::Printf(TEXT("villa upper door obstructed seed=%d from=%s to=%s hit=%s"),
                     Seed,*Path[0].ToString(),*Path.Last().ToString(),*GetNameSafe(Hit.GetComponent())));
         }
@@ -347,6 +384,48 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
             Map->ApplyCellBatch(Damage);
             TestFalse(TEXT("stair glass cell breaks"),Map->GetCellWorld().IsAlive(GlassCell));
             TestFalse(TEXT("wood furniture cell breaks"),Map->GetCellWorld().IsAlive(WoodCell));
+        }
+    }
+    World->DestroyWorld(false);return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERVillaGroundWindowTest,"EclipseRecoil.Maps.VillaGroundWindow",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERVillaGroundWindowTest::RunTest(const FString&)
+{
+    UWorld::InitializationValues Values;Values.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&Values);if(!World)return false;
+    auto* Map=World->SpawnActor<AERProceduralMap>();
+    auto* T=NewObject<UERMapTemplate>();T->TemplateId=TEXT("test.window");T->Archetype=EERMapArchetype::CentralBuilding;
+    Map->LayoutConfig.TemplateAsset=T;Map->LayoutConfig.ExpectedTeamSize=2;Map->LayoutConfig.Seed=42;
+    if(TestTrue(TEXT("generate the villa"),Map->Regenerate()))
+    {
+        const auto& Panels=Map->GetCellWorld().GetPanels();const auto& L=Map->GetLayout();
+        const auto* Pane=Panels.FindByPredicate([&](const auto& P){return P.Material==EERBlockMaterial::Glass && FMath::IsNearlyEqual(P.Transform.GetLocation().Z,L.CentralBuildingCenter.Z+110,1.);});
+        FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(ERVillaGroundWindow),false);
+        if(TestNotNull(TEXT("villa has ground-floor glazing"),Pane))
+        {
+            TMap<FERCellId,float> Glazing;
+            for(int32 Index=0;Index<Panels.Num();++Index)
+            {
+                const auto& P=Panels[Index];
+                if(P.Material!=EERBlockMaterial::Glass ||
+                    !FMath::IsNearlyEqual(P.Transform.GetLocation().Z,L.CentralBuildingCenter.Z+110,1.))continue;
+                TestTrue(TEXT("ground windows retain narrow openings"),P.Size.X<=55.01);
+                for(int32 Z=0;Z<P.Dims.Z;++Z)for(int32 Y=0;Y<P.Dims.Y;++Y)for(int32 X=0;X<P.Dims.X;++X)
+                    Glazing.Add({Index,X,Y,Z},TNumericLimits<float>::Max());
+            }
+            const FVector Center=Pane->Transform.TransformPosition(Pane->Size*.5);
+            const FVector Across=Pane->Transform.GetUnitAxis(EAxis::Y)*70;
+            const auto Result=Map->ApplyCellBatch(Glazing);
+            TestEqual(TEXT("all facade glass cells break"),Result.Destroyed,Glazing.Num());
+            // Sample just the facade thickness: furniture immediately behind the window may block a longer ray.
+            const FVector ThroughFrame=Pane->Transform.GetUnitAxis(EAxis::Y)*11;
+            if(World->LineTraceSingleByChannel(Hit,Center-ThroughFrame,Center+ThroughFrame,ECC_Visibility,Q))
+                AddError(FString::Printf(TEXT("broken window centre blocked by %s at %s, centre %s"),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactPoint.ToString(),*Center.ToString()));
+            const FVector Outside=FVector::DotProduct(Across,Center-L.CentralBuildingCenter)>0 ? Across:-Across;
+            FERCellId FrameCell;
+            TestTrue(TEXT("concrete frame stops even a crouched capsule after glass breaks"),
+                World->SweepSingleByChannel(Hit,Center+Outside,Center-Outside,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(34,62.5),Q) &&
+                Map->ResolveCell(Hit,FrameCell) && Panels[FrameCell.Panel].Material==EERBlockMaterial::Concrete);
         }
     }
     World->DestroyWorld(false);return true;

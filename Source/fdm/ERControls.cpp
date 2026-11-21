@@ -5,7 +5,7 @@
 
 namespace
 {
-    constexpr TCHAR Section[] = TEXT("EclipseRecoil.Controls");
+    constexpr TCHAR ControlsConfigSection[] = TEXT("EclipseRecoil.Controls");
 
     bool CanBind(const FKey& DefaultKey, const FKey& Key)
     {
@@ -98,7 +98,7 @@ void FERControls::Load()
     {
         FString Saved;
         FKey ActiveKey = Item.DefaultKey;
-        if (GConfig->GetString(Section, *Item.DefaultKey.ToString(), Saved, GGameUserSettingsIni))
+        if (GConfig->GetString(ControlsConfigSection, *Item.DefaultKey.ToString(), Saved, GGameUserSettingsIni))
         {
             const FKey SavedKey{FName(*Saved)};
             if (CanBind(Item.DefaultKey, SavedKey)) ActiveKey = SavedKey;
@@ -134,8 +134,8 @@ void FERControls::Save() const
     {
         const FString ConfigKey = Item.DefaultKey.ToString();
         const FKey ActiveKey = Key(Item.DefaultKey);
-        if (ActiveKey == Item.DefaultKey) GConfig->RemoveKey(Section, *ConfigKey, GGameUserSettingsIni);
-        else GConfig->SetString(Section, *ConfigKey, *ActiveKey.ToString(), GGameUserSettingsIni);
+        if (ActiveKey == Item.DefaultKey) GConfig->RemoveKey(ControlsConfigSection, *ConfigKey, GGameUserSettingsIni);
+        else GConfig->SetString(ControlsConfigSection, *ConfigKey, *ActiveKey.ToString(), GGameUserSettingsIni);
     }
     GConfig->Flush(false, GGameUserSettingsIni);
 }

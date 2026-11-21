@@ -1,5 +1,6 @@
 #include "ERProceduralMap.h"
 #include "ERMapCatalog.h"
+#include "Algo/Count.h"
 #include "Misc/AutomationTest.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
@@ -106,7 +107,10 @@ bool FERCentralBuildingLayoutTest::RunTest(const FString& Parameters)
     const int32 Count=L.Panels.Num();T->CentralBuilding.MaxFloors=4;
     TestFalse(TEXT("invalid recipe rejected"),ERProcedural::Build(C,B,L));TestEqual(TEXT("rejection is atomic"),L.Panels.Num(),Count);
     T->CentralBuilding.MaxFloors=3;C.CrossingOverride=4;TestFalse(TEXT("invalid descriptor rule rejected"),ERProcedural::Build(C,B,L));
-    TestEqual(TEXT("five production archetypes in rotation"),ERMaps::Rotation().Num(),5);
+    const auto Rotation=ERMaps::Rotation();
+    TestEqual(TEXT("six production archetypes in rotation"),Rotation.Num(),6);
+    TestEqual(TEXT("all Central Building families share one rotation entry"),
+        Algo::Count(Rotation,FName(TEXT("/Game/EclipseRecoil/Maps/L_CentralBuilding"))),SIZE_T(1));
     TestTrue(TEXT("depot excluded from rotation"),!ERMaps::At(1).InRotation);
     auto* Preview=T->CreatePCGPreview(42);TestNotNull(TEXT("PCGEx authoring data"),Preview);
     if(Preview)TestTrue(TEXT("spawns, crossings and fixed volumes exported"),Preview->Data.TaggedData.Num()>=4);

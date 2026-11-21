@@ -1,15 +1,36 @@
 #include "ERProceduralMap.h"
 
-//750m² per expected player on open ground, both teams included, scaled by AreaDensity for
+ERProcedural::ECentralFamily ERProcedural::CentralFamily(const UERMapTemplate& T,int32 TeamSize,int32 MatchSeed,int32 CrossingOverride)
+{
+    if(T.Archetype!=EERMapArchetype::CentralBuilding || !T.CentralBuilding.CircularTerrain ||
+       CrossingOverride!=0 || (TeamSize!=3 && TeamSize!=4))return ECentralFamily::None;
+    // Each aligned triplet contains all three families. Permute their order per triplet.
+    const uint32 Key=uint32(MatchSeed),Order=HashCombine(Key/3u,0x46414d49u);
+    const uint32 Index=((Key%3u)*(1u+(Order&1u))+(Order>>1)%3u)%3u;
+    return static_cast<ECentralFamily>(1u+Index);
+}
+
+float ERProcedural::TargetAreaM2(int32 TeamSize,const UERMapTemplate& T,int32 MatchSeed,int32 CrossingOverride)
+{
+    switch(CentralFamily(T,TeamSize,MatchSeed,CrossingOverride))
+    {
+    case ECentralFamily::Lake:return 9000.f*TeamSize/3.f;
+    case ECentralFamily::Bank:return 5000.f*TeamSize/3.f;
+    case ECentralFamily::Safehouse:return 4000.f*TeamSize/3.f;
+    default:return TargetAreaM2(TeamSize,T.Archetype);
+    }
+}
+
+//1000m² per expected player on open ground, both teams included, scaled by AreaDensity for
 //streets and sealed rooms. Dimensions are physical plan dimensions; upper floors never add
 //to the area and player admission is separate.
-bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed,TOptional<int32> MatchSeed)
+bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed,TOptional<int32> MatchSeed,int32 CrossingOverride)
 {
     if(TeamSize<1 || TeamSize>16)return false;
     T.SizingTeamSize=TeamSize;T.CompositionSeed=MatchSeed.Get(Seed);
     T.SizingRoomsGroundOnly=TeamSize==1;
     FRandomStream Composition(int32(HashCombine(uint32(Seed),0x56415259u)));
-    const float Area=TargetAreaM2(TeamSize,T.Archetype);
+    const float Area=TargetAreaM2(TeamSize,T,T.CompositionSeed,CrossingOverride);
     const float Growth=FMath::Clamp((TeamSize-2)/14.f,0.f,1.f);
     auto Grid=[&](float Small,float Large){return FMath::GridSnap(FMath::Lerp(Small,Large,Growth),100.f);};
     auto Envelope=[&](float Aspect,float MinWidth,float MinLength)
@@ -51,7 +72,10 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
         {
             T.CentralBuilding.BuildingWidth={1100,1500};
             T.CentralBuilding.BuildingDepth={1900,2200};
-            T.CentralBuilding.MinFloors=T.CentralBuilding.MaxFloors=TeamSize==1 ? 2 : TeamSize>=4 ? 4 : 3;
+            const auto Family=CentralFamily(T,TeamSize,T.CompositionSeed,CrossingOverride);
+            const int32 ClassicFloors=TeamSize==1 ? 2 : TeamSize>=4 ? 4 : 3;
+            T.CentralBuilding.MinFloors=T.CentralBuilding.MaxFloors=Family==ECentralFamily::None ? ClassicFloors:
+                Family==ECentralFamily::Lake ? 3:2;
         }
         else
         {
@@ -121,7 +145,7 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
         if(TeamSize==1)
         {
             if(T.Village.Watercourses && VillageProfile(T.CompositionSeed)==1)
-                T.SizingArena={2800,5400};
+                T.SizingArena={FMath::GridSnap(Area*10000/5400.f,100.f),5400};
             else Envelope(1.3f,2800,3600);
             T.Village.ArenaMin=T.Village.ArenaMax=T.SizingArena;
         }

@@ -255,7 +255,10 @@ namespace ERProcedural
     };
     constexpr float JumpRise=50;
     FTraversalAudit AuditTraversal(const FERProceduralLayout& Layout);
-    bool ConfigureTeamSize(class UERMapTemplate& Template,int32 ExpectedTeamSize,int32 Seed=42,TOptional<int32> MatchSeed={});
+    enum class ECentralFamily : uint8 { None, Lake, Bank, Safehouse };
+    ECentralFamily CentralFamily(const UERMapTemplate& Template,int32 TeamSize,int32 MatchSeed,int32 CrossingOverride=0);
+    float TargetAreaM2(int32 TeamSize,const UERMapTemplate& Template,int32 MatchSeed,int32 CrossingOverride=0);
+    bool ConfigureTeamSize(class UERMapTemplate& Template,int32 ExpectedTeamSize,int32 Seed=42,TOptional<int32> MatchSeed={},int32 CrossingOverride=0);
     // Lookouts, compounds and cover groups on the widest uncovered floor of any unsealed layout.
     void EnrichOpenGround(int32 Seed,FERProceduralLayout& Layout,const FERCellSettings& Cells);
     // Recognisable rooms from the shared furniture kit; never moves walls, routes or starts.
@@ -265,14 +268,14 @@ namespace ERProcedural
     // Cells of one panel's box, and how many more the shared passes may still add to a layout.
     int64 PanelCellCount(const FERCellPanelDesc& Panel);
     int64 SharedCellRoom(const FERProceduralLayout& Layout);
-    // Share of the open-ground budget of 1500m² per team-size unit. Streets and sealed rooms
+    // Share of the open-ground budget of 2000m² per team-size unit. Streets and sealed rooms
     // bend every walk, so they shrink until bases sit a comparable walk apart, not a comparable area.
     inline float AreaDensity(EERMapArchetype Archetype)
     {
         return Archetype==EERMapArchetype::Rooms ? .6f:Archetype==EERMapArchetype::UrbanTown ? .7f:1.f;
     }
     // Never below the 1v1 budget: every template keeps its smallest valid plan.
-    inline float TargetAreaM2(int32 ExpectedTeamSize,EERMapArchetype Archetype) { return FMath::Max(1500.f,ExpectedTeamSize*1500.f*AreaDensity(Archetype)); }
+    inline float TargetAreaM2(int32 ExpectedTeamSize,EERMapArchetype Archetype) { return FMath::Max(2000.f,ExpectedTeamSize*2000.f*AreaDensity(Archetype)); }
     inline bool ValidTeamArea(FVector Size,int32 ExpectedTeamSize,EERMapArchetype Archetype)
     { const double Area=Size.X*Size.Y/10000.,Target=TargetAreaM2(ExpectedTeamSize,Archetype);return FMath::IsFinite(Area) && Area>=Target*.9-.01 && Area<=Target*1.1+.01; }
     bool FoldLayoutToMirror(FERProceduralLayout& Layout,const FERCellSettings& Cells);

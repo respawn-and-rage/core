@@ -1,4 +1,6 @@
 #include "ERMapPlayability.h"
+#include "ERCharacter.h"
+#include "ERMovement.h"
 #include "ERProceduralMap.h"
 #include "ERServerSettings.h"
 #include "Engine/World.h"
@@ -99,11 +101,28 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
             L.FeatureNames.Contains(TEXT("RockGully")) ? TEXT("Gola a S"):TEXT("Cresta alta");
         O->SetStringField(TEXT("rocky_landform"),Landform);
     }
-    O->SetNumberField(TEXT("target_area_m2"),ERProcedural::TargetAreaM2(TeamSize,C.TemplateAsset->Archetype));O->SetNumberField(TEXT("area_m2"),ERProcedural::PlayableAreaM2(L));O->SetNumberField(TEXT("area_tolerance_percent"),10);
+    O->SetNumberField(TEXT("target_area_m2"),ERProcedural::TargetAreaM2(TeamSize,*C.TemplateAsset,Seed,C.CrossingOverride));O->SetNumberField(TEXT("area_m2"),ERProcedural::PlayableAreaM2(L));O->SetNumberField(TEXT("area_tolerance_percent"),10);
     O->SetBoolField(TEXT("circular"),L.CircularArena);O->SetBoolField(TEXT("central_hill"),L.CentralHill);
     O->SetField(TEXT("hill_center"),Vector(L.HillCenter));O->SetNumberField(TEXT("hill_height_m"),L.HillHeight/100);
     O->SetField(TEXT("building_center"),Vector(L.CentralBuildingCenter));
     O->SetField(TEXT("building_size_m"),Vector(L.CentralBuildingSize));
+    if(Id==TEXT("CentralBuilding"))
+    {
+        for(const FName Family:{FName(TEXT("Lake")),FName(TEXT("Bank")),FName(TEXT("Safehouse"))})
+            if(L.FeatureNames.Contains(Family))O->SetStringField(TEXT("central_family"),Family.ToString());
+        TArray<FVector> RoofAccess;
+        for(int32 I=0;I<L.GroundLadderStart;++I)RoofAccess.Add(L.Ladders[I].Frame.GetLocation());
+        O->SetField(TEXT("roof_ladders"),Points(RoofAccess));
+        if(L.FeatureNames.Contains(TEXT("VillaWaterfront")) && !L.PoolWater.IsEmpty())
+        {
+            const double Shore=L.PoolWater[0].Max.X,Tangent=FMath::Clamp(2*Shore/L.ArenaSize.X,-1.,1.);
+            const double Fraction=(FMath::Acos(-Tangent)+Tangent*FMath::Sqrt(1.-Tangent*Tangent))/UE_DOUBLE_PI;
+            O->SetNumberField(TEXT("shore_x_m"),Shore/100.);
+            O->SetNumberField(TEXT("water_area_m2"),Fraction*ERProcedural::PlayableAreaM2(L));
+        }
+        O->SetBoolField(TEXT("screened_outer_flank"),L.FeatureNames.Contains(TEXT("ScreenedOuterFlank")));
+        O->SetBoolField(TEXT("flank_through_house"),L.FeatureNames.Contains(TEXT("FlankThroughHouse")));
+    }
     O->SetNumberField(TEXT("central_shape"),L.CentralShape);O->SetNumberField(TEXT("crossing_rule"),int32(L.CrossingRule));
     O->SetNumberField(TEXT("secondary_buildings"),L.SecondaryStructures.Num());
     TArray<TSharedPtr<FJsonValue>> TerrainProfile;
@@ -208,7 +227,7 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     O->SetNumberField(TEXT("gross_area_m2"),L.ArenaSize.X*L.ArenaSize.Y*(L.CircularArena ? PI*.25:1.)/10000.);
     auto Paths=[&](const TArray<TArray<FVector>>& Set,const TCHAR* Kind)
     {for(const auto& Path:Set)if(Path.Num()>1){auto R=MakeShared<FJsonObject>();R->SetStringField(TEXT("kind"),Kind);R->SetField(TEXT("points"),Points(Path));Routes.Add(MakeShared<FJsonValueObject>(R));}};
-    if(Id==TEXT("Town") || Id==TEXT("Rocky"))Paths(L.RoomAccessRoutes,TEXT("passage"));
+    if(Id==TEXT("Town") || Id==TEXT("Rocky") || L.FeatureNames.Contains(TEXT("FlankThroughHouse")) || L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery")))Paths(L.RoomAccessRoutes,TEXT("passage"));
     Paths(L.CrossingRoutes,Id==TEXT("Rocky") ? TEXT("tunnel"):TEXT("crossing"));Paths(L.DistrictRoutes,TEXT("crossing"));Paths(L.VillagePassages,TEXT("passage"));Paths(L.VillageSideBypasses,TEXT("flank"));
     Paths(L.VillageWaterCrossings,TEXT("bridge"));
     if(!L.VillageFord.IsEmpty())Paths({L.VillageFord},TEXT("ford"));
@@ -266,7 +285,7 @@ bool FERMapSizingTest::RunTest(const FString&)
             C.Seed=Seed;
             if(!TestTrue(*FString::Printf(TEXT("%s %dv%d seed%d builds valid geometry"),*Id,TeamSize,TeamSize,Seed),ERProcedural::Build(C,B,L)))return false;
             TestTrue(TEXT("actual arena dimensions in metres are positive and finite"),!L.ArenaSize.ContainsNaN() && L.ArenaSize.GetMin()>0);
-            TestTrue(TEXT("template area budget for the expected team, within ten percent"),FMath::Abs(ERProcedural::PlayableAreaM2(L)-ERProcedural::TargetAreaM2(TeamSize,C.TemplateAsset->Archetype))<=ERProcedural::TargetAreaM2(TeamSize,C.TemplateAsset->Archetype)*.1+.01);
+            TestTrue(TEXT("template area budget for the expected team, within ten percent"),FMath::Abs(ERProcedural::PlayableAreaM2(L)-ERProcedural::TargetAreaM2(TeamSize,*C.TemplateAsset,Seed,C.CrossingOverride))<=ERProcedural::TargetAreaM2(TeamSize,*C.TemplateAsset,Seed,C.CrossingOverride)*.1+.01);
             RoomCounts.Add(L.Rooms.Num());BlockCounts.Add(L.VillageBlocks.Num());Bounds.Add({FMath::RoundToInt32(L.ArenaSize.X),FMath::RoundToInt32(L.ArenaSize.Y)});
             TestTrue(TEXT("starts remain independent of expected team size"),L.AlphaSpawns.Num()>=8 && L.OmegaSpawns.Num()==L.AlphaSpawns.Num());
             for(int32 I=0;I<L.AlphaSpawns.Num();++I)
@@ -295,7 +314,7 @@ bool FERMapSizingTest::RunTest(const FString&)
                 TestTrue(TEXT("3v3 center contains at least80m2 of house footprints in its middle20m band"),CentralHouseArea>=80.);
                 TestEqual(TEXT("3v3 center is a built district rather than a reserved square"),L.DistrictOpenHalfDepth,0.f);
             }
-            if(Id==TEXT("CentralBuilding"))TestTrue(TEXT("central arena is near square"),FMath::Max(L.ArenaSize.X,L.ArenaSize.Y)<=FMath::Min(L.ArenaSize.X,L.ArenaSize.Y)*1.1f);
+            if(Id==TEXT("CentralBuilding") && ERProcedural::CentralFamily(*T,TeamSize,Seed)==ERProcedural::ECentralFamily::None && L.CrossingRule!=EERCrossingRule::ClimbableWall)TestTrue(TEXT("undivided and railing arenas are near square"),FMath::Max(L.ArenaSize.X,L.ArenaSize.Y)<=FMath::Min(L.ArenaSize.X,L.ArenaSize.Y)*1.1f);
             if(Id==TEXT("FireTraining"))TestEqual(TEXT("procedural hall has no nave grid"),L.WarehouseNaves,0);
             if(Id==TEXT("FireTraining"))TestTrue(TEXT("training hall stays compact"),FMath::Max(L.ArenaSize.X,L.ArenaSize.Y)<=FMath::Min(L.ArenaSize.X,L.ArenaSize.Y)*1.5f);
             if(Id==TEXT("Rooms"))TestTrue(TEXT("bases have separate mouths and no single-corridor choke"),IndependentRoomBaseAccess(L));
@@ -388,6 +407,199 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 TestFalse(*(Id+TEXT(" clear standing spawn")),World->OverlapBlockingTestByChannel(P.GetLocation(),FQuat::Identity,ECC_Pawn,Capsule,Q));
                 TestTrue(*(Id+TEXT(" supported spawn")),World->SweepSingleByChannel(Hit,P.GetLocation(),P.GetLocation()-FVector(0,0,125),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(20),Q));
             }
+            if(Id==TEXT("CentralBuilding"))
+            {
+                const bool Paired=L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery"));
+                const int32 FlightCount=(L.BuildingFloors-1)*(Paired ? 2:1)+int32(L.FeatureNames.Contains(TEXT("RooftopPool")));
+                for(int32 Flight=0;Flight<FlightCount;++Flight)
+                {
+                    const auto& Path=L.StairRoutes[Flight];
+                    const FVector Landing=Path.Last();
+                    if(Paired)
+                    {
+                        auto* Pawn=World->SpawnActor<AERCharacter>(Path[0],FRotator::ZeroRotator);
+                        if(!TestNotNull(TEXT("standing pawn at villa stair"),Pawn))continue;
+                        auto* Movement=CastChecked<UERMovement>(Pawn->GetCharacterMovement());
+                        Movement->bRunPhysicsWithNoController=true;
+                        Movement->SetMovementMode(MOVE_Walking);
+                        for(int32 Direction:{1,-1})
+                        {
+                            int32 Target=Direction>0 ? 1:Path.Num()-2;
+                            for(int32 Frame=0;Frame<600 && Path.IsValidIndex(Target);++Frame)
+                            {
+                                const FVector To=Path[Target]-Pawn->GetActorLocation();
+                                if(To.Size2D()<15 && FMath::Abs(To.Z)<35){Target+=Direction;continue;}
+                                Movement->MoveAutonomous(0,1.f/60,0,To.GetSafeNormal2D()*Movement->GetMaxAcceleration());
+                            }
+                            if(Path.IsValidIndex(Target))
+                            {
+                                AddError(FString::Printf(TEXT("villa stair seed=%d flight=%d direction=%d target=%d pawn=%s goal=%s"),
+                                    Seed,Flight,Direction,Target,*Pawn->GetActorLocation().ToString(),*Path[Target].ToString()));
+                                break;
+                            }
+                            Movement->StopMovementImmediately();
+                        }
+                        Pawn->Destroy();
+                    }
+                    TestFalse(TEXT("villa stair landing clears the standing capsule"),
+                        World->OverlapBlockingTestByChannel(Landing,FQuat::Identity,ECC_Pawn,Capsule,Q));
+                    for(float Across:{-30.f,0.f,30.f})
+                    {
+                        const FVector Point=Landing+FVector(Across,0,0);
+                        TestTrue(TEXT("villa landing supports the pawn at the upper floor elevation"),
+                            World->LineTraceSingleByChannel(Hit,Point,Point-FVector(0,0,105),ECC_WorldStatic,Q) &&
+                            FMath::IsNearlyEqual(Hit.ImpactPoint.Z,Landing.Z-100.,1.));
+                    }
+                }
+            }
+            if(L.FeatureNames.Contains(TEXT("VillaSpiralPatio")))
+            {
+                const float Side=L.CentralShape==4 ? 1.f:-1.f;
+                for(float Half:{-1.f,1.f})
+                {
+                    bool SeenFromBalcony=false;
+                    for(float Fraction:{.35f,.45f,.55f,.65f})
+                    {
+                        const FVector Target=L.CentralBuildingCenter+FVector(Side*FMath::Lerp(450.f,225.f,Fraction),
+                            Half*FMath::Lerp(425.f,145.f,Fraction),172);
+                        // The sample must actually be in open air.
+                        if(World->LineTraceSingleByChannel(Hit,Target,Target+FVector(0,0,500),ECC_Visibility,Q))continue;
+                        for(const FVector2D& Local:{FVector2D(450,394),FVector2D(340,394),FVector2D(260,115),FVector2D(260,210)})
+                        {
+                            const FVector Eye=L.CentralBuildingCenter+FVector(Side*Local.X,Half*Local.Y,492);
+                            const FVector Body=Eye-FVector(0,0,72);
+                            if(!World->OverlapBlockingTestByChannel(Body,FQuat::Identity,ECC_Pawn,Capsule,Q) &&
+                                World->LineTraceSingleByChannel(Hit,Body,Body-FVector(0,0,105),ECC_WorldStatic,Q) &&
+                                !World->LineTraceSingleByChannel(Hit,Eye,Target,ECC_Visibility,Q))SeenFromBalcony=true;
+                        }
+                    }
+                    TestTrue(TEXT("standing balcony observer sees the open patio shortcut"),SeenFromBalcony);
+                }
+            }
+            if(L.FeatureNames.Contains(TEXT("Bank")))
+            {
+                // Scan the full seam at intervals smaller than a pawn diameter. Check both
+                // a walking player and the upper mesh course above the reach of a ground jump.
+                const double Radius=L.ArenaSize.X*.5;
+                for(double X=-Radius+40;X<Radius-40;X+=50)
+                {
+                    const bool Villa=L.CentralFootprints.ContainsByPredicate([&](const FBox& Rect)
+                        {return X>=Rect.Min.X && X<=Rect.Max.X && Rect.Min.Y<=0 && Rect.Max.Y>=0;});
+                    const bool Annex=L.SecondaryStructures.ContainsByPredicate([&](const FERLayoutSecondary& S)
+                        {return FMath::Abs(X-S.Frame.GetLocation().X)<=S.Size.X*.5;});
+                    if(Villa || Annex)continue;
+                    for(double Z:{95.,330.})
+                        if(!World->SweepSingleByChannel(Hit,{X,-100,Z},{X,100,Z},FQuat::Identity,ECC_Pawn,Capsule,Q))
+                        {AddError(FString::Printf(TEXT("Bank seed%d open fence at x=%.0f z=%.0f"),Seed,X,Z));break;}
+                }
+                for(const auto& Annex:L.SecondaryStructures)
+                {
+                    const double X=Annex.Frame.GetLocation().X;
+                    TestTrue(TEXT("each Bank annex has a complete crossing through its own front and back doors"),
+                        L.CrossingRoutes.ContainsByPredicate([&](const TArray<FVector>& Path)
+                        {return !Path.IsEmpty() && Path[0].Y<-500 && Path.Last().Y>500 &&
+                            Path.ContainsByPredicate([&](const FVector& P){return FMath::Abs(P.Y)<1 && FMath::Abs(P.X-X)<1;});}));
+                }
+            }
+            if(L.FeatureNames.Contains(TEXT("Safehouse")))
+            {
+                const auto& Flight=L.StairRoutes.Last();
+                TestTrue(TEXT("garden stair crosses the Safehouse wall"),Flight[0].Y<0 && Flight.Last().Y>0);
+                for(const FVector& P:Flight)
+                {
+                    TestFalse(TEXT("wall stair has standing clearance"),World->OverlapBlockingTestByChannel(P,FQuat::Identity,ECC_Pawn,Capsule,Q));
+                    TestTrue(TEXT("wall stair supports the player"),World->LineTraceSingleByChannel(Hit,P,P-FVector(0,0,155),ECC_WorldStatic,Q));
+                }
+                for(int32 I=0;I<2 && I<L.Ladders.Num();++I)
+                {
+                    const auto& Ladder=L.Ladders[I];
+                    const FVector Land=Ladder.Frame.TransformPosition({-86,0,Ladder.DeckHeight+95.});
+                    if(!TestTrue(TEXT("roof ladder leads to a same-side lookout"),L.RooftopRoutes.IsValidIndex(I)))continue;
+                    const auto& RoofPath=L.RooftopRoutes[I];
+                    for(int32 Step=1;Step<RoofPath.Num();++Step)
+                    {
+                        const FVector P=RoofPath[Step];
+                        TestTrue(TEXT("lookout stays in the same half"),Land.Y*P.Y>0);
+                        TestFalse(TEXT("roof walk is unobstructed"),World->SweepSingleByChannel(Hit,RoofPath[Step-1],P,FQuat::Identity,ECC_Pawn,Capsule,Q));
+                        TestTrue(TEXT("roof walk has support"),World->LineTraceSingleByChannel(Hit,P,P-FVector(0,0,145),ECC_WorldStatic,Q));
+                    }
+                    const FVector Eye=RoofPath.Last()+FVector(0,0,72);
+                    const double Opposite=Land.Y<0 ? 1.:-1.;
+                    TestFalse(TEXT("own-side roof landing has standing clearance"),World->OverlapBlockingTestByChannel(Land,FQuat::Identity,ECC_Pawn,Capsule,Q));
+                    TestTrue(TEXT("own-side roof landing is supported"),World->LineTraceSingleByChannel(Hit,Land,Land-FVector(0,0,101),ECC_WorldStatic,Q));
+                    bool Visible=false;
+                    FString LastBlock;
+                    for(double Fraction:{.77,.82,.87})for(double Across:{-.45,-.30,0.,.30,.45})
+                    {
+                        const FVector2D XY(Across*L.ArenaSize.X*.5,Opposite*Fraction*L.ArenaSize.Y*.5);
+                        const FVector Feet(XY,ERProcedural::CentralGroundHeight(L,XY));
+                        const FVector Target=Feet+FVector(0,0,172);
+                        if(World->OverlapBlockingTestByChannel(Feet+FVector(0,0,100),FQuat::Identity,ECC_Pawn,Capsule,Q))continue;
+                        if(World->LineTraceSingleByChannel(Hit,Eye,Target,ECC_Visibility,Q) ||
+                            World->LineTraceSingleByChannel(Hit,Eye,Target,ECC_GameTraceChannel1,Q))
+                            LastBlock=FString::Printf(TEXT(" eye=%s hit=%s at=%s target=%s"),*Eye.ToString(),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactPoint.ToString(),*Target.ToString());
+                        else Visible=true;
+                    }
+                    if(!Visible)AddError(FString::Printf(TEXT("Safehouse seed%d side%d has no view of the opposite base approach.%s"),Seed,I,*LastBlock));
+                }
+            }
+            if(L.FeatureNames.Contains(TEXT("ScreenedOuterFlank")))
+            {
+                // The lateral crossing should give a standing player a screened stretch in each half.
+                const auto& Flank=L.CrossingRoutes.Last();
+                const auto* Sample=Flank.FindByPredicate([](const FVector& P){return FMath::Abs(P.Y+770)<35;});
+                if(TestNotNull(TEXT("outer crossing includes the sheltered approach"),Sample))
+                {
+                    for(float Side:{-1.f,1.f})
+                    {
+                        const FVector2D Walk(Sample->X,Side*770);
+                        const FVector Standing(Walk,ERProcedural::CentralGroundHeight(L,Walk)+172.5f);
+                        const FVector Across=Standing-FVector(450,0,0);
+                        for(const auto Channel:{ECC_Visibility,ECC_GameTraceChannel1})
+                            TestTrue(TEXT("the flank screen interrupts the standing cross-yard line"),
+                                World->LineTraceSingleByChannel(Hit,Across,Standing,Channel,Q));
+
+                        const float BayY=Side*910;
+                        double RoofUnderside=0;
+                        for(float Offset:{-360.f,0.f,360.f})
+                        {
+                            const FVector2D P(Sample->X,BayY+Offset);
+                            const FVector Eye(P,ERProcedural::CentralGroundHeight(L,P)+172.5f);
+                            const bool Overhead=World->LineTraceSingleByChannel(Hit,Eye,Eye+FVector(0,0,300),ECC_Visibility,Q);
+                            if(Overhead && Offset==0)RoofUnderside=Hit.ImpactPoint.Z;
+                            TestEqual(TEXT("only the middle of the flank has overhead cover"),Overhead,Offset==0);
+                        }
+                        const FVector Villa=L.CentralBuildingCenter;
+                        const double TopFloor=(L.BuildingFloors-1)*320.;
+                        for(double Level:{TopFloor,L.CentralBuildingSize.Z})
+                        for(float AlongFacade:{-.48f,0.f,.48f})
+                        for(float AlongBay:{-50.f,0.f,50.f})
+                        for(float Lateral:{-28.f,28.f})
+                        for(float Height:{45.f,115.f,178.f})
+                        {
+                            const FVector Lookout=Villa+FVector(L.CentralBuildingSize.X*.5,
+                                L.CentralBuildingSize.Y*AlongFacade,Level+172.5);
+                            const FVector2D P(Sample->X+Lateral,BayY+AlongBay);
+                            const FVector Target(P,ERProcedural::CentralGroundHeight(L,P)+Height);
+                            // Trace the final part of the actual lookout ray. Villa walls or other
+                            // intervening objects must never earn the shelter a passing result.
+                            const double EntryFraction=(Sample->X-170-Lookout.X)/(Target.X-Lookout.X);
+                            const FVector Start=FMath::Lerp(Lookout,Target,EntryFraction);
+                            for(const auto Channel:{ECC_Visibility,ECC_GameTraceChannel1})
+                            {
+                                const bool Blocked=World->LineTraceSingleByChannel(Hit,Start,Target,Channel,Q);
+                                const bool InBay=Blocked && FMath::Abs(Hit.ImpactPoint.X-Sample->X)<=136 &&
+                                    FMath::Abs(Hit.ImpactPoint.Y-BayY)<=301;
+                                const bool AtWall=FMath::Abs(Hit.ImpactPoint.X-(Sample->X-120))<=16;
+                                const bool AtRoof=Hit.ImpactPoint.Z>=RoofUnderside-1 && Hit.ImpactPoint.Z<=RoofUnderside+21;
+                                if(!InBay || !(AtWall || AtRoof))AddError(FString::Printf(TEXT("flank shelter seed %d level %.1f ray %s -> %s channel %d"),
+                                    Seed,Level,*Lookout.ToString(),*Target.ToString(),int32(Channel)));
+                            }
+                        }
+                    }
+                    UE_LOG(LogTemp,Display,TEXT("ER_FLANK_CANOPY_PROBE seed=%d halves=2 observer_levels=2 facade_positions=3"),Seed);
+                }
+            }
             if(Id==TEXT("Village"))for(const auto& Site:L.CoverSites)if(Site.HalfHeight>90)
             {
                 if(World->SweepSingleByChannel(Hit,Site.Entry,Site.Hide,FQuat::Identity,ECC_Pawn,Capsule,Q))AddError(FString::Printf(TEXT("Village seed%d ground shelter entry %s -> %s blocked by %s at %s"),Seed,*Site.Entry.ToString(),*Site.Hide.ToString(),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactPoint.ToString()));
@@ -427,7 +639,7 @@ bool FERMapDensityBudgetTest::RunTest(const FString&)
         {
             FERProceduralConfig C;C.TemplateAsset=T;C.ExpectedTeamSize=N;C.Seed=Seed;FERBlockRoomConfig B;FERProceduralLayout L;
             if(!TestTrue(*FString::Printf(TEXT("%s %dv%d seed%d builds inside density budget"),*Id,N,N,Seed),ERProcedural::Build(C,B,L)))return false;
-            TestTrue(TEXT("actual area within ten percent of the template budget"),FMath::Abs(ERProcedural::PlayableAreaM2(L)-ERProcedural::TargetAreaM2(N,T->Archetype))<=ERProcedural::TargetAreaM2(N,T->Archetype)*.1+.01);
+            TestTrue(TEXT("actual area within ten percent of the template budget"),FMath::Abs(ERProcedural::PlayableAreaM2(L)-ERProcedural::TargetAreaM2(N,*T,Seed,C.CrossingOverride))<=ERProcedural::TargetAreaM2(N,*T,Seed,C.CrossingOverride)*.1+.01);
             if(Id==TEXT("FireTraining"))TestTrue(TEXT("every training-hall size stays compact"),FMath::Max(L.ArenaSize.X,L.ArenaSize.Y)<=FMath::Min(L.ArenaSize.X,L.ArenaSize.Y)*1.5f);
             if(Id==TEXT("Rooms"))TestTrue(TEXT("every room profile has independent base access"),IndependentRoomBaseAccess(L));
             if(N>1)for(const auto& Hole:L.UnderpassBreaches)
@@ -454,9 +666,9 @@ bool FERRoomsFloorBudgetTest::RunTest(const FString&)
     L.RoomLinks.Add({0,1,{500,0,620},{1500,0,620},360,560,40});
     L.ElevatedDecks.Add(FBox(FVector(-500,-500,600),FVector(500,500,620)));
     TestEqual(TEXT("upper crossing and decks add no primary floor"),ERProcedural::PlayableAreaM2(L),228.);
-    TestEqual(TEXT("750 square metres for each player on open ground"),ERProcedural::TargetAreaM2(2,EERMapArchetype::CentralBuilding),3000.f);
-    TestTrue(TEXT("sealed rooms take 60% of the open budget"),FMath::IsNearlyEqual(ERProcedural::TargetAreaM2(4,EERMapArchetype::Rooms),3600.f,.01f));
-    TestEqual(TEXT("no template shrinks below the 1v1 budget"),ERProcedural::TargetAreaM2(1,EERMapArchetype::UrbanTown),1500.f);
+    TestEqual(TEXT("1000 square metres for each player on open ground"),ERProcedural::TargetAreaM2(2,EERMapArchetype::CentralBuilding),4000.f);
+    TestTrue(TEXT("sealed rooms take 60% of the open budget"),FMath::IsNearlyEqual(ERProcedural::TargetAreaM2(4,EERMapArchetype::Rooms),4800.f,.01f));
+    TestEqual(TEXT("no template shrinks below the 1v1 budget"),ERProcedural::TargetAreaM2(1,EERMapArchetype::UrbanTown),2000.f);
     return true;
 }
 #endif

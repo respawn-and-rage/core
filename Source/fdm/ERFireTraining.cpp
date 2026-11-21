@@ -63,7 +63,7 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
     const auto& V=T.FireTraining;
     auto Fail=[&](const TCHAR* Stage){UE_LOG(LogTemp,Warning,TEXT("ER_FIRE_BUILD_REJECT seed=%d attempt=%d stage=%s"),Seed,Attempt,Stage);return false;};
     auto Ratio=[](float X){return FMath::IsFinite(X) && X>0 && X<=1;};
-    if(T.Symmetry!=EERTemplateSymmetry::HalfTurn || V.ContinuousUpperFloors || V.FloorArea.ContainsNaN() || V.FloorArea.X<300 || V.FloorArea.Y>26400 || V.FloorArea.X>V.FloorArea.Y ||
+    if(T.Symmetry!=EERTemplateSymmetry::HalfTurn || V.ContinuousUpperFloors || V.FloorArea.ContainsNaN() || V.FloorArea.X<300 || V.FloorArea.Y>(T.SizingTeamSize>0 ? 35200:26400) || V.FloorArea.X>V.FloorArea.Y ||
         !FMath::IsFinite(V.MinCeilingHeight) || !FMath::IsFinite(V.MaxCeilingHeight) || V.MinCeilingHeight<700 || V.MaxCeilingHeight>1800 || V.MinCeilingHeight>V.MaxCeilingHeight || FMath::CeilToInt32(V.MinCeilingHeight/50)>FMath::FloorToInt32(V.MaxCeilingHeight/50) ||
         !FMath::IsFinite(V.MaxAspect) || V.MaxAspect<1 || V.MaxPlazas<0 || V.MaxPlazas>3 ||
         !Ratio(V.ElevatedTargetRatio) || !Ratio(V.ElevatedMaxRatio) || !Ratio(V.OverheadMaxRatio) || !Ratio(V.OpenRegionMinRatio) ||

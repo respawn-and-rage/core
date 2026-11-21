@@ -50,7 +50,7 @@ geometry or layout is imported. What each template should tend to:
 
 | Template | References | Traits to reach |
 | --- | --- | --- |
-| Central Building | Lake, Safehouse, Bank | One multi-storey house off centre, a few enterable outbuildings, open ground broken by large natural or parked cover, starts on opposite flanks. |
+| Central Building | Lake, Safehouse, Bank | Three equal-weight small-team families with a waterfront villa, a central bank with service access, or a raised house in a narrow garden. |
 | Town | Chinatown, Italy, Monastery | A street ring around building masses, passages through them, narrow side alleys, upper rooms and roofs over the street, small courts. |
 | Village | Shoots, St. Marc | Long multi-storey timber blocks facing a central lane, or separate houses and sheds around a yard; side lanes and corner shacks. |
 | Alleys | Dust II, Mirage | Three lanes split by solid blocks, few connectors, a middle seen from above, raised and sunken stretches, two wide courts near each base. |
@@ -195,15 +195,15 @@ with the Metal galleries for Central Building and Village, and compare the
 
 ## Team sizing
 
-`Map.ExpectedTeamSize` (1..16) budgets **750m² per expected player on open ground**:
-`target area = team size × 1500m² × AreaDensity`, never below 1500m², **±10% of area**, not per
+`Map.ExpectedTeamSize` (1..16) budgets **1000m² per expected player on open ground**:
+`target area = team size × 2000m² × AreaDensity`, never below 2000m², **±10% of area**, not per
 axis. `ERProcedural::AreaDensity` is 1 for Central Building, Village, Fire Training, Rocky and Alleys, 0.7 for
 Town and 0.6 for Rooms: closed streets and sealed rooms bend every walk, so they shrink until
 bases sit a comparable walk apart. Alleys keeps the full budget until a smaller district passes
 real-collision spawn occlusion on every tested seed. `TargetAreaM2` is the only place that knows the budget.
 Upper floors, roofs and
 lower passages do not count; Rooms counts primary room polygons and corridor floors, excluding galleries and upper crossings. Central Building counts
-the circular footprint (`PlayableAreaM2`), rather than its bounding square. Town subtracts
+the circular or elliptical footprint (`PlayableAreaM2`). Its [three small-team families](maps/central-building.md) set explicit budgets for 3v3 and 4v4. Town subtracts
 the exact union of inaccessible central wings and polygonal perimeter recesses from its envelope.
 Rocky subtracts solid ridge outcrops, spawn screens and tall rock cover from its circular footprint.
 No saturation at 8.

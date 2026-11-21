@@ -15,42 +15,62 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     auto Pick=[&](float A,float B){return Geometry.RandRange(FMath::CeilToInt32(A/100),FMath::FloorToInt32(B/100))*100.f;};
     L.CircularArena=true;L.GradedTerrain=true;L.LayoutSymmetry=EERTemplateSymmetry::Mirror;
     const float Diameter=T.SizingTeamSize>0 ? T.SizingArena.X:7600;
-    if(!FMath::IsFinite(Diameter) || Diameter<3500 || Diameter>18000)return false;
-    L.CrossingRule=CrossingOverride ? EERCrossingRule(CrossingOverride):EERCrossingRule(1+HashCombineFast(uint32(Choice),0x43524f53u)%3);
+    if(!FMath::IsFinite(Diameter) || Diameter<3500 || Diameter>20500)return false;
+    const auto Family=CentralFamily(T,T.SizingTeamSize,Choice,CrossingOverride);
+    const bool Lake=Family==ECentralFamily::Lake,Bank=Family==ECentralFamily::Bank,Safehouse=Family==ECentralFamily::Safehouse;
+    const bool Classic=Family==ECentralFamily::None;
+    if(!Classic)L.FeatureNames.Add(Lake ? TEXT("Lake"):Bank ? TEXT("Bank"):TEXT("Safehouse"));
+    L.CrossingRule=Bank ? EERCrossingRule::FencedCrossings:Safehouse ? EERCrossingRule::ClimbableWall:
+        Lake ? EERCrossingRule::OpenYard:CrossingOverride ? EERCrossingRule(CrossingOverride):EERCrossingRule(1+HashCombineFast(uint32(Choice),0x43524f53u)%3);
     const float Radius=Diameter*.5f,Stride=320;
     const bool Oval=L.CrossingRule==EERCrossingRule::ClimbableWall;
-    const float RadiusX=Radius*(Oval ? .9f:1.f),RadiusY=Radius*(Oval ? (1.f/.9f):1.f);
+    FRandomStream FamilyShape(int32(HashCombine(uint32(Choice),0x504c4f54u)));
+    const float WidthFactor=Lake ? FamilyShape.FRandRange(1.04f,1.10f):Bank ? FamilyShape.FRandRange(.90f,.95f):
+        Safehouse ? FamilyShape.FRandRange(.68f,.74f):Oval ? .9f:1.f;
+    const float RadiusX=Radius*WidthFactor,RadiusY=Radius*(1.f/WidthFactor);
     L.ArenaSize={2*RadiusX,2*RadiusY,2000};
     L.CentralShape=HashCombineFast(uint32(Choice),0x53484150u)%4;
-    L.CentralHill=(HashCombineFast(uint32(Choice),0x48494c4cu)&1)!=0;
-    const bool Waterfront=!L.CentralHill && L.CrossingRule==EERCrossingRule::OpenYard &&
-        (HashCombineFast(uint32(Choice),0x57415452u)&2u)!=0;
+    L.CentralHill=Safehouse || (Classic && (HashCombineFast(uint32(Choice),0x48494c4cu)&1)!=0);
+    const bool Waterfront=Lake || (Classic && !L.CentralHill && L.CrossingRule==EERCrossingRule::OpenYard &&
+        (HashCombineFast(uint32(Choice),0x57415452u)&2u)!=0);
     const bool WaterfrontCover=Waterfront && T.SizingTeamSize!=1;
-    const float W=Pick(V.BuildingWidth.X,V.BuildingWidth.Y),D=Pick(V.BuildingDepth.X,V.BuildingDepth.Y);
+    float W=Pick(V.BuildingWidth.X,V.BuildingWidth.Y),D=Pick(V.BuildingDepth.X,V.BuildingDepth.Y);
+    // Keep flooded and roof-pool recipes intact. New 3v3 villas use a pair
+    // of reflected wings so each entrance has its own equivalent stair.
+    const bool CourtyardPool=Classic && L.CentralHill && Radius>=2900 &&
+        (HashCombineFast(uint32(Choice),0x504f4f4cu)&4)!=0;
+    const bool RoofPool=Classic && L.CrossingRule==EERCrossingRule::OpenYard && L.CentralHill && !CourtyardPool;
+    const uint32 WingChoice=HashCombineFast(uint32(Choice),0x57494e47u);
+    const bool WingVilla=Classic ? T.SizingTeamSize==3 && !Waterfront && !RoofPool &&
+        L.CrossingRule==EERCrossingRule::OpenYard:(Bank || Safehouse) && (WingChoice&2u)!=0;
+    if(WingVilla)
+    {
+        L.CentralShape=Bank ? 6:Safehouse ? 4+int32(WingChoice&1u):4+int32(WingChoice%3u);
+        W=1500;D=2200;
+    }
+    const bool Spiral=L.CentralShape==4 || L.CentralShape==5;
+    const bool Gallery=L.CentralShape==6;
     const float Neck=FMath::GridSnap(W*.60f,100.f),Band=FMath::GridSnap(D*.24f,100.f);
     const float InnerMin=-W*.5f,InnerMax=L.CentralShape==1 ? -W*.5f+Neck:W*.5f;
     const float OuterMin=L.CentralShape==2 ? -Neck*.5f:L.CentralShape==3 ? -W*.5f+400:-W*.5f;
     const float OuterMax=L.CentralShape==2 ? Neck*.5f:W*.5f;
     // H profile: retain a centered neck, rather than moving one team's wing.
-    const float MinI=L.CentralShape==1 ? -Neck*.5f:InnerMin,MaxI=L.CentralShape==1 ? Neck*.5f:InnerMax;
+    const float MinI=L.CentralShape==5 ? -150.f:Gallery ? -350.f:L.CentralShape==1 ? -Neck*.5f:InnerMin,MaxI=L.CentralShape==4 ? 150.f:Gallery ? 350.f:L.CentralShape==1 ? Neck*.5f:InnerMax;
     const float CommonMin=FMath::Max(MinI,OuterMin),CommonMax=FMath::Min(MaxI,OuterMax),HallX=(CommonMin+CommonMax)*.5f;
     const float SideY=(D*.5f+260)/(RadiusY-140);
     const float SideRoom=FMath::Max(0.f,(RadiusX-140)*FMath::Sqrt(FMath::Max(0.f,1-FMath::Square(SideY)))-W*.5f-260);
     const float WaterfrontOuterAtEnd=-RadiusX*FMath::Sqrt(1.f-FMath::Square(.5f))+60.f;
-    const float BuildingX=L.CentralHill ? 0:Waterfront ?
-        FMath::Max3(-RadiusX*.5f,-SideRoom,WaterfrontOuterAtEnd+900.f+W*.5f):
+    const float BuildingX=(Bank || L.CentralHill) ? 0:Waterfront ?
+        FMath::Max3(-RadiusX*(Lake ? .42f:.5f),-SideRoom,WaterfrontOuterAtEnd+900.f+W*.5f):
         -FMath::Min3(RadiusX*.32f,1500.f,SideRoom);
     L.BuildingFloors=Geometry.RandRange(V.MinFloors,V.MaxFloors);
     L.CentralBuildingSize={W,D,L.BuildingFloors*Stride};
-    L.HillHeight=FMath::Min(320.f,Radius*.065f);L.HillFalloff=FMath::Max(650.f,Radius*.38f);L.HillPlateau=Radius*.10f;
+    L.HillHeight=Bank ? 0.f:Safehouse ? FMath::Min(140.f,Radius*.035f):FMath::Min(320.f,Radius*.065f);L.HillFalloff=FMath::Max(650.f,Radius*.38f);L.HillPlateau=Radius*.10f;
     const float HillX=FMath::Min(RadiusX-250,FMath::Max(RadiusX*.48f,BuildingX+W*.5f+180+L.HillPlateau+200));
     L.HillCenter={L.CentralHill ? 0:HillX,0,0};
     constexpr float FloorThickness=5;
     const float Grade=L.CentralHill ? L.HillHeight:0;
     const float Base=Grade+FloorThickness;
-    const bool CourtyardPool=L.CentralHill && Radius>=2900 &&
-        (HashCombineFast(uint32(Choice),0x504f4f4cu)&4)!=0;
-    const bool RoofPool=L.CrossingRule==EERCrossingRule::OpenYard && L.CentralHill && !CourtyardPool;
     const float RoofPoolHalfX=L.BuildingFloors==2 ? 120.f:150.f;
     const float RoofPoolHalfY=L.BuildingFloors==2 ? 180.f:250.f;
     const float RoofPoolLocalX=HallX+130.f;
@@ -81,6 +101,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     };
     auto Mate=[](FVector P){return FVector(P.X,-P.Y,P.Z);};
     // Villa-local rectangle on one storey, furnished with its mirrored mate.
+    const auto RoomKind=Bank ? EERInteriorKind::BackRoom:EERInteriorKind::Home;
     auto Interior=[&](FVector2D Min,FVector2D Max,float FloorZ,EERInteriorKind Kind,uint8 Walls,TArray<FVector> Doors={})
     {
         if(Max.X-Min.X<260 || Max.Y-Min.Y<260)return;
@@ -102,7 +123,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     };
     auto Append=[](TArray<FVector>& Path,const TArray<FVector>& Leg)
     {for(const auto& Point:Leg)if(Path.IsEmpty() || !Path.Last().Equals(Point,.01))Path.Add(Point);};
-    const float DoorY=-D*.5f+180,StairX=HallX-200,StairStart=-200.f,StairEnd=200.f;
+    const float DoorY=-D*.5f+180,StairX=MinI+130,StairStart=-200.f,StairEnd=200.f;
     // Alpha spawns at negative Y. Alternate which team approaches the low end
     // without consuming the geometry stream or changing the shared stairwell.
     const float StairDirection=(HashCombineFast(uint32(Seed),0x53544149u)&1u)!=0 ? 1.f:-1.f;
@@ -113,6 +134,21 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     const float RoofStairExtension=RoofPool ? 125.f:0.f;
     const float WaterfrontShoreX=BuildingX+FMath::Min(OuterMin+240.f,HallX-150.f);
     const FBox2D Hole({StairX-90,StairStart-20},{StairX+90,StairEnd+20});
+    const float WingStairY=Spiral ? -720.f:-680.f;
+    const float SpiralX=L.CentralShape==4 ? -500.f:500.f;
+    const float TowardHall=SpiralX<0 ? 1.f:-1.f;
+    const FBox2D WingHole=Spiral ? FBox2D({SpiralX-205,WingStairY-205},{SpiralX+205,WingStairY+205}):
+        FBox2D({60,WingStairY-90},{500,WingStairY+90});
+    const bool EastPatio=L.CentralShape==4;
+    const float PatioSide=EastPatio ? MaxI:MinI,Outward=EastPatio ? 1.f:-1.f;
+    const float PatioDoorY=-145.f;
+    auto AddWingPath=[&](TArray<FVector> Path)
+    {
+        for(auto& Point:Path)Point+=L.CentralBuildingCenter;
+        L.RoomAccessRoutes.Add(Path);
+        for(auto& Point:Path)Point=Mate(Point);
+        L.RoomAccessRoutes.Add(MoveTemp(Path));
+    };
     FBox2D RoofHole=Hole;
     RoofHole.Max.Y+=RoofStairExtension;
     RoofHole.Min.Y-=RoofStairExtension;
@@ -140,11 +176,11 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     for(int32 J=0;J<2;++J)for(int32 I=0;I<NX;++I)
         Occupied[J*NX+I]=(X[I]+X[I+1])*.5f>Footprints[J].Min.X-.01 && (X[I]+X[I+1])*.5f<Footprints[J].Max.X+.01 ? 1:0;
     // The upper facade sits behind the edge of the ground-floor slab.
-    constexpr float TerraceDepth=240;
+    const float TerraceDepth=Spiral ? 140.f:240.f;
     int32 TerraceBay=INDEX_NONE;
     for(int32 I=0;I<NX;++I)
         if(Occupied[I] && (TerraceBay==INDEX_NONE || X[I+1]-X[I]>X[TerraceBay+1]-X[TerraceBay]))TerraceBay=I;
-    auto Wall=[&](bool AlongX,float At,float Lo,float Hi,float FloorZ,bool Door,bool Front=false)
+    auto Wall=[&](bool AlongX,float At,float Lo,float Hi,float FloorZ,bool Door,bool Front=false,TOptional<float> DoorCenter={})
     {
         if(Hi-Lo<1)return;
         auto Part=[&](float A,float B,float Bottom,float Top,EERBlockMaterial Material=EERBlockMaterial::Concrete)
@@ -155,9 +191,10 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
         const bool Window=!Door && Hi-Lo>=(Front && Waterfront ? 320.f:450.f);
         if(Door || Window)
         {
-            const float Center=Door && !AlongX ? DoorY:(Lo+Hi)*.5f;
+            const float Center=DoorCenter.Get(Door && !AlongX ? DoorY:(Lo+Hi)*.5f);
             const float Half=Door ? 120 : Front ? FMath::Min(300.f,(Hi-Lo)*.37f) : FMath::Min(160.f,(Hi-Lo)*.32f);
-            const float Sill=Door ? 0 : Front ? 30 : 85;
+            const bool GroundWindow=Window && FloorZ==0;
+            const float Sill=Door ? 0 : GroundWindow ? 110 : Front ? 30 : 85;
             const float Head=Door ? 240 : Front ? 270 : 245;
             Part(Lo,Center-Half,0,300);
             Part(Center+Half,Hi,0,300);
@@ -165,7 +202,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
             Part(Center-Half,Center+Half,Head,300);
             if(Window)
             {
-                const int32 Panes=Front ? FMath::CeilToInt32(2*Half/200) : 1;
+                const int32 Panes=GroundWindow ? FMath::CeilToInt32(2*Half/55) : Front ? FMath::CeilToInt32(2*Half/200) : 1;
                 const float Left=Center-Half,Pitch=2*Half/Panes;
                 for(int32 Pane=0;Pane<Panes;++Pane)
                 {
@@ -179,6 +216,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
         if(L.BuildingFloors==1)
             BuildingBox(AlongX ? FVector((Lo+Hi)*.5f,At,L.BuildingFloors*Stride+50):FVector(At,(Lo+Hi)*.5f,L.BuildingFloors*Stride+50),AlongX ? FVector(Hi-Lo,20,100):FVector(20,Hi-Lo,100),MainMaterial);
     };
+    const uint32 FirstPlan=HashCombineFast(uint32(Choice),0x524f4f4du)%3u;
     for(int32 Floor=0;Floor<L.BuildingFloors;++Floor)
     {
         const float Z=Floor*Stride;
@@ -186,7 +224,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
         const bool StairAbove=Floor+1<L.BuildingFloors || PoolRoof;
         const float Rise=Stride+(PoolRoof ? RoofRise:0);
         const float StairFinish=StairTopY+(PoolRoof ? StairDirection*RoofStairExtension:0);
-        const FBox2D& DeckHole=PoolRoof ? RoofHole:Hole;
+        const FBox2D& DeckHole=WingVilla ? WingHole:PoolRoof ? RoofHole:Hole;
         if(Waterfront && Floor==0)
         {
             Wall(true,Y[0]+10,OuterMin,HallX-120,Z,false,true);
@@ -201,26 +239,42 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
             {
                 const bool TerraceDoor=Floor==1 && J==0 && I==TerraceBay;
                 const float Edge=J==0 ? FrontY : Y[J];
+                const float BayCenter=(X[I]+X[I+1])*.5f+(TerraceDoor && Spiral ? TowardHall*95:0.f);
                 if(!Waterfront || Floor!=0 || J!=0)
-                    Wall(true,Edge+10,X[I],X[I+1],Z,TerraceDoor,J==0);
+                    Wall(true,Edge+10,X[I],X[I+1],Z,TerraceDoor,J==0,BayCenter);
                 if(TerraceDoor)
                 {
-                    const float DoorX=BuildingX+(X[I]+X[I+1])*.5f;
-                    TArray<FVector> Terrace{{DoorX,Edge-130,Base+Z+100},{DoorX,Edge+65,Base+Z+100}};
+                    const float DoorX=BuildingX+BayCenter;
+                    TArray<FVector> Terrace{{DoorX,Edge-(Spiral ? 65.f:130.f),Base+Z+100},{DoorX,Edge+65,Base+Z+100}};
                     L.RoomAccessRoutes.Add(Terrace);for(auto& Point:Terrace)Point=Mate(Point);L.RoomAccessRoutes.Add(Terrace);
                 }
             }
-            if(Top)Wall(true,Y[J+1]-10,X[I],X[I+1],Z,false);
+            if(Top)
+            {
+                const bool RecessDoor=WingVilla && (Floor==0 || (Spiral && Floor==1)) &&
+                    (EastPatio ? X[I]>=MaxI:X[I+1]<=MinI);
+                Wall(true,Y[J+1]-10,X[I],X[I+1],Z,RecessDoor);
+            }
             const float Lo=(J==0 ? FrontY : Y[J])+(Bottom ? 20:0),Hi=Y[J+1]-(Top ? 20:0);
-            if(I==0 || !Occupied[J*NX+I-1])Wall(false,X[I]+10,Lo,Hi,Z,Floor==0 && J==0 && FMath::IsNearlyEqual(X[I],OuterMin));
-            if(I==NX-1 || !Occupied[J*NX+I+1])Wall(false,X[I+1]-10,Lo,Hi,Z,false);
+            if(I==0 || !Occupied[J*NX+I-1])
+            {
+                const bool PatioEntry=Spiral && !EastPatio && J==1 && Floor<=1;
+                Wall(false,X[I]+10,Lo,Hi,Z,PatioEntry || (Floor==0 && J==0 && FMath::IsNearlyEqual(X[I],OuterMin)),
+                    false,PatioEntry ? TOptional<float>(PatioDoorY):TOptional<float>());
+            }
+            if(I==NX-1 || !Occupied[J*NX+I+1])
+            {
+                const bool PatioEntry=Spiral && EastPatio && J==1 && Floor<=1;
+                Wall(false,X[I+1]-10,Lo,Hi,Z,PatioEntry,false,PatioEntry ? TOptional<float>(PatioDoorY):TOptional<float>());
+            }
         }
+        const int32 FloorPlan=(int32(FirstPlan)+Floor)%3;
         // A side room beside the circulation spine, with a full-width doorway.
-        if(OuterMax-HallX>=300)
+        if(!WingVilla && OuterMax-HallX>=300)
         {
             const float At=HallX+(OuterMax-HallX)*.55f;
             const float Lo=FrontY+40,Hi=-Band-20;
-            if(OuterMax-HallX>=420 && Hi-Lo>350 &&
+            if(FloorPlan!=1 && OuterMax-HallX>=420 && Hi-Lo>350 &&
                 (Floor!=1 || FMath::Abs(At-(X[TerraceBay]+X[TerraceBay+1])*.5f)>45))
             {
                 const float Gap=(Lo+Hi)*.5f;
@@ -228,37 +282,110 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
                 BuildingBox({At,(Gap+110+Hi)*.5f,Z+150},{10,Hi-Gap-110,300},EERBlockMaterial::Drywall);
                 BuildingBox({At,Gap,Z+270},{10,220,60},EERBlockMaterial::Drywall);
                 TArray<FVector> Room{{BuildingX+At-120,Gap,Base+Z+100},{BuildingX+At+120,Gap,Base+Z+100}};L.RoomAccessRoutes.Add(Room);for(auto& P:Room)P=Mate(P);L.RoomAccessRoutes.Add(Room);
-                Interior({At+8,Lo},{OuterMax-24,Hi+12},Z,EERInteriorKind::Home,1|2|8,{{At,Gap,Z}});
+                Interior({At+8,Lo},{OuterMax-24,Hi+12},Z,RoomKind,1|2|8,{{At,Gap,Z}});
             }
+            if(FloorPlan==1)
+                Interior({HallX+110,Lo},{OuterMax-24,Hi+12},Z,RoomKind,2);
             if(Hi-Lo>250)
                 BuildingBox({OuterMax-90,Lo+95,Z+45},{100,70,90},EERBlockMaterial::Wood);
         }
-        // A second room on every level has an open doorway and two low
-        // furnishings. The central passage and stair approach stay clear.
-        const float RoomAt=HallX+FMath::Min(230.f,(MaxI-HallX)*.55f);
-        const float RoomLo=-Band+20,RoomHi=-20,RoomDoor=-Band*.5f;
-        if(RoomAt+125<MaxI && RoomDoor-110>RoomLo && RoomDoor+110<RoomHi)
+        // Enclose the east wing from the hall to the facade. The outer shell can
+        // step at Band; keep the return inside both the jamb and facade faces.
+        const float RoomAt=HallX+(FloorPlan==2 ? 85.f:105.f);
+        const float East=MaxI-20,RoomLo=-Band+25;
+        const float RoomDoor=RoomLo*(FloorPlan==1 ? .58f:.46f);
+        constexpr float HalfDoor=65;
+        const float JambA=RoomDoor-HalfDoor,JambB=RoomDoor+HalfDoor;
+        BuildingBox({RoomAt,(RoomLo+JambA)*.5f,Z+150},{10,JambA-RoomLo,300},EERBlockMaterial::Drywall);
+        BuildingBox({RoomAt,JambB*.5f,Z+150},{10,-JambB,300},EERBlockMaterial::Drywall);
+        BuildingBox({RoomAt,RoomDoor,Z+262.5f},{10,2*HalfDoor,75},EERBlockMaterial::Drywall);
+
+        const float West=RoomAt+5,Width=East-West,RoomCenterX=(West+East)*.5f;
+        BuildingBox({RoomCenterX,RoomLo+5,Z+150},{Width,10,300},EERBlockMaterial::Drywall);
+        if(FloorPlan==0)
+            BuildingBox({RoomCenterX,0,Z+150},{Width,10,300},EERBlockMaterial::Drywall,false,false);
+        else if(FloorPlan==1)
         {
-            BuildingBox({RoomAt,(RoomLo+RoomDoor-110)*.5f,Z+150},
-                {10,RoomDoor-110-RoomLo,300},EERBlockMaterial::Drywall);
-            BuildingBox({RoomAt,(RoomDoor+110+RoomHi)*.5f,Z+150},
-                {10,RoomHi-RoomDoor-110,300},EERBlockMaterial::Drywall);
-            BuildingBox({RoomAt,RoomDoor,Z+270},{10,220,60},EERBlockMaterial::Drywall);
-            BuildingBox({MaxI-85,RoomLo+85,Z+45},{110,70,90},EERBlockMaterial::Wood);
-            const float TableX=MaxI-90,TableY=-85;
-            BuildingBox({TableX,TableY,Z+74},{120,70,2},EERBlockMaterial::Wood,false,true,true);
-            for(float LegX:{-50.f,50.f})for(float LegY:{-25.f,25.f})
-                BuildingBox({TableX+LegX,TableY+LegY,Z+36.5f},
-                    {8,8,73},EERBlockMaterial::Wood);
-            TArray<FVector> Room{{BuildingX+RoomAt-90,RoomDoor,Base+Z+100},
-                                 {BuildingX+RoomAt+90,RoomDoor,Base+Z+100}};
-            L.RoomAccessRoutes.Add(Room);for(auto& P:Room)P=Mate(P);L.RoomAccessRoutes.Add(Room);
-            Interior({RoomAt+8,RoomLo},{MaxI-24,RoomHi-20},Z,EERInteriorKind::Home,2|8,{{RoomAt,RoomDoor,Z}});
-            L.FeatureNames.AddUnique(TEXT("VillaInteriorRooms"));
+            const float Leaf=(Width-2*HalfDoor)*.5f;
+            for(float At:{West+Leaf*.5f,East-Leaf*.5f})
+                BuildingBox({At,0,Z+150},{Leaf,10,300},EERBlockMaterial::Drywall,false,false);
+            BuildingBox({RoomCenterX,0,Z+262.5f},{2*HalfDoor,10,75},EERBlockMaterial::Drywall,false,false);
+            L.RoomAccessRoutes.Add({{BuildingX+RoomCenterX,-65,Base+Z+100},{BuildingX+RoomCenterX,65,Base+Z+100}});
         }
-        // The entrance side of each storey is a lounge around the hall and the stairwell.
-        Interior({OuterMin+24,FrontY+24},{HallX-110,-Band-4},Z,EERInteriorKind::Home,1|8,{{OuterMin,DoorY,Z}});
-        Interior({MinI+24,-Band+4},{StairX-110,-40},Z,EERInteriorKind::Home,8);
+        TArray<FVector> Room{{BuildingX+RoomAt-65,RoomDoor,Base+Z+100},
+                             {BuildingX+RoomAt+75,RoomDoor,Base+Z+100}};
+        L.RoomAccessRoutes.Add(Room);for(auto& P:Room)P=Mate(P);L.RoomAccessRoutes.Add(Room);
+        TArray<FVector> Doors{{RoomAt,RoomDoor,Z}};
+        if(Spiral && EastPatio && Floor<=1)Doors.Add({PatioSide,PatioDoorY,Z});
+        if(FloorPlan==1)Doors.Add({RoomCenterX,0,Z});
+        Interior({West+3,RoomLo+13},{East-3,-10},Z,RoomKind,1|2|(FloorPlan==0 ? 4:0),Doors);
+        BuildingBox({Spiral && EastPatio ? West+65:East-65,RoomLo+77,Z+45},{100,60,90},EERBlockMaterial::Wood);
+        const float TableX=East-45,TableY=Spiral && EastPatio ? RoomLo+85:-170;
+        BuildingBox({TableX,TableY,Z+74},{70,120,2},EERBlockMaterial::Wood,false,true,true);
+        for(float LegX:{-25.f,25.f})for(float LegY:{-50.f,50.f})
+            BuildingBox({TableX+LegX,TableY+LegY,Z+36.5f},{8,8,73},EERBlockMaterial::Wood);
+        L.FeatureNames.AddUnique(TEXT("VillaInteriorRooms"));
+        if(!WingVilla)Interior({OuterMin+24,FrontY+24},{HallX-110,-Band-4},Z,RoomKind,1|8,{{OuterMin,DoorY,Z}});
+        if(WingVilla)
+        {
+            const float RecessX=(PatioSide+(EastPatio ? OuterMax:OuterMin))*.5f;
+            // A room at the courtyard end of each wing opens into the hall.
+            const float FrontFace=FrontY+20,BackFace=-Band-20;
+            const float PortalY=Floor==0 ? DoorY:(FrontFace+BackFace)*.5f;
+            constexpr float PortalHalf=80;
+            for(const FVector2D& Span:{FVector2D(FrontFace,PortalY-PortalHalf),FVector2D(PortalY+PortalHalf,BackFace)})
+                BuildingBox({PatioSide,(Span.X+Span.Y)*.5,Z+150},{10,Span.Y-Span.X,300},EERBlockMaterial::Drywall);
+            BuildingBox({PatioSide,PortalY,Z+265},{10,PortalHalf*2,70},EERBlockMaterial::Drywall);
+            AddWingPath({{PatioSide-65,PortalY,Z+100},{PatioSide+65,PortalY,Z+100}});
+            const float FarEdge=EastPatio ? OuterMax:OuterMin;
+            Interior({FMath::Min(FarEdge,PatioSide)+25,FrontFace+5},
+                {FMath::Max(FarEdge,PatioSide)-25,BackFace-5},Z,RoomKind,2,
+                {{PatioSide,PortalY,Z},{FarEdge,DoorY,Z},{RecessX,-Band,Z}});
+            if(Floor==0 || (Floor==1 && Spiral))
+            {
+                AddWingPath({{RecessX,-Band-65,Z+100},{RecessX,-Band+75,Z+100}});
+                if(Spiral)
+                {
+                    AddWingPath({{PatioSide-Outward*60,PatioDoorY,Z+100},{PatioSide+Outward*75,PatioDoorY,Z+100}});
+                    if(Floor==0)
+                        AddWingPath({{RecessX,-Band+75,Z+100},{PatioSide+Outward*75,PatioDoorY,Z+100}});
+                }
+            }
+            if(Floor==0)
+            {
+                const float FootX=Spiral ? SpiralX+TowardHall*275:560;
+                const float FootY=Spiral ? WingStairY+70:WingStairY;
+                AddWingPath({{OuterMin-65,DoorY,100},{FootX,DoorY,100},{FootX,FootY,100}});
+                if(Gallery)AddWingPath({{RecessX,-Band+75,100},{RecessX,Bank ? -120.f:0.f,100}});
+            }
+            if(Spiral && Floor==1)
+            {
+                // An L-shaped balcony links the two doors while leaving the patio open.
+                AddWingPath({{RecessX,-Band+75,Z+100},{PatioSide+Outward*75,-Band+75,Z+100},
+                    {PatioSide+Outward*75,PatioDoorY,Z+100}});
+                const float BalconyWidth=FMath::Abs(RecessX-PatioSide)+80;
+                const float End=PatioDoorY+95,Run=End-(-Band+150);
+                BuildingBox({PatioSide+Outward*BalconyWidth*.5f,-Band+75,Z-10},{BalconyWidth,150,20},MainMaterial,true,true,true);
+                BuildingBox({PatioSide+Outward*75,End-Run*.5f,Z-10},{150,Run,20},MainMaterial,true,true,true);
+                // Open balusters preserve the view onto the uncovered diagonal.
+                auto Railing=[&](float X0,float Y0,float X1,float Y1)
+                {
+                    const FVector2D A(PatioSide+Outward*X0,Y0),B(PatioSide+Outward*X1,Y1);
+                    const FVector2D Delta=B-A;
+                    BuildingBox(FVector((A+B)*.5,Z+96),{FMath::Max(8.,FMath::Abs(Delta.X)),
+                        FMath::Max(8.,FMath::Abs(Delta.Y)),8},EERBlockMaterial::Metal,true);
+                    const int32 Posts=FMath::CeilToInt32(Delta.Size()/48.);
+                    for(int32 I=0;I<Posts;++I)
+                        BuildingBox(FVector(A+Delta*((I+.5)/Posts),Z+46),{8,8,92},EERBlockMaterial::Metal,true);
+                };
+                Railing(BalconyWidth-5,-Band,BalconyWidth-5,-Band+150);
+                Railing(150,-Band+145,BalconyWidth-10,-Band+145);
+                Railing(145,-Band+150,145,End);
+                Railing(0,End-5,140,End-5);
+            }
+            if(Gallery && Floor==1)
+                AddWingPath({{0,WingStairY,Z+100},{0,0,Z+100}});
+        }
         // Deck rectangles partition the union and subtract the actual stairwell.
         for(const auto& Rect:Footprints)
         {
@@ -295,7 +422,56 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
                 L.CentralCeilingMounts.Add(Mate(Fixture));
             }
         }
-        if(StairAbove)
+        if(StairAbove && WingVilla)
+        {
+            TArray<FVector> Flight;
+            const FVector Origin=L.CentralBuildingCenter+FVector(0,0,Z);
+            if(Spiral)
+            {
+                Flight.Add(Origin+FVector(SpiralX+TowardHall*275,WingStairY+70,100));
+                BuildingBox({SpiralX,WingStairY,Z+160},{30,30,320},EERBlockMaterial::Metal,true);
+                for(int32 Step=0;Step<16;++Step)
+                {
+                    const float Theta=FMath::DegreesToRadians(45.f+270.f*Step/15.f);
+                    const FVector Radial(TowardHall*FMath::Cos(Theta),FMath::Sin(Theta),0);
+                    const FVector Hub(SpiralX,WingStairY,Z);
+                    if(Step==0 || Step==15)
+                    {
+                        // Extend the end treads to the straight edge of the slab opening.
+                        BuildingBox(Hub+FVector(TowardHall*117.5f,Step==0 ? 70:-70,Step*20+10),
+                            {175,75,20},EERBlockMaterial::Metal,true,true,true);
+                    }
+                    else
+                    {
+                        auto& Tread=BuildingBox(Hub+Radial*82+FVector(0,0,Step*20+10),
+                            {118,45,20},EERBlockMaterial::Metal,true,true,true);
+                        Tread.RotationYaw=Radial.Rotation().Yaw;
+                    }
+                    Flight.Add(L.CentralBuildingCenter+Hub+Radial*100+FVector(0,0,(Step+1)*20+100));
+                }
+                for(float Side:{-1.f,1.f})
+                    BuildingBox({SpiralX,WingStairY+Side*210,Z+370},{410,8,100},EERBlockMaterial::Glass).Anchored=true;
+                BuildingBox({SpiralX-TowardHall*210,WingStairY,Z+370},{8,410,100},EERBlockMaterial::Glass).Anchored=true;
+                Flight.Add(Origin+FVector(SpiralX+TowardHall*275,WingStairY-70,420));
+                L.FeatureNames.AddUnique(TEXT("VillaSpiralPatio"));
+            }
+            else
+            {
+                Flight.Add(Origin+FVector(560,WingStairY,100));
+                for(int32 Step=0;Step<16;++Step)
+                {
+                    const float At=480-(Step+.5f)*25;
+                    BuildingBox({At,WingStairY,Z+Step*20+10},{25,150,20},EERBlockMaterial::Metal,true,true,true);
+                    Flight.Add(Origin+FVector(At,WingStairY,(Step+1)*20+100));
+                }
+                for(float Side:{-1.f,1.f})
+                    BuildingBox({280,WingStairY+Side*96,Z+370},{440,10,100},EERBlockMaterial::Glass).Anchored=true;
+                Flight.Add(Origin+FVector(0,WingStairY,420));
+                L.FeatureNames.AddUnique(TEXT("VillaTwinGallery"));
+            }
+            AddPairedStair(MoveTemp(Flight));
+        }
+        else if(StairAbove)
         {
             TArray<FVector> Stair{{BuildingX+StairX,StairBottomY-StairDirection*60,Base+Z+100}};
             for(int32 Step=0;Step<FMath::RoundToInt32(Rise/20.f);++Step)
@@ -314,7 +490,9 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
                 }
                 Stair.Add({BuildingX+StairX,At,Base+Z+Top+120});
             }
-            Stair.Add({BuildingX+StairX,StairFinish+StairDirection*100,Base+Z+Rise+100});
+            // Keep the roof landing on the inner slab even when the next wing steps inward.
+            const float LandingRun=FMath::Min(100.f,Band-FMath::Abs(StairFinish)-15);
+            Stair.Add({BuildingX+StairX,StairFinish+StairDirection*LandingRun,Base+Z+Rise+100});
             L.StairRoutes.Add(MoveTemp(Stair));
             L.FeatureNames.AddUnique(TEXT("VillaSingleStair"));
             L.FeatureNames.AddUnique(TEXT("VillaSlopedGlassGuard"));
@@ -333,7 +511,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
                 Rail.VisualOnly=true;
                 L.FixedPieces.Add(Rail);
             }
-            // One central glazed stairwell, with one ramp per storey.
+            // Glass guards follow the stairwell opening on the landing.
             for(float SideX:{-1.f,1.f})
                 BuildingBox({StairX+SideX*100,0,Z+Rise+50},
                     {20,float(DeckHole.GetSize().Y),100},EERBlockMaterial::Glass,false,false).Anchored=true;
@@ -362,7 +540,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
         if(FrontStairs || SideStairs)
         {
             const FVector2D Landing=FrontStairs ? FVector2D(BuildingX+AccessX,Y[0]):
-                FVector2D(BuildingX+OuterMax,Y[0]+130);
+                FVector2D(BuildingX+OuterMax,Y[0]+(Spiral ? TerraceDepth*.5f:130.f));
             const FVector2D Out=FrontStairs ? FVector2D(0,-1):FVector2D(1,0);
             TArray<FVector> Flight{FVector(Landing-Out*65,Base+Stride+100)};
             for(int32 Step=0;Step<32;++Step)
@@ -397,9 +575,37 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
         for(const auto& Point:{BasePoint,Mate(BasePoint)})
             L.Ladders.Add({FTransform(Point),DeckHeight+5,DeckHeight});
     };
+    if(Bank)RoofLadder({BuildingX+MaxI+14,-Band*.5f,Base},L.CentralBuildingSize.Z,EERBlockMaterial::Metal);
+    if(Safehouse)
+    {
+        const float Deck=L.CentralBuildingSize.Z,RungY=-Band-110;
+        RoofLadder({BuildingX+OuterMax+14,RungY,Base},Deck,EERBlockMaterial::Metal);
+        const float RoofZ=Base+Deck+100,LookoutX=BuildingX+CommonMax-90;
+        TArray<FVector> RoofPath{{BuildingX+OuterMax-86,RungY,RoofZ}};
+        RoofPath.AddUnique({LookoutX,RungY,RoofZ});
+        // Four ordinary risers give the observer clearance over the far roof edge
+        // even on the shortest lots. Both landings stop short of the midline.
+        RoofPath.Add({LookoutX,-335,RoofZ});
+        float Front=-260;
+        for(int32 Step=1;Step<=4;++Step)
+        {
+            const float Rise=Step*20.f,Run=Step==4 ? 120.f:40.f;
+            const float At=Front+Run*.5f;
+            BuildingBox({LookoutX-BuildingX,At,Deck+Rise*.5f},{150,Run,Rise},EERBlockMaterial::Concrete,true,true,true);
+            RoofPath.Add({LookoutX,At,RoofZ+Rise+18});
+            Front+=Run;
+        }
+        RoofPath.Add({LookoutX,-65,RoofZ+80});
+        L.RooftopRoutes.Add(RoofPath);
+        for(auto& Point:RoofPath)Point=Mate(Point);
+        L.RooftopRoutes.Add(MoveTemp(RoofPath));
+    }
     // Enterable secondary buildings flank the lateral hill, with level pads.
     float FlankX=L.CentralHill ? BuildingX+W*.5f+800:RadiusX*.48f;
-    if(!L.CentralHill)
+    const bool AlternateFlank=Bank || ((T.SizingTeamSize==3 || Safehouse) && HashCombineFast(uint32(Choice),0x464c414eu)%3u!=0);
+    const bool ScreenedFlank=AlternateFlank && L.CentralHill;
+    if(ScreenedFlank)FlankX=Safehouse ? FMath::Min(FlankX+550,RadiusX*.84f):FlankX+550;
+    if(!L.CentralHill && !Bank)
     {
         const int32 Pairs=T.SizingTeamSize<3 ? 1:1+int32(HashCombineFast(uint32(Choice),0x484f5553u)&1u);
         const float HouseX=RadiusX*(T.SizingTeamSize==1 ? .60f:.55f);
@@ -423,7 +629,20 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
                 L.TownBuildings.Add(FBox(C-FVector(HW*.5f,HD*.5f,0),C+FVector(HW*.5f,HD*.5f,RoofHeight)));
             }
             Box({HouseX+HW*.5f-10,HouseY,H+150},{20,HD-40,300},HouseMaterial);
-            for(float Sign:{-1.f,1.f})Box({HouseX,HouseY+Sign*(HD*.5f-10),H+150},{HW,20,300},HouseMaterial);
+            const bool ThroughHouse=AlternateFlank && I==0;
+            for(float Sign:{-1.f,1.f})
+            {
+                const float EndY=HouseY+Sign*(HD*.5f-10);
+                if(!ThroughHouse)
+                {
+                    Box({HouseX,EndY,H+150},{HW,20,300},HouseMaterial);
+                    continue;
+                }
+                const float JambWidth=(HW-200)*.5f;
+                for(float EndSide:{-1.f,1.f})
+                    Box({HouseX+EndSide*(100+JambWidth*.5f),EndY,H+150},{JambWidth,20,300},HouseMaterial);
+                Box({HouseX,EndY,H+270},{200,20,60},HouseMaterial);
+            }
             for(float Sign:{-1.f,1.f})Box({HouseX-HW*.5f+10,HouseY+Sign*(HD+140)*.25f,H+150},{20,(HD-220)*.5f,300},HouseMaterial);
             Box({HouseX-HW*.5f+10,HouseY,H+270},{20,180,60},HouseMaterial);
             Box({HouseX,HouseY,H+300+RoofThickness*.5f},{HW,HD,RoofThickness},HouseMaterial,false,true,true);
@@ -445,9 +664,20 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
                 HouseMaterial==EERBlockMaterial::Wood ? EERBlockMaterial::Wood:EERBlockMaterial::Metal);
             TArray<FVector> Entry{{HouseX-HW*.5f-100,HouseY,H+100},{HouseX,HouseY,H+100}};L.RoomAccessRoutes.Add(Entry);for(auto& P:Entry)P=Mate(P);L.RoomAccessRoutes.Add(Entry);
             {
-                // Outbuildings read as stores, kitchens or offices around their single doorway.
+                // Reserve every entrance before the room is furnished.
                 FERLayoutInterior Space;Space.Frame=FTransform(FVector(Center,H));Space.Half={HW*.5f-24,HD*.5f-24};
                 Space.Kind=EERInteriorKind::BackRoom;Space.Height=300;Space.Doors.Add({HouseX-HW*.5f,HouseY,H});
+                if(ThroughHouse)
+                {
+                    const FVector Near(HouseX,HouseY-HD*.5f,H),Far(HouseX,HouseY+HD*.5f,H);
+                    Space.Doors.Add(Near);
+                    Space.Doors.Add(Far);
+                    TArray<FVector> Passage{Near+FVector(0,-100,100),FVector(Center,H+100),Far+FVector(0,100,100)};
+                    L.RoomAccessRoutes.Add(Passage);
+                    for(auto& Point:Passage)Point=Mate(Point);
+                    L.RoomAccessRoutes.Add(MoveTemp(Passage));
+                    L.FeatureNames.AddUnique(TEXT("FlankThroughHouse"));
+                }
                 AddInteriorPair(L,MoveTemp(Space),true);
             }
             FlankX=FMath::Min(FlankX,(BuildingX+FMath::Max(MaxI,OuterMax)+HouseX-HW*.5f)*.5f);
@@ -457,29 +687,39 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     const bool RailingDivision=L.CrossingRule==EERCrossingRule::FencedCrossings;
     const float FlankGround=CentralGroundHeight(L,{FlankX,0});
     constexpr float AnnexHalfWidth=240,AnnexHalfDepth=350;
-    if(WallDivision || RailingDivision)
-        L.TerrainPads.Add(FBox(FVector(FlankX-AnnexHalfWidth-50,-AnnexHalfDepth-90,FlankGround),
-                              FVector(FlankX+AnnexHalfWidth+50,AnnexHalfDepth+90,FlankGround)));
+    TArray<float> AnnexCenters;
     if(RailingDivision)
     {
+        AnnexCenters.Add(FlankX);
+        if(Bank)AnnexCenters.Add(-FlankX);
+    }
+    auto LevelCrossing=[&](float CenterX)
+    {
+        L.TerrainPads.Emplace(FVector(CenterX-AnnexHalfWidth-50,-AnnexHalfDepth-90,FlankGround),
+                              FVector(CenterX+AnnexHalfWidth+50,AnnexHalfDepth+90,FlankGround));
+    };
+    if(WallDivision)LevelCrossing(FlankX);
+    for(float CenterX:AnnexCenters)
+    {
+        LevelCrossing(CenterX);
         // The side walls continue the divider across the seam. Two rooms
         // connect the opposed ground entrances through an interior doorway.
         for(float Side:{-1.f,1.f})
         {
-            Box({FlankX+Side*(AnnexHalfWidth-10),0,FlankGround+150},
+            Box({CenterX+Side*(AnnexHalfWidth-10),0,FlankGround+150},
                 {20,2*AnnexHalfDepth,300},EERBlockMaterial::Brick,false,false);
-            Box({FlankX+Side*160,-AnnexHalfDepth+10,FlankGround+150},
+            Box({CenterX+Side*160,-AnnexHalfDepth+10,FlankGround+150},
                 {120,20,300},EERBlockMaterial::Brick);
-            Box({FlankX+Side*160,0,FlankGround+150},
+            Box({CenterX+Side*160,0,FlankGround+150},
                 {120,20,300},EERBlockMaterial::Brick,false,false);
         }
-        Box({FlankX,-AnnexHalfDepth+10,FlankGround+270},{200,20,60},EERBlockMaterial::Brick);
-        Box({FlankX,0,FlankGround+270},{200,20,60},EERBlockMaterial::Brick,false,false);
-        Box({FlankX,0,FlankGround+310},{2*AnnexHalfWidth,2*AnnexHalfDepth,20},EERBlockMaterial::Brick,false,false,true);
-        L.SecondaryStructures.Add({FTransform(FVector(FlankX,0,FlankGround)),{2*AnnexHalfWidth,2*AnnexHalfDepth,320},1,EERBlockMaterial::Brick,false,true});
-        RoofLadder({FlankX+AnnexHalfWidth+14,-180,FlankGround},320,EERBlockMaterial::Metal);
-        L.FeatureNames.Add(TEXT("RailingCrossingAnnex"));
+        Box({CenterX,-AnnexHalfDepth+10,FlankGround+270},{200,20,60},EERBlockMaterial::Brick);
+        Box({CenterX,0,FlankGround+270},{200,20,60},EERBlockMaterial::Brick,false,false);
+        Box({CenterX,0,FlankGround+310},{2*AnnexHalfWidth,2*AnnexHalfDepth,20},EERBlockMaterial::Brick,false,false,true);
+        L.SecondaryStructures.Add({FTransform(FVector(CenterX,0,FlankGround)),{2*AnnexHalfWidth,2*AnnexHalfDepth,320},1,EERBlockMaterial::Brick,false,true});
+        RoofLadder({CenterX+AnnexHalfWidth+14,-180,FlankGround},320,EERBlockMaterial::Metal);
     }
+    if(RailingDivision)L.FeatureNames.Add(TEXT("RailingCrossingAnnex"));
     // The shoreline is a chord. Terrain and the water surface share the arena perimeter.
     if(Waterfront)
     {
@@ -562,6 +802,31 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
         for(float CoverX=1000;CoverX<RadiusX-900;CoverX+=1600)CoverBands.Add({CoverX,CoverY});
     const int32 PairBudget=FMath::Clamp(FMath::CeilToInt32(PI*Radius*Radius/10000000.f),4,24);
     const float ApproachScreenY=FMath::Min(-RadiusY+(WaterfrontCover ? 1100.f:700.f),-D*.5f-180);
+    const FVector2D FlankStart(ScreenedFlank || Bank ? 650.f:-650.f,ApproachScreenY+100);
+    const FVector2D FlankApproach=WaterfrontCover ? FlankStart+FVector2D(0,150):FlankStart;
+    const float FlankTurnY=-D*.5f-180;
+    const FVector2D FlankTurn(FlankX,ScreenedFlank ? FMath::Min(FlankTurnY,-1390.f):FlankTurnY);
+    if(ScreenedFlank)
+    {
+        constexpr float BayY=-910,HalfLength=300,HalfWidth=135;
+        const float WallX=FlankX-HalfWidth+15;
+        const float Soffit=CentralGroundHeight(L,{WallX,BayY})+260;
+        // The villa-facing side meets the slab. Posts stay outside the walking lane.
+        for(int32 Section=-1;Section<=1;++Section)
+        {
+            const float SectionY=BayY+Section*200;
+            const float Bottom=FMath::Max(0.f,CentralGroundHeight(L,{WallX,SectionY})-35);
+            Box({WallX,SectionY,(Bottom+Soffit)*.5f},{30,200,Soffit-Bottom},EERBlockMaterial::Brick);
+        }
+        Box({FlankX,BayY,Soffit+10},{2*HalfWidth,2*HalfLength,20},EERBlockMaterial::Metal,true);
+        for(float End:{-1.f,1.f})
+        {
+            const FVector2D Post(FlankX+HalfWidth-10,BayY+End*(HalfLength-15));
+            const float Bottom=FMath::Max(0.f,CentralGroundHeight(L,Post)-25);
+            Box(FVector(Post,(Bottom+Soffit)*.5f),{20,20,Soffit-Bottom},EERBlockMaterial::Metal,true);
+        }
+        L.FeatureNames.Add(TEXT("ScreenedOuterFlank"));
+    }
     const float DryTurnY=FMath::Max(ApproachScreenY+100,-RadiusY*.68f);
     const TArray<FVector2D> DryApproach{{0,ApproachScreenY-100},{650,ApproachScreenY-100},
         {650,DryTurnY},{BuildingX+HallX,DryTurnY},{BuildingX+HallX,-300}};
@@ -591,6 +856,13 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
         const FBox CoverBounds(FVector(P-FVector2D(400),-1000),FVector(P+FVector2D(400),2000));
         for(int32 I=1;I<ClearApproach.Num();++I)
             Clear&=!FMath::LineBoxIntersection(CoverBounds,FVector(ClearApproach[I-1],100),FVector(ClearApproach[I],100),FVector(ClearApproach[I]-ClearApproach[I-1],0));
+        Clear&=!FMath::LineBoxIntersection(CoverBounds,FVector(FlankApproach,100),FVector(FlankTurn,100),FVector(FlankTurn-FlankApproach,0));
+        if(Bank)
+        {
+            Clear&=FMath::Abs(P.Y)>1000;
+            const FVector WestStart(-FlankApproach.X,FlankApproach.Y,100),WestTurn(-FlankTurn.X,FlankTurn.Y,100);
+            Clear&=!FMath::LineBoxIntersection(CoverBounds,WestStart,WestTurn,WestTurn-WestStart);
+        }
         if(!Clear)continue;
         PlacedCover.Add(P);++CoverPairs;
         const float H=CentralGroundHeight(L,P);
@@ -646,7 +918,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     {
         const bool Railing=L.CrossingRule==EERCrossingRule::FencedCrossings;
         TArray<float> Cuts{-RadiusX+30,BuildingX+MinI,BuildingX+MinI+20,BuildingX+MaxI-20,BuildingX+MaxI,RadiusX-30};
-        if(Railing){Cuts.Add(FlankX-AnnexHalfWidth);Cuts.Add(FlankX+AnnexHalfWidth);}
+        for(float CenterX:AnnexCenters){Cuts.Add(CenterX-AnnexHalfWidth);Cuts.Add(CenterX+AnnexHalfWidth);}
         const float PoolWest=PoolX-PoolHalfX-PoolRim,PoolEast=PoolX+PoolHalfX+PoolRim;
         if(CourtyardPool){Cuts.Add(PoolWest);Cuts.Add(PoolEast);}
         Cuts.Sort();
@@ -654,7 +926,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
         {
             const float A=Cuts[I-1],B=Cuts[I];if(B-A<1)continue;
             const float Mid=(A+B)*.5f;
-            if(Railing && FMath::Abs(Mid-FlankX)<AnnexHalfWidth)continue;
+            if(AnnexCenters.ContainsByPredicate([&](float CenterX){return FMath::Abs(Mid-CenterX)<AnnexHalfWidth;}))continue;
             if((Mid>BuildingX+MinI && Mid<BuildingX+MinI+20) || (Mid>BuildingX+MaxI-20 && Mid<BuildingX+MaxI))continue;
             const int32 Count=FMath::Max(1,FMath::CeilToInt32((B-A)/200));
             for(int32 J=0;J<Count;++J)
@@ -670,7 +942,8 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
                 {
                     const float Foundation=OverPool ? Grade:H;
                     Box({CX,0,Foundation+ERIndustrialFence::PlinthHeightCm*.5f},{Hi-Lo,12,ERIndustrialFence::PlinthHeightCm},EERBlockMaterial::Concrete,true,false);
-                    Box({CX,0,Foundation+ERIndustrialFence::PlinthHeightCm+ERIndustrialFence::ModuleHeightCm*.5f},{Hi-Lo,12,ERIndustrialFence::ModuleHeightCm},EERBlockMaterial::Metal,true,false).PawnBarrier=true;
+                    for(int32 Course=0;Course<(Bank ? 2:1);++Course)
+                        Box({CX,0,Foundation+ERIndustrialFence::PlinthHeightCm+ERIndustrialFence::ModuleHeightCm*(Course+.5f)},{Hi-Lo,12,ERIndustrialFence::ModuleHeightCm},EERBlockMaterial::Metal,true,false).PawnBarrier=true;
                 }
                 else
                     Box({CX,0,(DividerBase+DividerTop)*.5f},{Hi-Lo,40,DividerTop-DividerBase},EERBlockMaterial::Brick,false,false).Anchored=OverPool;
@@ -685,7 +958,8 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
         const FVector2D Start(FMath::Cos(A)*BoundaryRadiusX,FMath::Sin(A)*BoundaryRadiusY);
         const FVector2D End(FMath::Cos(B)*BoundaryRadiusX,FMath::Sin(B)*BoundaryRadiusY);
         const FVector2D P=(Start+End)*.5;const float H=CentralGroundHeight(L,P);
-        const float Length=FVector2D::Distance(Start,End)-.5f;
+        // Rectangular fence ends need extra clearance at the tight ends of an ellipse.
+        const float Length=FVector2D::Distance(Start,End)-(Safehouse ? 1.5f:.5f);
         const float Yaw=FMath::RadiansToDegrees(FMath::Atan2(End.Y-Start.Y,End.X-Start.X));
         const float WallBase=Waterfront ? FMath::Max(0.f,H):H;
         auto& Plinth=Box(FVector(P,(H+WallBase+100)*.5f),{Length,12,WallBase+100-H},EERBlockMaterial::Concrete,true);Plinth.RotationYaw=Yaw;
@@ -700,23 +974,31 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     }
     // Approach the west-facing side door around the front corner, rather than
     // tracing a straight north/south line through opposed facade openings.
+    const float ThroughX=BuildingX+HallX+(Spiral ? TowardHall*80:0.f);
     const float DoorOutside=BuildingX+OuterMin-120;
     const TArray<FVector2D> Approach{{0,ScreenY-100},{-ScreenHalf-150,ScreenY-100},{-ScreenHalf-150,ScreenY+100},
-        {DoorOutside,-D*.5f-180},{DoorOutside,DoorY},{BuildingX+OuterMin+160,DoorY},{BuildingX+HallX,DoorY}};
+        {DoorOutside,-D*.5f-180},{DoorOutside,DoorY},{BuildingX+OuterMin+160,DoorY},{ThroughX,DoorY}};
     const auto& EntryApproach=Waterfront ? DryApproach:Approach;
     TArray<FVector> North;
     for(int32 I=1;I<EntryApproach.Num();++I)Append(North,GroundPath(EntryApproach[I-1],EntryApproach[I]));
-    Append(North,GroundPath(EntryApproach.Last(),{BuildingX+HallX,-300}));
+    if(Spiral)
+    {
+        Append(North,GroundPath(EntryApproach.Last(),{ThroughX,-Band-40}));
+        Append(North,GroundPath({ThroughX,-Band-40},{BuildingX+HallX,-Band-40}));
+        Append(North,GroundPath({BuildingX+HallX,-Band-40},{BuildingX+HallX,-300}));
+    }
+    else Append(North,GroundPath(EntryApproach.Last(),{BuildingX+HallX,-300}));
     TArray<FVector> Through=North;
     Append(Through,GroundPath({BuildingX+HallX,-300},{BuildingX+HallX,300}));
     auto South=North;for(auto& P:South)P=Mate(P);Algo::Reverse(South);
     Append(Through,South);L.CrossingRoutes.Add(Through);Patrol=Through;
     // Follow the flank to the stairs or through the annex.
     TArray<FVector> Flank;
-    const FVector2D FlankStart(-ScreenHalf-150,ScreenY+100);
-    if(WaterfrontCover)Append(Flank,GroundPath(FlankStart,{-ScreenHalf-150,ScreenY+250}));
-    Append(Flank,GroundPath(WaterfrontCover ? FVector2D(-ScreenHalf-150,ScreenY+250):FlankStart,{FlankX,-D*.5f-180}));
-    Append(Flank,GroundPath({FlankX,-D*.5f-180},{FlankX,WallDivision ? WallStairStart-100:0.f}));
+    if(ScreenedFlank)
+        Append(Flank,GroundPath({FlankStart.X,ScreenY-100},FlankStart));
+    if(WaterfrontCover)Append(Flank,GroundPath(FlankStart,FlankApproach));
+    Append(Flank,GroundPath(FlankApproach,FlankTurn));
+    Append(Flank,GroundPath(FlankTurn,{FlankX,WallDivision ? WallStairStart-100:0.f}));
     if(WallDivision)
     {
         TArray<FVector> Flight{{FlankX,WallStairStart-100,FlankGround+100}};
@@ -737,6 +1019,12 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     Algo::Reverse(OtherFlank);
     if(WallDivision)L.CrossingRoutes.Add(MoveTemp(OtherFlank));
     else Append(Flank,OtherFlank);
+    if(Bank)
+    {
+        TArray<FVector> WestFlank=Flank;
+        for(auto& Point:WestFlank)Point.X=-Point.X; // Both Bank courts are level.
+        L.CrossingRoutes.Add(MoveTemp(WestFlank));
+    }
     L.CrossingRoutes.Add(MoveTemp(Flank));
     for(int32 I=Patrol.Num()-2;I>0;--I){const FVector Point=Patrol[I];Patrol.Add(Point);}
     L.FeatureNames.Add(L.CentralHill ? TEXT("CentralHill"):TEXT("OpposedHill"));return true;

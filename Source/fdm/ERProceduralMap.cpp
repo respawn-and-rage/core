@@ -250,7 +250,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
         {
             FERProceduralConfig Sized=C;
             Sized.Seed=Attempt ? int32(HashCombine(Plan,uint32(Attempt)*0x9e3779b9u)):int32(Plan);
-            if(!ConfigureTeamSize(*Recipe,C.ExpectedTeamSize,Sized.Seed,C.Seed))return false;
+            if(!ConfigureTeamSize(*Recipe,C.ExpectedTeamSize,Sized.Seed,C.Seed,C.CrossingOverride))return false;
             Sized.TemplateAsset=Recipe.Get();FERProceduralLayout Next;
             if(!BuildGeometry(Sized,B,Next,Cells)){++GeometryRejected;continue;}
             if(Recipe->Archetype==EERMapArchetype::Rooms)
@@ -297,7 +297,8 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
                     Next=MoveTemp(Fitted);
                 }
             }
-            if(C.TemplateAsset->Archetype!=EERMapArchetype::LegacyAssembly && FMath::Abs(PlayableAreaM2(Next)-TargetAreaM2(C.ExpectedTeamSize,C.TemplateAsset->Archetype))>TargetAreaM2(C.ExpectedTeamSize,C.TemplateAsset->Archetype)*.1+.01)continue;
+            const float Budget=TargetAreaM2(C.ExpectedTeamSize,*C.TemplateAsset,C.Seed,C.CrossingOverride);
+            if(C.TemplateAsset->Archetype!=EERMapArchetype::LegacyAssembly && FMath::Abs(PlayableAreaM2(Next)-Budget)>Budget*.1+.01)continue;
             if(Next.RockyCoverOnly && RequestedZones>1)
             {
                 FERProceduralLayout Zoned=Next;

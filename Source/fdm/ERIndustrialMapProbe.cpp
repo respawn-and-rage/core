@@ -225,6 +225,8 @@ void AERIndustrialMapProbe::Tick(float Delta)
         const float SpawnGround=Map->GetLayout().CircularArena ? ERProcedural::CentralGroundHeight(Map->GetLayout(),FVector2D(SpawnPoint)):0;
         Check(SpawnPoint.Z-SpawnGround>90 && SpawnPoint.Z-SpawnGround<102,TEXT("actual_spawn_supported"));
         DamageTime=Elapsed+8+Map->GetLayout().StairRoutes.Num()*4.5f+Map->GetLayout().WallAccessFlights.Num()*2.5f;
+        if(Map->GetLayout().FeatureNames.Contains(TEXT("VillaSpiralPatio")))
+            DamageTime+=12.f*(Map->GetLayout().BuildingFloors-1);
         for(const auto& Desc:Map->GetLayout().Ladders)DamageTime+=Desc.Height/144.f+4.f;
         Check(!Map->GetLayout().CrossingRoutes.IsEmpty(),TEXT("recorded_crossing_routes_present"));
         for(const auto& Path:Map->GetLayout().CrossingRoutes)
@@ -243,17 +245,28 @@ void AERIndustrialMapProbe::Tick(float Delta)
         {
             const auto& Path=Paths[Flight];
             const FVector Direction=(Path.Last()-Path[0]).GetSafeNormal2D();
-            const bool WallAccess=Map->GetLayout().WallAccessFlights.Contains(Flight);
+            const auto& Layout=Map->GetLayout();
+            const bool WallAccess=Layout.WallAccessFlights.Contains(Flight);
+            const bool Spiral=Layout.FeatureNames.Contains(TEXT("VillaSpiralPatio")) && Flight<2*(Layout.BuildingFloors-1);
             // Continue down the opposite stair: exercise a complete courtyard
             // crossing, rather than just teleporting away at its upper landing.
             const FVector Goal=WallAccess ? Path.Last()+Direction*700:Path.Last();
             if(!Walking)
             {
                 C->TeleportTo(Path[0],Direction.Rotation());C->GetCharacterMovement()->StopMovementImmediately();
-                C->GetCharacterMovement()->SetMovementMode(MOVE_Walking);WalkStarted=Elapsed;WalkPeakZ=0;Walking=true;
+                C->GetCharacterMovement()->SetMovementMode(MOVE_Walking);WalkStarted=Elapsed;WalkPeakZ=0;Walking=true;StairPoint=1;
             }
             WalkPeakZ=FMath::Max(WalkPeakZ,float(C->GetActorLocation().Z));
-            if(FVector::DotProduct(C->GetActorLocation()-Goal,Direction)<-15)C->AddMovementInput(Direction);
+            if(Spiral)
+                while(Path.IsValidIndex(StairPoint) && FVector::Dist2D(C->GetActorLocation(),Path[StairPoint])<15 &&
+                    FMath::Abs(C->GetActorLocation().Z-Path[StairPoint].Z)<35)++StairPoint;
+            if(Spiral && Path.IsValidIndex(StairPoint))
+            {
+                const FVector ToPoint=Path[StairPoint]-C->GetActorLocation();
+                PC->SetControlRotation(FRotator(0,ToPoint.Rotation().Yaw,0));
+                C->AddMovementInput(ToPoint.GetSafeNormal2D(),FMath::Clamp(float(ToPoint.Size2D()/50),.35f,1.f));
+            }
+            else if(!Spiral && FVector::DotProduct(C->GetActorLocation()-Goal,Direction)<-15)C->AddMovementInput(Direction);
             else
             {
                 Check(WalkPeakZ>Path.Last().Z-25,TEXT("actual_pawn_walked_stair_flight"));
@@ -269,13 +282,15 @@ void AERIndustrialMapProbe::Tick(float Delta)
                 if(WallAccess)Check(C->GetActorLocation().Z>90 && C->GetActorLocation().Z<110,TEXT("actual_pawn_crossed_3m_wall_and_descended"));
                 C->GetCharacterMovement()->StopMovementImmediately();++Flight;Walking=false;
             }
-            if(Walking && Elapsed-WalkStarted>(WallAccess ? 6:4))
+            if(Walking && Elapsed-WalkStarted>(Spiral ? 10:WallAccess ? 6:4))
             {
                 FHitResult StairHit;FCollisionQueryParams StairQuery(SCENE_QUERY_STAT(ERStairTimeout),false,C);
-                const bool Blocked=GetWorld()->SweepSingleByChannel(StairHit,Path[0],Path[1],FQuat::Identity,
+                const FVector TestFrom=Spiral ? C->GetActorLocation():Path[0];
+                const FVector TestTo=Spiral && Path.IsValidIndex(StairPoint) ? Path[StairPoint]:Path[1];
+                const bool Blocked=GetWorld()->SweepSingleByChannel(StairHit,TestFrom,TestTo,FQuat::Identity,
                     ECC_Pawn,FCollisionShape::MakeCapsule(34,92.5),StairQuery);
                 UE_LOG(LogTemp,Warning,TEXT("ER_INDUSTRIAL_STAIR_TIMEOUT flight=%d position=%s goal=%s start=%s next=%s blocked=%d hit=%s component=%s"),
-                    Flight,*C->GetActorLocation().ToString(),*Goal.ToString(),*Path[0].ToString(),*Path[1].ToString(),
+                    Flight,*C->GetActorLocation().ToString(),*(Spiral && Path.IsValidIndex(StairPoint) ? Path[StairPoint]:Goal).ToString(),*Path[0].ToString(),*Path[1].ToString(),
                     int32(Blocked),*GetNameSafe(StairHit.GetActor()),*GetNameSafe(StairHit.GetComponent()));
                 Check(false,TEXT("stair_flight_timeout"));++Flight;Walking=false;
             }
