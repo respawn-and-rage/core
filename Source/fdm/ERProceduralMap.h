@@ -178,6 +178,7 @@ struct FERProceduralLayout
     // recesses. Their clipped XY union is excluded from primary playable area.
     TArray<FBox> InaccessibleGround;
     TArray<TArray<FVector>> InaccessibleGroundPolygons,TownFootprints;
+    TArray<TArray<FVector>> TownStreetRoutes,TownInteriorRoutes;
     TArray<FName> TownStreetNames;
     TArray<FERLayoutTownGate> TownGates;
     TArray<FERDustDoor> DustDoors;

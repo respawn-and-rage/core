@@ -8,6 +8,7 @@ namespace
 {
 constexpr float Aisle=110;   // Free-standing pieces keep a standing aisle on every side.
 constexpr float Lane=90;     // Half-width kept clear along every recorded route.
+constexpr float ArmedTurnReach=190; // Longest ready rifle plus clearance while pivoting, in cm.
 constexpr float DoorReach=130,StartReach=120,WallGap=3;
 // Furniture stops well inside the cell world's panel and storage limits.
 constexpr int32 PanelBudget=3400;
@@ -231,6 +232,16 @@ void FurnishInteriors(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
             if(FBox2D(FVector2D::Min(FVector2D(A),FVector2D(B)),FVector2D::Max(FVector2D(A),FVector2D(B))).ExpandBy(Lane).Intersect(Room))Keep.Emplace(FVector2D(A),FVector2D(B));
         }
         for(const auto& Door:I.Doors){const FVector P=Local(Door);Points.Add({P.X,P.Y,DoorReach});}
+        // Furniture ahead of an elbow can catch a muzzle before the pawn reaches the turn.
+        for(const auto& Path:L.TownInteriorRoutes)
+        {
+            for(int32 J=1;J+1<Path.Num();++J)
+            {
+                const FVector P=Local(Path[J]);
+                if(P.Z>-50 && P.Z<260 && Room.ComputeSquaredDistanceToPoint(FVector2D(P))<=FMath::Square(ArmedTurnReach))
+                    Points.Add({P.X,P.Y,ArmedTurnReach});
+            }
+        }
         for(const auto* Starts:{&L.AlphaSpawns,&L.OmegaSpawns})for(const auto& Start:*Starts)
         {
             const FVector P=Local(Start.GetLocation());

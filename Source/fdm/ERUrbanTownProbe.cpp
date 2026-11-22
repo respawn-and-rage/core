@@ -1,9 +1,12 @@
 #include "ERMapTemplateProbe.h"
 #include "ERProceduralMap.h"
 #include "ERCharacter.h"
+#include "ERWeapon.h"
+#include "Engine/ScopedMovementUpdate.h"
 #include "ERPlayerController.h"
 #include "ERMapPlayability.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "GameFramework/HUD.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -28,11 +31,17 @@ void AERMapTemplateProbe::TickTown(AERProceduralMap* Map)
     auto* Pawn=PC ? Cast<AERCharacter>(PC->GetPawn()):nullptr;
     if(!Pawn || !Map->IsMapReady()){if(Elapsed>90)FPlatformMisc::RequestExitWithStatus(false,1);return;}
     auto State=[&](int32 Next){Publish(Next,Map);TownStage=Elapsed;};
+    const bool Inferno=L.FeatureNames.Contains(TEXT("Inferno"));
     if(Phase==0 && Elapsed>5)
     {
         Check(Map->ValidateCells(),TEXT("town_initial_cells"));
         Check(ERPlayability::InitialSpawnsOccludedInWorld(GetWorld(),Map->GetActorTransform(),L),TEXT("town_initial_spawn_occlusion"));
         Check(L.SpawnExitRoutes.Num()==4,TEXT("town_has_four_primary_spawn_exits"));
+        if(Inferno)
+        {
+            Check(L.TownInteriorRoutes.Num()>=2 && L.TownStreetRoutes.Num()>=2,TEXT("inferno_has_paired_houses_and_banana"));
+            UE_LOG(LogTemp,Display,TEXT("ER_TOWN_INFERNO seed=%d houses=%d banana=%d"),Map->LayoutConfig.Seed,L.TownInteriorRoutes.Num(),L.TownStreetRoutes.Num());
+        }
         if(L.RoomAccessRoutes.IsEmpty() || L.GroundRoutes.IsEmpty())
         {Check(false,TEXT("town_walk_metadata_missing"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
         State(1);return;
@@ -41,21 +50,51 @@ void AERMapTemplateProbe::TickTown(AERProceduralMap* Map)
     {
         // Walk the recorded shop and street flank, then every primary spawn
         // exit on both teams. Teleport only between these independent paths.
-        const int32 PathCount=2+L.SpawnExitRoutes.Num();
+        const int32 InteriorCount=Inferno ? L.TownInteriorRoutes.Num():1;
+        const int32 SpawnBegin=InteriorCount+(Inferno ? L.TownStreetRoutes.Num():1);
+        const int32 PrimaryCount=SpawnBegin+L.SpawnExitRoutes.Num();
+        const int32 PathCount=PrimaryCount+(L.TownStreetRoutes.IsEmpty() ? 0:2);
         if(TownPath<PathCount)
         {
-            const auto& Path=TownPath==0 ? L.RoomAccessRoutes[0]:TownPath==1 ? L.GroundRoutes[0]:L.SpawnExitRoutes[TownPath-2];
-            const TCHAR* PathKind=TownPath==0 ? TEXT("shop"):TownPath==1 ? TEXT("street_flank"):TEXT("spawn_exit");
+            const bool Interior=TownPath<InteriorCount;
+            const bool SpawnExit=TownPath>=SpawnBegin;
+            const bool FrontSlot=TownPath>=PrimaryCount;
+            const auto& Interiors=Inferno ? L.TownInteriorRoutes:L.RoomAccessRoutes;
+            const auto& Streets=L.TownStreetRoutes.IsEmpty() ? L.GroundRoutes:L.TownStreetRoutes;
+            const auto& Path=Interior ? Interiors[TownPath]:!SpawnExit ? Streets[TownPath-InteriorCount]:
+                L.SpawnExitRoutes[FrontSlot ? 2+TownPath-PrimaryCount:TownPath-SpawnBegin];
+            const TCHAR* PathKind=Interior ? (Inferno ? TEXT("house"):TEXT("shop")):
+                !SpawnExit ? (Inferno ? TEXT("banana"):TEXT("street_flank")):FrontSlot ? TEXT("front_slot_exit"):TEXT("spawn_exit");
             if(Path.Num()<2)
             {Check(false,TEXT("town_walk_path_missing"));TownPath=PathCount;return;}
             if(!TownWalking)
             {
                 double Length=0;for(int32 I=1;I<Path.Num();++I)Length+=FVector::Dist2D(Path[I-1],Path[I]);
                 TownWalkBudget=FMath::Clamp(float(8+Length/180),12.f,90.f);TownWalkStarted=Elapsed;
-                Pawn->TeleportTo(Path[0],FRotator::ZeroRotator,false,true);
+                FVector Start=Path[0];
+                if(FrontSlot)
+                {
+                    // The front inner slot approaches the turn facing the screen squarely.
+                    const auto& Bank=TownPath==PrimaryCount ? L.AlphaSpawns:L.OmegaSpawns;
+                    for(const auto& Slot:Bank)
+                        if(FVector::DistSquared2D(Slot.GetLocation(),Path[1])<FVector::DistSquared2D(Start,Path[1]))
+                            Start=Slot.GetLocation();
+                }
+                // The joining client observes replication. A stationary pawn on a start
+                // would turn the spawn-exit walk into a player-on-player collision test.
+                if(SpawnExit)
+                {
+                    for(auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
+                    {
+                        APawn* Guest=It->IsValid() ? It->Get()->GetPawn():nullptr;
+                        if(Guest && Guest!=Pawn && FVector::DistSquared2D(Guest->GetActorLocation(),Start)<FMath::Square(1000.))
+                            Check(Guest->TeleportTo(L.RoomAccessRoutes[0][0],Guest->GetActorRotation()),TEXT("town_observer_clears_spawn"));
+                    }
+                }
+                Pawn->TeleportTo(Start,FRotator::ZeroRotator,false,true);
                 Pawn->GetCharacterMovement()->StopMovementImmediately();Pawn->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
                 TownPoint=1;TownWalking=true;
-                UE_LOG(LogTemp,Display,TEXT("ER_TOWN_WALK_BEGIN kind=%s path=%d points=%d budget=%.1f"),PathKind,TownPath,Path.Num(),TownWalkBudget);
+                UE_LOG(LogTemp,Display,TEXT("ER_TOWN_WALK_BEGIN kind=%s path=%d points=%d budget=%.1f start=%s weapon=%s"),PathKind,TownPath,Path.Num(),TownWalkBudget,*Start.ToString(),*GetNameSafe(Pawn->Weapon ? Pawn->Weapon->Data.Get():nullptr));
             }
             if(TownPoint<Path.Num())
             {
@@ -70,16 +109,36 @@ void AERMapTemplateProbe::TickTown(AERProceduralMap* Map)
             if(TownPoint==Path.Num())
             {
                 const bool Grounded=Pawn->GetCharacterMovement()->IsMovingOnGround();
-                Check(Grounded,TownPath==0 ? TEXT("town_pawn_crosses_shop_and_curbs"):TownPath==1 ? TEXT("town_pawn_walks_recorded_street_flank"):TEXT("town_pawn_walks_spawn_exit"));
+                Check(Grounded,Interior ? TEXT("town_pawn_crosses_interior_and_curbs"):SpawnExit ? TEXT("town_pawn_walks_spawn_exit"):TEXT("town_pawn_walks_recorded_street_flank"));
                 UE_LOG(LogTemp,Display,TEXT("ER_TOWN_WALK_END kind=%s path=%d result=%s"),PathKind,TownPath,Grounded ? TEXT("PASS"):TEXT("FAIL"));
-                if(Grounded && TownPath>=2)++TownSpawnExitsWalked;
+                if(Grounded && SpawnExit && !FrontSlot)++TownSpawnExitsWalked;
                 Pawn->GetCharacterMovement()->StopMovementImmediately();++TownPath;TownWalking=false;
             }
             const int32 Bucket=FMath::FloorToInt32((Elapsed-TownStage)/5);
             if(Bucket!=SeenPhase)
             {SeenPhase=Bucket;UE_LOG(LogTemp,Display,TEXT("ER_TOWN_WALK path=%d point=%d position=%s velocity=%s mode=%d input_ignored=%d"),TownPath,TownPoint,*Pawn->GetActorLocation().ToString(),*Pawn->GetVelocity().ToString(),int32(Pawn->GetCharacterMovement()->MovementMode),int32(PC->IsMoveInputIgnored()));}
             if(TownWalking && Elapsed-TownWalkStarted>TownWalkBudget)
-            {Check(false,TEXT("town_walk_timeout"));Pawn->GetCharacterMovement()->StopMovementImmediately();TownPath=PathCount;TownWalking=false;}
+            {
+                const FVector Here=Pawn->GetActorLocation();
+                const FVector Travel=(Path[TownPoint]-Here)*FVector(1,1,0);
+                FHitResult Hit;
+                const FCollisionQueryParams Query(SCENE_QUERY_STAT(ERTownWalkTimeout),false,Pawn);
+                GetWorld()->SweepSingleByChannel(Hit,Here,Here+Travel,FQuat::Identity,ECC_Pawn,
+                    Pawn->GetCapsuleComponent()->GetCollisionShape(),Query);
+                FHitResult MovementHit;
+                {
+                    FScopedMovementUpdate Restore(Pawn->GetRootComponent(),EScopedUpdate::DeferredUpdates);
+                    Pawn->GetCharacterMovement()->MoveUpdatedComponent(Travel,Pawn->GetActorQuat(),true,&MovementHit);
+                    Restore.RevertMove();
+                }
+                UE_LOG(LogTemp,Warning,TEXT("ER_TOWN_MOVEMENT_CONTACT kind=%s weapon=%s yaw=%.1f actor=%s component=%s impact=%s normal=%s"),
+                    PathKind,*GetNameSafe(Pawn->Weapon ? Pawn->Weapon->Data.Get():nullptr),Pawn->GetActorRotation().Yaw,
+                    *GetNameSafe(MovementHit.GetActor()),*GetNameSafe(MovementHit.GetComponent()),*MovementHit.ImpactPoint.ToString(),*MovementHit.ImpactNormal.ToString());
+                UE_LOG(LogTemp,Warning,TEXT("ER_TOWN_WALK_BLOCK path=%d point=%d pawn=%s target=%s actor=%s component=%s hit=%s"),
+                    TownPath,TownPoint,*Here.ToString(),*Path[TownPoint].ToString(),*GetNameSafe(Hit.GetActor()),
+                    *GetNameSafe(Hit.GetComponent()),*Hit.ImpactPoint.ToString());
+                Check(false,TEXT("town_walk_timeout"));Pawn->GetCharacterMovement()->StopMovementImmediately();++TownPath;TownWalking=false;
+            }
             return;
         }
         if(Elapsed-TownStage<25)return;

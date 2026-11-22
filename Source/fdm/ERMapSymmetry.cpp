@@ -155,7 +155,7 @@ bool FoldLayoutToMirror(FERProceduralLayout& L,const FERCellSettings& Cells)
     L.FixedPieces=MoveTemp(Fixed);
     L.OmegaSpawns.Reset();for(const auto& F:L.AlphaSpawns)L.OmegaSpawns.Add(ReflectFrame(F));
     auto Paths=[&](auto& Set){FoldPaths(Set);};
-    Paths(L.Routes);Paths(L.SpawnExitRoutes);Paths(L.StairRoutes);Paths(L.RoomAccessRoutes);Paths(L.CrossingRoutes);Paths(L.DistrictRoutes);Paths(L.RooftopRoutes);Paths(L.GroundRoutes);Paths(L.RoofTransfers);Paths(L.VillagePassages);Paths(L.VillageSideBypasses);
+    Paths(L.Routes);Paths(L.SpawnExitRoutes);Paths(L.TownStreetRoutes);Paths(L.TownInteriorRoutes);Paths(L.StairRoutes);Paths(L.RoomAccessRoutes);Paths(L.CrossingRoutes);Paths(L.DistrictRoutes);Paths(L.RooftopRoutes);Paths(L.GroundRoutes);Paths(L.RoofTransfers);Paths(L.VillagePassages);Paths(L.VillageSideBypasses);
     auto Points=[&](TArray<FVector>& Set)
     {TArray<FVector> Next;for(const auto& P:Set)if(P.Y<=0){Next.Add(P);if(P.Y<0)Next.Add(Reflect(P));}Set=MoveTemp(Next);};
     Points(L.ClimbPoints);Points(L.WallBridges);Points(L.RoomLightPoints);

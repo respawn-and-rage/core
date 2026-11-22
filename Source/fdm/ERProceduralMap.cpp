@@ -306,9 +306,9 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
                     (Zoned.SpawnZones.Num()==2 || AuditTraversal(Zoned).Passed()))Next=MoveTemp(Zoned);
                 else if(!BuildSpawnZones(0,Next,Cells)){++SpawnRejected;continue;}
             }
-            else if(RequestedZones>1 && (Next.FeatureNames.Contains(TEXT("Killhouse")) || Next.FeatureNames.Contains(TEXT("Sugarcane"))))
+            else if(RequestedZones>1 && (!Next.TownStreetRoutes.IsEmpty() || Next.FeatureNames.Contains(TEXT("Killhouse")) || Next.FeatureNames.Contains(TEXT("Sugarcane"))))
             {
-                // Retain the protected barracks as a candidate while the
+                // Retain the protected primary spawn bank while the
                 // bounded retries look for more screened secondary pockets.
                 FERProceduralLayout Zoned=Next;
                 if(BuildSpawnZones(C.Seed,Zoned,Cells) && ERPlayability::InitialSpawnsOccluded(Zoned))Next=MoveTemp(Zoned);

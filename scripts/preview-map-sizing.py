@@ -138,7 +138,7 @@ def card(d, plan, x, y, w, h, scale):
     ident=plan['template']; tw,th,_=plan['dimensions_m']; n=plan['team_size']
     geography = plan.get('village_geography', 0)
     village_names = ('Village', 'Borgo sulle due rive', 'Isola del mulino', 'Canale sinuoso', 'Borgo allagato')
-    name = village_names[geography] if geography else (plan.get('fire_family') or plan.get('alley_family') or plan.get('central_family') or plan.get('rocky_landform') or NAMES[ident])
+    name = village_names[geography] if geography else (plan.get('town_family') or plan.get('fire_family') or plan.get('alley_family') or plan.get('central_family') or plan.get('rocky_landform') or NAMES[ident])
     d.text(x+24,y+14,name,26,bold=True)
     area=plan['area_m2']
     dw,dh=(f'{tw:.1f}',f'{th:.1f}') if plan.get('central_family') else (f'{tw:g}',f'{th:g}')
@@ -251,7 +251,7 @@ def card(d, plan, x, y, w, h, scale):
     crossings_drawn=0
     for route in plan['routes']:
         kind=route['kind']
-        if kind=='stairs':
+        if kind in ('stairs','town_street','town_interior'):
             continue
         color={'connector':'#2b817b','lower':'#7043a2','tunnel':'#7043a2','upper':'#186d84',
                'rock_shelf':'#a96a35','ford':'#26798c','bridge':'#875424','cave':'#9c2f84'}.get(kind,'#6d9462')
@@ -267,6 +267,15 @@ def card(d, plan, x, y, w, h, scale):
             d.circle(a,b,3.2,'#186d84')
         if kind=='connector':
             cx,cy=p((0,0,0));d.text(cx,cy-20,'PASSAGGIO',11,color=color,bold=True,center=True)
+    if plan.get('town_family'):
+        mx,my=p((0,0))
+        d.circle(mx,my,5,'#ffffff');d.circle(mx,my,3,'#6b485a')
+        for route in plan['routes']:
+            color={'town_street':'#a5511b','town_interior':'#206d89'}.get(route['kind'])
+            if color:
+                pts=[p(v) for v in route['points']]
+                d.line(pts,color,3.0)
+                for end in (pts[0],pts[-1]):d.circle(*end,3,color)
     draw_dust_doors(d,plan.get('dust_doors',[]),p)
     for portico in plan.get('monastery_porticos',[]):
         draw_portico(d,portico,p)
@@ -321,6 +330,8 @@ def card(d, plan, x, y, w, h, scale):
         d.text(x+24,y+h-102,f'Pavimento utile {floor:,.0f} m² · {floor/(tw*th)*100:.0f}% della pianta'.replace(',',' '),15,color='#53636b')
     d.text(x+24,y+h-78,f'Obiettivo {plan["target_area_m2"]:g} m² ±10% · scarto {(area/plan["target_area_m2"]-1)*100:+.1f}%',15,color='#53636b')
     note=NOTES[ident] if n<=2 else 'Vincoli e topologia adattati alla squadra'
+    if plan.get('town_family'):
+        note='Mercato e botteghe · galleria centrale coperta' if plan['town_family']=='Chinatown' else 'Banana e appartamenti · strada centrale scoperta'
     if ident=='Rocky' and terrain:
         center_col=round(-gx/spacing)
         center_row=round(-gy/spacing)
@@ -990,6 +1001,33 @@ body{{font:17px/1.5 system-ui;color:#253b42;background:#f7f6f1;max-width:1500px;
 </style><h1>Fire Training · {n} contro {n}</h1><p>{len(plans)} mappe generate in Unreal. Il budget è di {plans[0]['target_area_m2']:.0f} m² per mappa. Le piante mostrano le due quote alla stessa scala. I punti blu e arancio a terra sono gli spawn.</p><p><a href="overview-{n}v{n}.svg">{overview_label}</a></p>{"".join(pages)}<p>Riferimenti di progetto · <a href="https://blog.activision.com/call-of-duty/2019-10/Call-of-Duty-Mobile-Map-Snapshot-Killhouse">Killhouse, Activision</a> · <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=125440847">Sugarcane, Valve</a></p></html>''')
 
 
+def town_report(plans,output):
+    descriptions={
+        'Chinatown':'Dal mercato si raggiunge la strada centrale passando tra i banchi sfalsati. Le botteghe attraversabili e la galleria coperta offrono un secondo ingresso.',
+        'Inferno':'Banana piega attorno al muro del cortile e passa sotto un arco. Gli appartamenti attraversabili sbucano sulla strada centrale scoperta.'
+    }
+    scale=min(min(440/p['dimensions_m'][0],390/p['dimensions_m'][1]) for p in plans)
+    groups={f:sorted((p for p in plans if p['town_family']==f),key=lambda p:p['seed']) for f in descriptions}
+    families=[f for f,items in groups.items() if items]
+    sheet=Drawing(640*len(families),750)
+    for i,f in enumerate(families):
+        card(sheet,groups[f][0],640*i,0,640,660,scale)
+    sheet.text(25,667,'Ocra   mercato / Banana',18,color='#a5511b',bold=True)
+    sheet.text(310,667,'Blu   botteghe / appartamenti',18,color='#206d89',bold=True)
+    sheet.text(25,706,'Verde   altri percorsi a terra     ·     Punti blu e arancio   spawn     ·     Punto viola   centro',16)
+    sheet.save(output/'overview-3v3')
+    sections=[]
+    for family in families:
+        cards=[]
+        for plan in groups[family]:
+            stem=f'Town-seed{plan["seed"]}'
+            cards.append(f'<figure><a href="{stem}.svg"><img loading="lazy" src="{stem}.png" alt="{family}, seed {plan["seed"]}"></a><figcaption>Seed {plan["seed"]} · {plan["area_m2"]:.0f} m² calpestabili</figcaption></figure>')
+        sections.append(f'<section><h2>{family} · {len(cards)} mappe</h2><p>{descriptions[family]}</p><div>{"".join(cards)}</div></section>')
+    (output/'index.html').write_text(f'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Town 3v3 · Chinatown e Inferno</title><style>
+body{{background:#f7f6f1;color:#253b42;font:17px/1.5 system-ui;max-width:1450px;margin:2rem auto;padding:0 1rem}}section div{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:1rem}}figure{{margin:0;border:1px solid #c6cbc6}}img{{width:100%;display:block}}figcaption{{padding:.4rem 1rem}}a{{color:#236981}}</style>
+<h1>Town 3v3</h1><p>{len(plans)} mappe generate in Unreal · obiettivo {plans[0]['target_area_m2']:.0f} m² calpestabili per mappa. In ocra i percorsi esterni caratteristici, in blu gli interni attraversabili. I punti blu e arancio indicano le posizioni di spawn.</p><a href="overview-3v3.svg">Confronto alla stessa scala</a><p>Il controllo fisico percorre le strade e gli interni con la capsula di un giocatore in piedi. Verifica la copertura al centro, la curva di Banana e la schermatura degli spawn.</p>{"".join(sections)}<p>Riferimenti di progetto · <a href="https://store.steampowered.com/app/594970/">Chinatown, Activision</a> · <a href="https://www.counter-strike.net/inferno/">Inferno, Valve</a></p></html>''')
+
+
 def render(plans, output):
     output.mkdir(parents=True,exist_ok=True)
     for plan in plans:
@@ -1000,6 +1038,9 @@ def render(plans, output):
         if plan["template"]=="Rocky":
             rocky_elevation_legend(d,25,1093)
         d.save(output/f'{plan["template"]}-seed{plan["seed"]}')
+    if all(p.get('town_family') for p in plans):
+        town_report(plans,output)
+        return
     if all(p.get('fire_family') for p in plans):
         fire_report(plans,output)
         return
@@ -1112,6 +1153,9 @@ def main():
         command=[str(editor),str(ROOT/'RespawnAndRage.uproject'),'/Engine/Maps/Entry','-nullrhi','-nosound','-unattended','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput','-ExecCmds=Automation RunTests EclipseRecoil.Maps.TeamSizing','-TestExit=Automation Test Queue Empty',f'-ERMapPlanTeamSize={args.team_size}','-ERMapPlanSeeds='+','.join(map(str,args.seeds)),f'-ERMapPlanVerifySeeds={args.verify_seeds}']
         if templates:
             command.append('-ERMapPlanTemplates='+','.join(templates))
+        town_physics=args.team_size==3 and templates==['Town']
+        if town_physics:
+            command.append('-ERMapPhysicsSeeds='+','.join(map(str,args.seeds)))
         before=__import__('time').time()
         with log.open('w') as f:
             result=subprocess.run(command,cwd=ROOT,stdout=f,stderr=subprocess.STDOUT,timeout=1200)
@@ -1119,6 +1163,8 @@ def main():
         print('\n'.join(s for s in lines.splitlines() if 'ER_MAP_' in s or 'Result={' in s or 'LogAutomationController: Error:' in s))
         if result.returncode or 'Result={Fail}' in lines or 'Result={Success} Name={TeamSizing}' not in lines or not export.exists() or export.stat().st_mtime<before:
             raise SystemExit(f'Native generator failed; see {log}')
+        if town_physics and 'Result={Success} Name={TeamSizingPhysics}' not in lines:
+            raise SystemExit(f'Town physical checks missing; see {log}')
     if not args.reuse:
         receipt.write_text(json.dumps({'policy': 'template-area-density-v32', 'sha256': hashlib.sha256(export.read_bytes()).hexdigest()}))
     elif not receipt.exists() or json.loads(receipt.read_text()).get('policy') != 'template-area-density-v32' or json.loads(receipt.read_text()).get('sha256') != hashlib.sha256(export.read_bytes()).hexdigest():

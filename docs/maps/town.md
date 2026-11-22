@@ -14,12 +14,24 @@ spawn pockets sit at opposite ends of the ring. Each primary bank reserves two d
 its screen. The perimeter bypass is 2.4m wide, leaving space for opposing standing player traffic;
 the other bypass reaches the transverse street independently. Initial spawn occlusion remains mandatory.
 
-Compact layouts draw one of three plans from the seed: one broad block, two blocks split by an
+In 3v3 each aligned seed pair contains one Chinatown and one Inferno layout. Chinatown has
+a roofed central arcade, through-shops and paired open markets with staggered counters.
+Inferno has open mid, residential through-rooms and a bent outdoor lane through a masonry
+arch. Its courtyard wall cuts the sightline between the lane mouths. Geometry and area
+retries keep the family of the match seed. Both layouts retain the two base exits and
+the Town net playable-area budget. The inner spawn exit turns 2.2 m before the
+front screen so an equipped player can approach head-on from the nearest slot. The
+side wall ends 2.9 m short of the front screen to leave room for the diagonal exit.
+The outer approach turns 2 m from the boundary before angling into the perimeter bypass.
+
+Other compact layouts draw one of three plans from the seed: one broad block, two blocks split by an
 alley, or a block beside an open market square of stalls (`MarketSquare`). Street fronts are
 glazed beside their door or across a doorless recess, in panes of at most 180cm (`Storefront`).
 Each shop declares its sales floor, back rooms and court to the
 [interior kit](../MAPS.md#shared-rules): groceries with gondola rows, bars, boutiques, agencies
-and garages in front, storerooms, kitchens and offices behind. Kerb furniture backs onto the
+and garages in front, storerooms, kitchens and offices behind. In 3v3, furniture stays at
+least 1.9 m from each interior route bend so players can turn with a long rifle raised.
+Kerb furniture backs onto the
 outer walls of the ring, clear of both spawn corners.
 
 The builder keeps its own circulation on the ground, with 12cm pavement thresholds. One to
@@ -53,7 +65,16 @@ new third-party assets are imported.
 
 Compile the editor, then run `scripts/setup_town.py` through Unreal Python.
 `python3 scripts/test-town.py` checks 516 seeds, every team size, cell budgets,
-physical standing routes, spawn occlusion, damage and regeneration.
-`--game` checks a real pawn through a shop and outside street; `--network` adds
-initial and late localhost clients; `--render --offscreen` captures three Metal views.
+physical standing routes, spawn occlusion, damage and regeneration. For the 3v3 families,
+`EclipseRecoil.Maps.TeamSizingPhysics` checks the alternative routes, central ceiling,
+Banana sightline and every opposing spawn pair in the spawned world. Mid and the midpoint
+of each market aisle or Banana bend must also be screened from all starts.
+`preview-map-sizing.py --templates Town --team-size 3` exports the family comparison.
+`--game` walks an equipped pawn through the interior, street and spawn exits. In
+3v3 it also walks both inner exits from the nearest front slot, facing the screen.
+On Inferno the host walks every recorded house passage and both Banana lanes.
+`--network` adds initial and late localhost clients. During the spawn walks the probe
+moves an idle client near the tested exit to the cleared shop entrance. Use `--preset sniper` (or another
+loadout) with either walk to check that the host crosses the shop with its primary
+weapon equipped. `--render --offscreen` captures three Metal views.
 These are local regression probes, not physical-LAN tests or balance playtests.

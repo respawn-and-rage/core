@@ -989,13 +989,13 @@ bool ERPlayability::AlleyViewsValidInWorld(UWorld* World,const FTransform& Frame
     return CheckAlleyViews(L,[&](FVector A,FVector B)
         {return !World->LineTraceTestByChannel(Frame.TransformPosition(A),Frame.TransformPosition(B),ECC_Visibility,Query);});
 }
-// The 3v3 training hall has either a local lookout or a traversable high
-// network. Check the actual spawn banks after secondary pockets are fitted.
+// Check the final spawn banks from the signature positions of the 3v3 families.
 template<typename TClear>
-static bool FireTrainingViewsValid(const FERProceduralLayout& L,TClear Clear,TArray<TPair<FVector,FVector>>* HighViewRays=nullptr)
+static bool LandmarkViewsValid(const FERProceduralLayout& L,TClear Clear,TArray<TPair<FVector,FVector>>* HighViewRays=nullptr)
 {
     const bool Tower=L.FeatureNames.Contains(TEXT("Killhouse"));
-    if(!Tower && !L.FeatureNames.Contains(TEXT("Sugarcane")))return true;
+    const bool Town=!L.TownStreetRoutes.IsEmpty();
+    if(!Town && !Tower && !L.FeatureNames.Contains(TEXT("Sugarcane")))return true;
     auto Screened=[&](const FVector& P)
     {
         const FVector Eye=P+FVector(0,0,77.5);
@@ -1008,6 +1008,17 @@ static bool FireTrainingViewsValid(const FERProceduralLayout& L,TClear Clear,TAr
         }
         return true;
     };
+    if(Town)
+    {
+        if(!Screened({0,0,100}))return false;
+        for(const auto& Lane:L.TownStreetRoutes)
+        {
+            if(Lane.Num()<3)return false;
+            const int32 Mid=Lane.Num()/2;
+            if(!Screened((Lane[Mid-1]+Lane[Mid])*.5))return false;
+        }
+        return true;
+    }
     for(const auto& Path:L.CrossingRoutes)for(int32 I=1;I<Path.Num();++I)
     {
         const FVector A=Path[I-1],B=Path[I];
@@ -1114,7 +1125,7 @@ bool ERPlayability::InitialSpawnsOccluded(const FERProceduralLayout& L)
 {
     if(L.AlphaSpawns.IsEmpty() || L.OmegaSpawns.IsEmpty())return false;
     FLayoutSolids Solids(L,L.Panels,true);
-    if(!FireTrainingViewsValid(L,[&](FVector A,FVector B){return Solids.SightClear(A,B);}))return false;
+    if(!LandmarkViewsValid(L,[&](FVector A,FVector B){return Solids.SightClear(A,B);}))return false;
     // All spawn-to-spawn rays lie in this box. Cull unrelated perimeter/slab volumes once,
     // rather than rescanning them for every body sample of every spawn pair.
     FBox BeamBounds(ForceInit);
@@ -1137,7 +1148,7 @@ bool ERPlayability::InitialSpawnsOccludedInWorld(UWorld* World,const FTransform&
         FERPlayabilityMetric Metric;int32 Visible=0;
         ProbeSpawnSight(L,FERPlayabilityPolicy(),Frame,Metric,TEXT("initial spawn exposure"),Visible,
             [&](FVector A,FVector B){FHitResult Hit;return !World->LineTraceSingleByChannel(Hit,A,B,Channel,Query);});
-        if(Visible>0 || !FireTrainingViewsValid(L,[&](FVector A,FVector B)
+        if(Visible>0 || !LandmarkViewsValid(L,[&](FVector A,FVector B)
             {return !World->LineTraceTestByChannel(Frame.TransformPosition(A),Frame.TransformPosition(B),Channel,Query);},Channel==ECC_Visibility ? HighViewRays:nullptr))return false;
     }
     return true;

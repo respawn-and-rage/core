@@ -8,13 +8,17 @@ import subprocess
 import time
 from client_shutdown import settle_clients
 
+primary_weapons = dict(breacher='DA_Shotgun', rifleman='DA_Assault', marksman='DA_Carbine',
+                       sniper='DA_Sniper', grenadier='DA_Launcher')
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--game', action='store_true')
 p.add_argument('--render', action='store_true')
 p.add_argument('--network', action='store_true')
+p.add_argument('--port', type=int, default=17979, help='Local multiplayer test port')
 p.add_argument('--offscreen', action='store_true')
 p.add_argument('--seed', type=int, default=42)
 p.add_argument('--team-size', type=int, choices=range(1, 17), default=2)
+p.add_argument('--preset', choices=primary_weapons, help='Equip this offense preset for the host walk')
 args = p.parse_args()
 root = Path(__file__).resolve().parents[1]
 out = root/'Saved/Testing'
@@ -32,11 +36,12 @@ if not (args.game or args.render or args.offscreen or args.network):
 
 children, handles, paths = [], [], {}
 def launch(role, url, render=False):
-    path = out/('town-'+role+'.log')
+    prefix = 'town-'+args.preset if args.preset else 'town'
+    path = out/(prefix+'-'+role+'.log')
     paths[role] = path
     handle = path.open('w')
     handles.append(handle)
-    command = common+[url, '-game', '-windowed', '-ResX=1600', '-ResY=900', '-ERTownProbe', '-port=17979',
+    command = common+[url, '-game', '-windowed', '-ResX=1600', '-ResY=900', '-ERTownProbe', f'-port={args.port}',
         '-ini:Game:[RespawnAndRage.ServerRules]:Map.ExpectedTeamSize='+str(args.team_size),
         '-ExecCmds=t.MaxFPS 60,sg.GlobalIlluminationQuality 0,sg.ReflectionQuality 0,sg.ShadowQuality 1']
     if not render:
@@ -57,18 +62,32 @@ def wait(marker):
 try:
     started = time.time()
     url = '/Game/EclipseRecoil/Maps/L_Town?Name=Host?MapSeed='+str(args.seed)+'?ERAlphaBots=0?EROmegaBots=0'+('?listen' if args.network else '')
+    if args.preset:
+        url += '?Preset='+args.preset+'?Variant=offense'
     host = launch('host', url, args.render or args.offscreen)
     if args.network:
         wait('ER_TEMPLATE_STATE phase=1 ')
-        launch('initial', '127.0.0.1:17979?Name=Initial')
+        launch('initial', f'127.0.0.1:{args.port}?Name=Initial')
         wait('ER_TEMPLATE_STATE phase=2 ')
-        launch('late', '127.0.0.1:17979?Name=Late')
+        launch('late', f'127.0.0.1:{args.port}?Name=Late')
     host.wait(timeout=300+args.team_size*10)
     text = read('host')
     passed = host.returncode == 0 and 'ER_TOWN_COMPLETE result=PASS' in text and 'ER_TEMPLATE_PROBE_FAIL' not in text
+    inferno = re.search(r'ER_TOWN_INFERNO seed=(-?\d+) houses=(\d+) banana=(\d+)', text)
+    if inferno:
+        seed, houses, lanes = map(int, inferno.groups())
+        passed &= seed == args.seed and houses >= 2 and lanes >= 2
+        for kind, count in [('house', houses), ('banana', lanes)]:
+            passed &= len(re.findall(rf'ER_TOWN_WALK_END kind={kind} path=\d+ result=PASS', text)) == count
+    else:
+        passed &= 'ER_TOWN_WALK_END kind=shop path=0 result=PASS' in text
+    if args.preset:
+        passed &= set(re.findall(r'ER_TOWN_WALK_BEGIN [^\n]*?weapon=(\w+)', text)) == {primary_weapons[args.preset]}
     passed &= 'ER_TEMPLATE_PROBE_PASS town_pawn_walked_all_primary_spawn_exits' in text
     passed &= len(re.findall(r'ER_TOWN_WALK_END kind=spawn_exit path=\d+ result=PASS', text)) == 4
     passed &= 'ER_TEMPLATE_PROBE_PASS town_regenerate_different_seed_restores_cells' in text
+    if args.team_size == 3:
+        passed &= len(re.findall(r'ER_TOWN_WALK_END kind=front_slot_exit path=\d+ result=PASS', text)) == 2
     states = {int(a): int(b) for a, b in re.findall(r'ER_TEMPLATE_STATE phase=(\d+) digest=(\d+)', text)}
     if args.network:
         for role, phases in [('initial', [1, 2, 3]), ('late', [2, 3])]:

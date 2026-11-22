@@ -163,6 +163,8 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     }
     for(FName Family:{FName(TEXT("Killhouse")),FName(TEXT("Sugarcane"))})
         if(L.FeatureNames.Contains(Family))O->SetStringField(TEXT("fire_family"),Family.ToString());
+    for(FName Family:{FName(TEXT("Chinatown")),FName(TEXT("Inferno"))})
+        if(L.FeatureNames.Contains(Family))O->SetStringField(TEXT("town_family"),Family.ToString());
     O->SetNumberField(TEXT("catwalk_variant"),L.WarehouseCatwalkVariant);O->SetNumberField(TEXT("indoor_height_m"),L.IndoorCeiling/100);
     O->SetNumberField(TEXT("naves"),L.WarehouseNaves);O->SetNumberField(TEXT("bays"),L.WarehouseBays);O->SetNumberField(TEXT("rooms"),L.Rooms.Num());
     TArray<TSharedPtr<FJsonValue>> Solids,Floors,Routes,Spawns,Shell;
@@ -289,6 +291,7 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     auto Paths=[&](const TArray<TArray<FVector>>& Set,const TCHAR* Kind)
     {for(const auto& Path:Set)if(Path.Num()>1){auto R=MakeShared<FJsonObject>();R->SetStringField(TEXT("kind"),Kind);R->SetField(TEXT("points"),Points(Path));Routes.Add(MakeShared<FJsonValueObject>(R));}};
     if(Id==TEXT("Town") || Id==TEXT("Rocky") || L.FeatureNames.Contains(TEXT("FlankThroughHouse")) || L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery")))Paths(L.RoomAccessRoutes,TEXT("passage"));
+    Paths(L.TownStreetRoutes,TEXT("town_street"));Paths(L.TownInteriorRoutes,TEXT("town_interior"));
     Paths(L.CrossingRoutes,Id==TEXT("Rocky") ? TEXT("tunnel"):TEXT("crossing"));Paths(L.DistrictRoutes,TEXT("crossing"));Paths(L.VillagePassages,TEXT("passage"));Paths(L.VillageSideBypasses,TEXT("flank"));
     if(O->HasField(TEXT("fire_family")))
     {
@@ -394,7 +397,8 @@ bool FERMapSizingTest::RunTest(const FString&)
         TArray<int32> Cases=Seeds;for(int32 I=0;I<Count;++I)Cases.AddUnique(I);Cases.Append({-17,INT32_MIN,INT32_MAX});
         TSet<int32> RoomCounts,BlockCounts;TSet<FIntPoint> Bounds;
         TArray<TSet<EERAlleyProfile>> AlleyFamilies;
-        TArray<uint8> FireFamilies;
+        TArray<uint8> FireFamilies,TownFamilies;
+        if(Id==TEXT("Town") && TeamSize==3)TownFamilies.Init(0,Count/2);
         if(Id==TEXT("FireTraining") && TeamSize==3)FireFamilies.Init(0,Count/2);
         if(Id==TEXT("MiddleEasternAlleys") && (TeamSize==3 || TeamSize==4))AlleyFamilies.SetNum(Count/3);
         for(int32 Seed:Cases)
@@ -411,6 +415,13 @@ bool FERMapSizingTest::RunTest(const FString&)
                 TestTrue(TEXT("room footprints remain inside measured arena"),FMath::Abs(Node.Center.X)+Node.Size.X*.5+20<=L.ArenaSize.X*.5 && FMath::Abs(Node.Center.Y)+Node.Size.Y*.5+20<=L.ArenaSize.Y*.5);
             if(L.UnderpassAxis==1)for(int32 I=1;I<L.UnderpassRoute.Num();++I)
                 TestTrue(TEXT("underground approach never folds back into ramp"),L.UnderpassRoute[I].Y>=L.UnderpassRoute[I-1].Y-.01);
+            if(Id==TEXT("Town") && TeamSize==3)
+            {
+                const bool Market=L.FeatureNames.Contains(TEXT("Chinatown"));
+                TestTrue(TEXT("one Town family per seed"),Market!=L.FeatureNames.Contains(TEXT("Inferno")));
+                TestTrue(TEXT("both sides have an interior and outdoor alternative"),L.TownStreetRoutes.Num()>=2 && L.TownInteriorRoutes.Num()>=2);
+                if(Seed>=0 && TownFamilies.IsValidIndex(Seed/2))TownFamilies[Seed/2]|=Market ? 1:2;
+            }
             if(Id==TEXT("FireTraining") && TeamSize==3)
             {
                 const bool Tower=L.FeatureNames.Contains(TEXT("Killhouse"));
@@ -524,6 +535,7 @@ bool FERMapSizingTest::RunTest(const FString&)
             if(Id==TEXT("Rooms") || Id==TEXT("Village"))TestTrue(TEXT("small plans sample multiple arena proportions"),Bounds.Num()>=4);
         }
         TestEqual(TEXT("authored central recipe untouched"),T->CentralBuilding.ArenaMin,OriginalCentral);TestEqual(TEXT("authored town recipe untouched"),T->Town.ArenaMin,OriginalTown);TestEqual(TEXT("authored village recipe untouched"),T->Village.MaxCentralBlocks,OriginalBlocks);
+        for(uint8 Pair:TownFamilies)TestEqual(TEXT("one Chinatown and one Inferno in each seed pair"),int32(Pair),3);
         for(uint8 Pair:FireFamilies)TestTrue(TEXT("each aligned pair of Fire Training seeds includes both families"),Pair==3);
         for(const auto& Triple:AlleyFamilies)TestEqual(TEXT("each group of three Alleys seeds includes all families"),Triple.Num(),3);
         UE_LOG(LogTemp,Display,TEXT("ER_MAP_SIZING_VERIFIED template=%s team=%d seeds=%d"),*Id,TeamSize,Cases.Num());
@@ -562,6 +574,23 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
             const auto& L=Map->GetLayout();TestTrue(TEXT("valid calibrated cells"),Map->ValidateCells());
             TestTrue(TEXT("all spawn zones and their exits pass real collision"),ERProcedural::SpawnZonesClearInWorld(World,Map->GetActorTransform(),L));
             FCollisionQueryParams Q(SCENE_QUERY_STAT(ERMapSizingPhysics),false);FHitResult Hit;const auto Capsule=FCollisionShape::MakeCapsule(34,92.5);
+            if(Id==TEXT("Town") && TeamSize==3)
+            {
+                const bool Market=L.FeatureNames.Contains(TEXT("Chinatown"));
+                TestTrue(TEXT("opposing Town spawn banks block sight and shots"),ERPlayability::InitialSpawnsOccludedInWorld(World,Map->GetActorTransform(),L));
+                const FVector Mid(0,0,180);
+                TestEqual(TEXT("market arcade is roofed, Inferno mid is open"),World->LineTraceTestByChannel(Mid,Mid+FVector(0,0,1800),ECC_Visibility,Q),Market);
+                for(const auto& Path:L.TownInteriorRoutes)
+                {
+                    const FVector Inside=(Path[1]+Path[2])*.5;
+                    TestTrue(TEXT("indoor alternative passes under a real ceiling"),World->LineTraceTestByChannel(Inside,Inside+FVector(0,0,400),ECC_Visibility,Q));
+                }
+                if(!Market)for(const auto& Lane:L.TownStreetRoutes)
+                    for(ECollisionChannel Channel:{ECC_Visibility,ECC_GameTraceChannel1})
+                        TestTrue(TEXT("Banana bend interrupts the end-to-end line"),World->LineTraceTestByChannel(
+                            Lane[0]+FVector(0,0,65),Lane.Last()+FVector(0,0,65),Channel,Q));
+                UE_LOG(LogTemp,Display,TEXT("ER_TOWN_FAMILY seed=%d name=%s interiors=%d streets=%d starts=%d"),Seed,Market ? TEXT("Chinatown"):TEXT("Inferno"),L.TownInteriorRoutes.Num(),L.TownStreetRoutes.Num(),L.AlphaSpawns.Num()+L.OmegaSpawns.Num());
+            }
             if(Id==TEXT("FireTraining") && TeamSize==3)
             {
                 const bool Tower=L.FeatureNames.Contains(TEXT("Killhouse"));

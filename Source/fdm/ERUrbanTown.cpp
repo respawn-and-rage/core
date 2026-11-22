@@ -53,6 +53,12 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
         TArray<FVector> World;for(const auto& P:Points)World.Add(Placement.TransformPosition(P));
         L.RoomAccessRoutes.Add(World);TArray<FVector> Mate;for(const auto& P:World)Mate.Add(Turn.TransformPosition(P));L.RoomAccessRoutes.Add(MoveTemp(Mate));
     };
+    auto FamilyRoute=[&](const TArray<FVector>& Points,TArray<TArray<FVector>>& Dest)
+    {
+        Route(Points);
+        Dest.Add(L.RoomAccessRoutes.Last(1));
+        Dest.Add(L.RoomAccessRoutes.Last());
+    };
     auto ClosedBox=[&](FVector Center,FVector Size,EERBlockMaterial Material)
     {
         Fixed(Center,Size,Material,true);
@@ -108,8 +114,13 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     const float CoreWidth=Arena.X-2*Street-LeftMargin-RightMargin,CoreHalfDepth=HY-1050;
     // Compact plans draw one broad block, two blocks split by an alley, or a block beside an open market.
     const uint32 Variant=HashCombineFast(uint32(C.Seed),0x544f5756u);
-    const bool Split=Compact && CoreWidth>=3400 && Variant%3u!=0;
-    const bool Market=Split && (Variant>>3)%2u==0;
+    const bool Three=T->SizingTeamSize==3;
+    const uint32 Match=uint32(T->CompositionSeed);
+    const bool Chinatown=Three && ((Match^HashCombine(Match/2u,0x544f574eu))&1u)==0;
+    const bool Inferno=Three && !Chinatown;
+    if(Three)L.FeatureNames.Add(Chinatown ? TEXT("Chinatown"):TEXT("Inferno"));
+    const bool Split=Three || (Compact && CoreWidth>=3400 && Variant%3u!=0);
+    const bool Market=Chinatown || (!Three && Split && (Variant>>3)%2u==0);
     const int32 Columns=Compact ? (Split ? 2:1):FMath::Max(2,2*FMath::FloorToInt32((CoreWidth+Gap)/3200));
     const int32 Rows=FMath::Max(1,FMath::FloorToInt32((CoreHalfDepth+Gap*.5)/2400));
     const float BandDepth=(CoreHalfDepth-(Rows-.5f)*Gap)/Rows;
@@ -134,7 +145,7 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     for(int32 Row=0;Row<Rows;++Row)
     {
         TArray<float> Weights;float Sum=0;
-        for(int32 Col=0;Col<Columns;++Col){const float Weight=Random.FRandRange(.6f,1.6f);Weights.Add(Weight);Sum+=Weight;}
+        for(int32 Col=0;Col<Columns;++Col){const float Weight=Random.FRandRange(.6f,1.6f)*(Inferno && Col==0 ? 1.8f:1.f);Weights.Add(Weight);Sum+=Weight;}
         const float Remainder=CoreWidth-(Columns-1)*Gap-Columns*700;float X=-HX+Street+LeftMargin;
         for(int32 Col=0;Col<Columns;++Col)
         {
@@ -146,18 +157,45 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
             if(Width<650 || Depth<550)return false;
             const bool Reverse=Random.RandRange(0,1)!=0;
             Placement=FTransform(FRotator(0,Reverse ? 180:0,0),Reverse ? FVector(X+Width,Y+Depth,0):FVector(X,Y,0));
-            const int32 Storeys=Random.RandRange(1,R.MaxStoreys);
+            const int32 Storeys=Random.RandRange(Inferno ? FMath::Min(2,R.MaxStoreys):1,R.MaxStoreys);
             const float Height=Storeys*R.StoreyHeight,NotchX=Width*Random.FRandRange(.33f,.46f),NotchY=Depth*Random.FRandRange(.48f,.62f);
             const auto Material=Random.RandRange(0,1)==0 ? EERBlockMaterial::Brick:EERBlockMaterial::Concrete;
             const float ShoulderX=Width*.59f,ShoulderY=Depth*.20f;
             const TArray<FVector> Outline{{0,0,0},{ShoulderX,0,0},{ShoulderX,ShoulderY,0},{Width,ShoulderY,0},
                 {Width,Depth,0},{NotchX,Depth,0},{NotchX,NotchY,0},{0,NotchY,0}};
             const bool Closed=Columns>2 && Col%3==2;
-            if(Market && Col==1 && Row==0)
+            if(Inferno && Col==1)
+            {
+                // A garden wall forces a bend around the courtyard. The two mouths
+                // share an axis; a player at one cannot look down the whole lane.
+                const float Mouth=Width*.28f,Elbow=Width*.72f,GateY=Depth*.75f;
+                const float WallEnd=Elbow-145;
+                Fixed({WallEnd*.5f,Depth*.5f,170},{WallEnd,Depth*.22f,340},EERBlockMaterial::Stone,true);
+                Fixed({(Elbow+145+Width)*.5f,Depth*.5f,140},{Width-Elbow-145,Depth*.48f,280},EERBlockMaterial::Brick,true);
+                const float GateX=(Mouth+Elbow)*.5f;
+                for(float Offset:{-147.f,147.f})Fixed({GateX+Offset,GateY,150},{44,68,300},EERBlockMaterial::Stone,true);
+                Fixed({GateX,GateY,317},{338,68,34},EERBlockMaterial::Brick,true);
+                FamilyRoute({{Mouth,-160,112},{Mouth,Depth*.17f,112},{Elbow,Depth*.35f,112},
+                    {Elbow,Depth*.65f,112},{GateX,GateY,112},{Mouth,Depth*.85f,112},{Mouth,Depth+160,112}},L.TownStreetRoutes);
+            }
+            else if(Market && Col==1 && (Three || Row==0))
             {
                 // An open square of stalls: the route crosses it between the two streets.
                 LotDoors.Reset();
-                Route({{Width*.5f,-160,112},{Width*.5f,Depth+160,112}});
+                if(Chinatown)
+                {
+                    // Stagger the two counters on opposite sides of a walkable aisle.
+                    for(int32 I=0;I<2;++I)
+                    {
+                        const float StallX=Width*(I ? .77f:.23f),StallY=Depth*(I ? .66f:.34f);
+                        Fixed({StallX,StallY,55},{Width*.30f,165,110},EERBlockMaterial::Wood,true);
+                        for(float Side:{-1.f,1.f})Fixed({StallX+Side*Width*.13f,StallY,190},{14,14,160},EERBlockMaterial::Wood,true);
+                        Fixed({StallX,StallY,278},{Width*.36f,210,16},EERBlockMaterial::Metal,true,true);
+                    }
+                    FamilyRoute({{Width*.5f,-160,112},{Width*.59f,Depth*.34f,112},
+                        {Width*.41f,Depth*.66f,112},{Width*.5f,Depth+160,112}},L.TownStreetRoutes);
+                }
+                else Route({{Width*.5f,-160,112},{Width*.5f,Depth+160,112}});
                 Interior({0,0},{Width,Depth},EERInteriorKind::Court,0,400);
                 L.FeatureNames.AddUnique(TEXT("MarketSquare"));
             }
@@ -179,7 +217,7 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
                     const bool Portal=Edge==0 || Edge==4;
                     const float DoorAlong=Edge==0 ? DoorX:Width-ExitX,Run=float(D.Size2D());
                     // Street fronts are glazed beside their door, or across a doorless recess.
-                    const FVector2D Glazing=Random.RandRange(0,2)==0 ? FVector2D::ZeroVector:
+                    const FVector2D Glazing=Inferno || Random.RandRange(0,2)==0 ? FVector2D::ZeroVector:
                         Portal ? FVector2D(DoorAlong+R.DoorWidth*.5f+60,Run-50):Edge==2 ? FVector2D(60,Run-60):FVector2D::ZeroVector;
                     Wall(A,Run,float(D.Rotation().Yaw),R.StoreyHeight,Material,Portal,DoorAlong,Glazing);
                     if(Storeys>1)
@@ -218,13 +256,14 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
                         {OffsetDoor,Departure,112},{ExitX,Departure,112}});
                 }
                 Through.Add({ExitX,Depth+160,112});
-                Route(Through);
+                if(Three)FamilyRoute(Through,L.TownInteriorRoutes);else Route(Through);
                 // Sales floor behind the front, back rooms past each partition, and the open court.
                 const float Headroom=R.StoreyHeight-10,BackEnd=Depth>=1300 && Width>=1000 ? (NotchY+Depth)*.5f:Depth;
                 LotDoors={{DoorX,0,0},{ExitX,PartitionY,0},{ExitX,Depth,0}};
                 if(BackEnd<Depth)LotDoors.Add({Width*.63f,BackEnd,0});
-                Interior({8,8},{ShoulderX-8,ShoulderY},EERInteriorKind::Shop,1|2|8,Headroom);
-                Interior({8,ShoulderY+8},{Width-8,PartitionY-4},EERInteriorKind::Shop,2|4|8,Headroom);
+                const auto FrontKind=Inferno ? EERInteriorKind::Home:EERInteriorKind::Shop;
+                Interior({8,8},{ShoulderX-8,ShoulderY},FrontKind,1|2|8,Headroom);
+                Interior({8,ShoulderY+8},{Width-8,PartitionY-4},FrontKind,2|4|8,Headroom);
                 Interior({8,PartitionY+8},{Width-8,NotchY-8},EERInteriorKind::BackRoom,1|2|8,Headroom);
                 Interior({NotchX+8,NotchY+8},{Width-8,BackEnd-8},EERInteriorKind::BackRoom,2|4|8,Headroom);
                 if(BackEnd<Depth)Interior({NotchX+8,BackEnd+8},{Width-8,Depth-8},EERInteriorKind::BackRoom,15,Headroom);
@@ -257,6 +296,7 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     {
         const FVector D=B-A;if(D.Size2D()<1)return;
         const FVector Across=FVector::CrossProduct(D.GetSafeNormal2D(),FVector::UpVector)*160;
+        if(Inferno){L.RoomAccessRoutes.Add({A,B});return;}
         L.TownFootprints.Add({A+Across,B+Across,B-Across,A-Across});
         FERLayoutFixedPiece Roof;Roof.Material=EERBlockMaterial::Concrete;Roof.Roof=true;
         Roof.Transform=FTransform(D.Rotation(),(A+B)*.5+FVector(0,0,R.StoreyHeight-102),FVector(D.Size2D(),320,20)/100);
@@ -305,15 +345,21 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     // A 2.4m perimeter bypass supports opposing player traffic. The other end
     // has its own reserved dogleg, clear of the projecting service building.
     Wall({-HX+240,-HY+720,0},800,0,340,EERBlockMaterial::Brick,false,0);
+    if(Three)Wall({-HX+920,-HY+40,0},390,90,340,EERBlockMaterial::Brick,false,0);
     for(int32 I=0;I<10;++I)
     {
         const FVector P(-HX+250+(I%5)*100,-HY+250+(I/5)*120,100);
         L.AlphaSpawns.Emplace(FRotator(0,0,0),P);L.OmegaSpawns.Emplace(FRotator(0,180,0),Turn.TransformPosition(P));
     }
     L.Spawn=L.AlphaSpawns[0].GetLocation();
-    const TArray<FVector> Exit{L.Spawn,{-HX+120,-HY+450,100},{-HX+120,-HY+800,100},Left[0]};
+    // Leave room for a head-on approach, then angle into the middle of the perimeter bypass.
+    const float OuterApproachX=-HX+(Three ? 200:120);
+    const TArray<FVector> Exit{L.Spawn,{OuterApproachX,-HY+450,100},{-HX+120,-HY+800,100},Left[0]};
     Route(Exit);const auto MateExit=L.RoomAccessRoutes.Last();
-    const TArray<FVector> OtherExit{L.Spawn,{-HX+650,-HY+620,100},
+    // In 3v3 the front slot faces the screen head-on. Turn with 2.2 m
+    // of muzzle clearance, then angle past the end of the side wall.
+    const float InnerTurnY=-HY+(Three ? 500:620);
+    const TArray<FVector> OtherExit{L.Spawn,{-HX+650,InnerTurnY,100},
         {-HX+1160,-HY+620,100},{-HX+1160,-HY+800,100},Bottom[1]};
     Route(OtherExit);
     L.SpawnExitRoutes={Exit,MateExit,OtherExit,L.RoomAccessRoutes.Last()};
