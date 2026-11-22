@@ -6,7 +6,7 @@ A tactical multiplayer FPS for quick team deathmatch with friends: compact seede
 destructible 5cm-cell cover and server-authoritative gunplay. Built with Unreal Engine **5.8.3**
 for macOS, Windows and Linux, playable offline, over LAN and over the Internet without an account.
 
-- Five production maps: Central Building, Middle Eastern Alleys, Fire Training, Rooms, Village,
+- Six production maps: Central Building, Alleys, Fire Training, Village, Town and Rocky,
   each generated from a seed and sized to the expected team size.
 - Ten-slot arsenal with CS2-derived ballistics, recoil and accuracy, plus Claymores and team smoke.
 - Five roles with three variants each and 20 skins, ten per team.

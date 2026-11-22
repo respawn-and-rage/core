@@ -17,7 +17,7 @@
 namespace
 {
 constexpr int32 MaxStressThreats=8;
-const TCHAR* const SelectionTemplates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Rooms"),TEXT("Village"),TEXT("Town")};
+const TCHAR* const SelectionTemplates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town")};
 UERMapTemplate* SelectionRecipe(const TCHAR* Id){return LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id));}
 TArray<int32> SelectionList(const TCHAR* Flag,const TCHAR* Default)
 {
@@ -234,7 +234,7 @@ bool FERMapStressRulesTest::RunTest(const FString&)
     auto Cover=[&](FVector Size){L.Panels[0].Size=Size;L.Panels[0].Transform=FTransform(FVector(-Size.X*.5f,-10,0));return ERPlayability::Stress(L,Report,P)[0].bApplicable;};
     TestTrue(TEXT("chest-high cover can be removed"),Cover({400,20,110}));
     TestFalse(TEXT("a joist is not cover"),Cover({400,10,20}));
-    for(const auto& Item:{TPair<EERMapArchetype,int32>(EERMapArchetype::Rooms,2),TPair<EERMapArchetype,int32>(EERMapArchetype::CentralBuilding,4),TPair<EERMapArchetype,int32>(EERMapArchetype::Village,3)})
+    for(const auto& Item:{TPair<EERMapArchetype,int32>(EERMapArchetype::CentralBuilding,4),TPair<EERMapArchetype,int32>(EERMapArchetype::Village,3)})
     {
         P=ERPlayability::PolicyFor(Item.Key,4);
         TestEqual(TEXT("each archetype has its own set"),ERPlayability::Stress(L,Report,P).Num(),Item.Value);

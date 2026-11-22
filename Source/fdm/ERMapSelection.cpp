@@ -21,11 +21,6 @@ FERMapSelectionProfile ERMapSelection::ProfileFor(EERMapArchetype Archetype,int3
     constexpr float MostPaths=8;
     switch(Archetype)
     {
-    case EERMapArchetype::Rooms:
-        // Sealed shell: exact graph, no unknown solids. Builds cost under 4ms.
-        P.Candidates=6;P.bRequireWholeGraph=true;P.MinPaths=2;P.bForbidSpawnSight=true;
-        P.Paths=FFloatInterval(3,MostPaths);
-        break;
     case EERMapArchetype::CentralBuilding:
         // The common generator already proved opaque cover between all starts.
         P.Candidates=6;

@@ -1159,10 +1159,9 @@ FERPlayabilityPolicy ERPlayability::PolicyFor(EERMapArchetype Archetype,int32 Ex
     // keep stairs and ladders further from any recorded route than walled streets do.
     FERPlayabilityPolicy P;
     if(Archetype==EERMapArchetype::MiddleEasternAlleys)P.LinkRadius=P.SpawnLinkRadius=800;
-    else if(Archetype!=EERMapArchetype::Rooms)P.LinkRadius=P.SpawnLinkRadius=2500;
-    // Rooms have no low cover, and only Central Building has timber crossings that fall.
-    if(Archetype==EERMapArchetype::Rooms)P.Stress=EERStressScenario::CentralBreach|EERStressScenario::HighSightline;
-    else if(Archetype!=EERMapArchetype::CentralBuilding)P.Stress=EERStressScenario::All&~EERStressScenario::WalkwayLost;
+    else P.LinkRadius=P.SpawnLinkRadius=2500;
+    // Only Central Building has timber crossings that fall.
+    if(Archetype!=EERMapArchetype::CentralBuilding)P.Stress=EERStressScenario::All&~EERStressScenario::WalkwayLost;
     return P;
 }
 TArray<int32> ERPlayability::Components(const FERTacticalGraph& G)
@@ -1241,7 +1240,7 @@ float ERPlayability::LateralPathLength(const FERTacticalGraph& G,const TArray<in
 FERTacticalGraph ERPlayability::BuildGraph(const FERProceduralLayout& L,EERMapArchetype Archetype,const FERPlayabilityPolicy& P)
 {
     FERTacticalGraph G;G.Symmetry=L.LayoutSymmetry;
-    if(Archetype==EERMapArchetype::Rooms)BuildRoomsGraph(L,G);
+    if(!L.RoomNodes.IsEmpty())BuildRoomsGraph(L,G);
     else if(Archetype!=EERMapArchetype::LegacyAssembly)BuildRoutesGraph(L,Archetype,P,G);
     else G.Note=TEXT("Legacy assemblies carry no tactical metadata");
     return G;
@@ -1595,7 +1594,6 @@ const TCHAR* ERPlayability::ArchetypeName(EERMapArchetype Archetype)
     case EERMapArchetype::CentralBuilding:return TEXT("CentralBuilding");
     case EERMapArchetype::MiddleEasternAlleys:return TEXT("MiddleEasternAlleys");
     case EERMapArchetype::FireTraining:return TEXT("FireTraining");
-    case EERMapArchetype::Rooms:return TEXT("Rooms");
     case EERMapArchetype::Village:return TEXT("Village");
     case EERMapArchetype::UrbanTown:return TEXT("Town");
     case EERMapArchetype::Rocky:return TEXT("Rocky");

@@ -4,7 +4,7 @@ import hashlib,json,shutil
 import unreal as ue
 root=Path(ue.Paths.project_dir()).resolve();a=ue.EditorAssetLibrary
 base='/Game/EclipseRecoil/Art/'
-paths=[base+'MapTemplates/DA_'+n for n in ['Rooms','CentralBuilding','MapThemes']]+[base+'Destruction/DA_ER_BlockMaterials']
+paths=[base+'MapTemplates/DA_'+n for n in ['CentralBuilding','MapThemes']]+[base+'Destruction/DA_ER_BlockMaterials']
 objects=[a.load_asset(p) for p in paths]
 if not all(objects):raise RuntimeError('Missing variety inputs')
 backup=root/'Saved/MapVarietyBackup/2026-10-26';backup.mkdir(parents=True,exist_ok=True)
@@ -18,7 +18,7 @@ for path in paths:
 protected=[root/'Assets/maps/Content/EclipseRecoil/Art/MapTemplates/DA_FireTraining.uasset',root/'Assets/maps/Content/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys.uasset']
 protected+=list((root/'Assets/maps/Content/EclipseRecoil/Maps').glob('*.umap'))
 before={str(p):sha(p) for p in protected}
-rooms,central,library,catalog=objects
+central,library,catalog=objects
 if a.get_metadata_tag(library,'ERMapVarietyRevision')!='1':
     themes=list(library.get_editor_property('themes'))
     industrial=next(t for t in themes if str(t.get_editor_property('name'))=='Industrial')
@@ -53,7 +53,7 @@ for theme in themes:
 if changed:
     library.set_editor_property('themes',themes)
     library.set_editor_property('revision',library.get_editor_property('revision')+1)
-for obj in [rooms,central]:
+for obj in [central]:
     if a.get_metadata_tag(obj,'ERMapVarietyRevision')!='1':
         obj.set_editor_property('revision',obj.get_editor_property('revision')+1)
         a.set_metadata_tag(obj,'ERMapVarietyRevision','1')
@@ -66,7 +66,7 @@ for row in rows:
     if kind in kinds:row.set_editor_property('max_health',health[kinds.index(kind)])
 catalog.set_editor_property('materials',rows)
 a.set_metadata_tag(catalog,'ERBlockDamagePresetVersion','2')
-for obj in [rooms,central]:
+for obj in [central]:
     for seed in [*range(512),7919,-17,2147483647,-2147483648]:
         if not obj.validate_layout(seed):raise RuntimeError('Rejected '+obj.get_name()+' seed='+str(seed))
 for obj in objects:

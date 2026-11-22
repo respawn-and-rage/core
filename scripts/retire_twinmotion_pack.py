@@ -40,7 +40,7 @@ if list(catalog.get_editor_property('source_packages')) != expected or len(set(s
 if any(not surface or not surface.get_path_name().startswith(base) for surface in surfaces):
     raise RuntimeError('Missing or unowned catalog surface')
 
-for name in ['CentralBuilding', 'MiddleEasternAlleys', 'FireTraining', 'Rooms', 'Village', 'Town']:
+for name in ['CentralBuilding', 'MiddleEasternAlleys', 'FireTraining', 'Village', 'Town']:
     recipe = assets.load_asset('/Game/EclipseRecoil/Art/MapTemplates/DA_' + name)
     library = recipe.get_editor_property('theme_library')
     if library.get_editor_property('shared_surfaces') != catalog or not recipe.validate_layout(42):

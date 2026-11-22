@@ -284,7 +284,7 @@ Transport: `EclipseRecoil.Network.FireInput`, `EclipseRecoil.Weapons.ShotContext
 `test-hit-fidelity.py --fire-input --lag 50 --jitter 20 --loss 5 --client-fps 20`.
 Use `test-hit-fidelity.py --tracer-strafe --lag 50` for a rendered remote burst during lateral
 movement and matching muzzle and confirmation events.
-Use `-ERMuzzleGallery` on standalone `L_Rooms?ERFullArsenalTest?ERAlphaBots=0?EROmegaBots=0`
+Use `-ERMuzzleGallery` on standalone `L_FireTraining?ERFullArsenalTest?ERAlphaBots=0?EROmegaBots=0`
 with rendering enabled for before, two shot frames and after captures in `Saved/Testing`.
 Use `test-world-poses.py --prone --wall` for elbow and full weapon bounds against
 a collision floor and thin cover on both peers; `EclipseRecoil.Movement.BodyClearance` covers thin walls.

@@ -8,7 +8,7 @@ UENUM(BlueprintType)
 enum class EERTemplateSymmetry : uint8 { None, HalfTurn, Mirror };
 
 UENUM(BlueprintType)
-enum class EERMapArchetype : uint8 { LegacyAssembly, CentralBuilding, MiddleEasternAlleys, FireTraining, Rooms, Village, UrbanTown, Rocky };
+enum class EERMapArchetype : uint8 { LegacyAssembly, CentralBuilding, MiddleEasternAlleys, FireTraining, Village = 5, UrbanTown, Rocky };
 
 // Urban loop and through-buildings; upper storeys are closed shelter volumes.
 USTRUCT(BlueprintType)
@@ -50,59 +50,6 @@ struct FERVillageRecipe
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class UStaticMesh> PalisadePoleMesh;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class UStaticMesh> SkyDomeMesh;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class UMaterialInterface> CoverSurface;
-};
-
-// Existing art only. A complete theme is sampled independently of the room graph.
-USTRUCT(BlueprintType)
-struct FERRoomsTheme
-{
-    GENERATED_BODY()
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) FName Name;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class UMaterialInterface> Wall;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class UMaterialInterface> Floor;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class UMaterialInterface> Ceiling;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class UMaterialInterface> Wood;
-};
-
-// One connection plan baked by PCG_RoomsMacroGraph, in stable slots (ERRoomsMacro.h).
-USTRUCT(BlueprintType)
-struct FERRoomsMacroVariant
-{
-    GENERATED_BODY()
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 LaneRooms=0;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 BakeSeed=0;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FIntPoint> Links;
-};
-
-// Plain data: matches never run PCG, so no peer depends on graph execution.
-UCLASS(BlueprintType)
-class FDM_API UERRoomsMacroTable : public UDataAsset
-{
-    GENERATED_BODY()
-public:
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Revision=1;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FERRoomsMacroVariant> Variants;
-};
-
-USTRUCT(BlueprintType)
-struct FERRoomsRecipe
-{
-    GENERATED_BODY()
-    // Two bases plus two lanes of 1..4 rooms: 4, 6, 8 or 10 rooms in all.
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="1",ClampMax="4")) int32 MinLaneRooms=2;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="1",ClampMax="4")) int32 MaxLaneRooms=4;
-    // Zero keeps the authored legacy dimensions. Runtime sizing changes rooms, never door/capsule scale.
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) float NominalRoomSize=0;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) float LaneSpacing=2400;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) float LaneOffset=1700;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) float PlanMargin=1100;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) float CorridorWidth=360;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) float CorridorHeight=560;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) float CornerCut=55;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FERRoomsTheme> Themes;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class UMaterialInterface> LampSurface;
-    // Read only when the replicated descriptor enables the macro graph.
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<UERRoomsMacroTable> MacroTable;
 };
 
 UENUM(BlueprintType)
@@ -350,13 +297,11 @@ public:
     // Only set on an ephemeral per-build copy, never saved into an authored asset.
     UPROPERTY(Transient) int32 SizingTeamSize=0;
     UPROPERTY(Transient) int32 CompositionSeed=42;
-    UPROPERTY(Transient) bool SizingRoomsGroundOnly=false;
     UPROPERTY(Transient) bool ReflectionBuild=false;
     UPROPERTY(Transient) FVector2D SizingArena=FVector2D::ZeroVector;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FERFireTrainingRecipe FireTraining;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<class UERMapThemeLibrary> ThemeLibrary;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool RequireSharedSurfaces=false;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) FERRoomsRecipe Rooms;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FERVillageRecipe Village;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FERUrbanTownRecipe UrbanTown;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FString TemplateId;

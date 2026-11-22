@@ -39,7 +39,7 @@ library.set_editor_property('themes',themes)
 for theme in library.get_editor_property('themes'):
     name=str(theme.get_editor_property('name'))
     if name!='Jungle' and identity(theme)!=original[name]:raise RuntimeError('Existing palette changed '+name)
-for name in ['CentralBuilding','MiddleEasternAlleys','FireTraining','Rooms','Village']:
+for name in ['CentralBuilding','MiddleEasternAlleys','FireTraining','Village']:
     template=a.load_asset(base+'DA_'+name)
     if not template or template.get_editor_property('theme_library')!=library:raise RuntimeError('Unbound template '+name)
     for seed in range(32):

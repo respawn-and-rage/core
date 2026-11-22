@@ -9,7 +9,7 @@ import time
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--seconds', type=int, default=120, help='Length of each bot match')
-p.add_argument('--maps', default='L_CentralBuilding,L_Rooms,L_Village', help='Levels, comma separated')
+p.add_argument('--maps', default='L_CentralBuilding,L_Village', help='Levels, comma separated')
 p.add_argument('--seed', type=int, default=3)
 args = p.parse_args()
 root = Path(__file__).resolve().parents[1]

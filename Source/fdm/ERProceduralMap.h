@@ -274,8 +274,6 @@ struct FERProceduralLayout
     TArray<FERKillhouseApproach> KillhouseApproaches;
     TArray<FERSugarcaneApproach> SugarcaneApproaches;
     FBox SugarcaneBridge=FBox(ForceInit);
-    int32 RoomsTheme=0;
-    int32 RoomsMacroVariant=INDEX_NONE; // Baked plan in use: lanes*1000+sample, or legacy.
     int32 ThemeIndex=INDEX_NONE,ThemeRevision=0;
     FName ThemeName;
     TArray<class UMaterialInterface*> ThemeMaterials;
@@ -329,7 +327,7 @@ namespace ERProcedural
     // bend every walk, so they shrink until bases sit a comparable walk apart, not a comparable area.
     inline float AreaDensity(EERMapArchetype Archetype)
     {
-        return Archetype==EERMapArchetype::Rooms ? .6f:Archetype==EERMapArchetype::UrbanTown ? .7f:1.f;
+        return Archetype==EERMapArchetype::UrbanTown ? .7f:1.f;
     }
     // Never below the 1v1 budget: every template keeps its smallest valid plan.
     inline float TargetAreaM2(int32 ExpectedTeamSize,EERMapArchetype Archetype) { return FMath::Max(2000.f,ExpectedTeamSize*2000.f*AreaDensity(Archetype)); }
@@ -386,13 +384,10 @@ namespace ERProcedural
     bool FindAlleyInteriorRoute(class UWorld* World,const FERProceduralLayout& Layout,TArray<FVector>& Route);
     bool FindAlleyRoofRimRoute(class UWorld* World,const FERProceduralLayout& Layout,TArray<FVector>& Route);
     bool BuildCentralBuilding(const class UERMapTemplate& Template,int32 Seed,TArray<struct FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol,int32 CrossingOverride=0);
-    bool BuildRooms(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildVillage(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildUrbanTown(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     constexpr double RockyTunnelMouth=570;
     bool BuildRocky(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
-    float RoomsFloorHeight(const FERProceduralLayout& Layout,FVector2D Position);
-    void BuildRoomsShell(class AERProceduralMap* Map,const FERProceduralLayout& Layout,TArray<TObjectPtr<class UDynamicMeshComponent>>& Components);
     // Attempts 0..FireTrainingAttempts-1 sample the seed; the last is the verified reference layout.
     constexpr int32 FireTrainingAttempts=8;
     bool BuildFireTraining(const class UERMapTemplate& Template,int32 Seed,int32 Attempt,TArray<struct FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol);
@@ -453,7 +448,6 @@ private:
     UPROPERTY() TObjectPtr<class UDynamicMeshComponent> AlleyTerrain;
     UPROPERTY() TObjectPtr<class UDynamicMeshComponent> RockField;
     UPROPERTY() TObjectPtr<class UDynamicMeshComponent> RidgeBedrock;
-    UPROPERTY() TArray<TObjectPtr<class UDynamicMeshComponent>> RoomsShell;
     // Cosmetic warehouse lighting under the roof lamps; never on a dedicated server.
     UPROPERTY(Transient) TArray<TObjectPtr<class ULightComponent>> WarehouseLights;
     void ConfigureTemplateFloors();

@@ -110,48 +110,4 @@ bool FERSpawnRiskCrowdedTest::RunTest(const FString&)
     return !HasAnyErrors();
 }
 
-// Real generated collision: the same query a respawn makes.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERSpawnRiskPhysicsTest,"EclipseRecoil.Maps.SpawnRisk.Physics",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-bool FERSpawnRiskPhysicsTest::RunTest(const FString&)
-{
-    auto* T=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rooms"));if(!TestNotNull(TEXT("Rooms recipe"),T))return false;
-    UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
-    auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!World)return false;
-    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
-    auto* Map=World->SpawnActor<AERProceduralMap>();Map->LayoutConfig.TemplateAsset=T;Map->LayoutConfig.Seed=42;Map->bCeilings=false;
-    if(TestTrue(TEXT("map generated"),Map->Regenerate()))
-    {
-        const auto& L=Map->GetLayout();
-        const auto* Screen=L.RoomScreens.FindByPredicate([](const FERRoomsScreen& S){return S.Room!=INDEX_NONE;});
-        if(TestNotNull(TEXT("a timber screen stands in a room"),Screen))
-        {
-            const float Floor=Screen->Frame.GetLocation().Z-120;
-            auto Point=[&](float Y,float Z){FVector P=Screen->Frame.TransformPosition({0,Y,0});P.Z=Floor+Z;return P;};
-            const FVector Eye=Point(-450,164);
-            FERSpawnRiskTuning Tuning;
-            TArray<FERSpawnCandidate> C{At(Point(-200,100)),At(Point(60,100))};
-            ERSpawnRisk::Score(World,C,{{Eye}},{},{},{},0,Tuning);
-            TestEqual(TEXT("free but visible start is seen"),C[0].Seen,1);
-            TestEqual(TEXT("free and covered start is not"),C[1].Seen,0);
-            TestEqual(TEXT("the covered start is chosen"),ERSpawnRisk::Pick(C,Tuning,[](int32){return 0;}),1);
-            ERSpawnRisk::Score(World,C,{{Point(420,164)}},{},{},{},0,Tuning);
-            TestEqual(TEXT("an enemy moving round the cover flips the answer"),ERSpawnRisk::Pick(C,Tuning,[](int32){return 0;}),0);
-            // Breach the board on the same line: cover that is gone protects nobody.
-            FCollisionQueryParams Query(SCENE_QUERY_STAT(ERSpawnRiskTest),false);
-            FHitResult Hit;FERCellId Cell;
-            if(TestTrue(TEXT("the board stops the line"),World->LineTraceSingleByChannel(Hit,Eye,C[1].Location+FVector(0,0,Tuning.EyeOffset),ECC_GameTraceChannel1,Query)) && TestTrue(TEXT("the line meets a real cell"),Map->ResolveCell(Hit,Cell)))
-                TestTrue(TEXT("a real breach opens in the board"),ERAlleyDestruction::Cut(Map,Cell.Panel,FBox(Hit.ImpactPoint-FVector(60,60,120),Hit.ImpactPoint+FVector(60,60,60)))>0);
-            ERSpawnRisk::Score(World,C,{{Eye}},{},{},{},0,Tuning);
-            TestEqual(TEXT("destroyed cover exposes the start"),C[1].Seen,1);
-            // The budget holds however crowded the match is.
-            TArray<FERSpawnCandidate> Many;for(int32 I=0;I<Tuning.MaxCandidates;++I)Many.Add(At(Point(-100-I*20,100)));
-            TArray<FERSpawnThreat> Crowd;for(int32 I=0;I<32;++I)Crowd.Add({Point(-300-I*5,164)});
-            const int32 Traces=ERSpawnRisk::Score(World,Many,Crowd,{},{},{},0,Tuning);
-            TestTrue(TEXT("traces stay inside the budget"),Traces<=Tuning.MaxTraces);
-            UE_LOG(LogTemp,Display,TEXT("ER_SPAWN_RISK_BUDGET traces=%d limit=%d"),Traces,Tuning.MaxTraces);
-        }
-    }
-    World->DestroyWorld(false);GEngine->DestroyWorldContext(World);
-    return !HasAnyErrors();
-}
 #endif

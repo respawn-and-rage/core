@@ -13,7 +13,7 @@ for item in r.get_assets_by_path('/Game/EclipseRecoil',recursive=True):
 catalog=a.load_asset(art+'SharedMaterials/DA_SharedMapSurfaces')
 if not catalog:raise RuntimeError('Missing shared surface catalog')
 surfaces={asset.get_path_name() for asset in catalog.get_editor_property('surfaces') if asset}
-for name in ['CentralBuilding','MiddleEasternAlleys','FireTraining','Rooms','Village']:
+for name in ['CentralBuilding','MiddleEasternAlleys','FireTraining','Village']:
     recipe=a.load_asset(art+'MapTemplates/DA_'+name)
     if not recipe:raise RuntimeError('Missing recipe '+name)
     library=recipe.get_editor_property('theme_library')

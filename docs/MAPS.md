@@ -9,7 +9,6 @@ entries expose rotation toggles; a Town-only pool remains Town-only. All maps co
 | `central_building` | `L_CentralBuilding` | `DA_CentralBuilding` | yes |
 | `middle_eastern_alleys` | `L_MiddleEasternAlleys` | `DA_MiddleEasternAlleys` | yes |
 | `fire_training` | `L_FireTraining` | `DA_FireTraining` | yes |
-| `rooms` | `L_Rooms` | `DA_Rooms` | offline only |
 | `village` | `L_Village` | `DA_Village` | yes |
 | `town` | `L_Town` | `DA_Town` | yes |
 | `rocky` | `L_Rocky` | `DA_Rocky` | yes |
@@ -179,10 +178,10 @@ local fill at night. A severed pole
 collapses through the cell support graph and its bank goes dark. Night uses reduced
 exposure and a dim fill that remains on presets without global illumination.
 
-Rooms groups breakable ceiling panels by room and corridor. Fire Training groups
+Fire Training groups
 them in sectors of up to 2×2 panels. Each group uses broad, shadowless fill whose
 intensity follows the fraction of panels still working. The fill fades at sector
-edges. Fire Training and Rooms retain a low ambient minimum
+edges. Fire Training retains a low ambient minimum
 (`er.InteriorKeyLux`, `er.InteriorFillLux`, `er.InteriorBounceLux`).
 `er.InteriorLights 0` disables the ambient minimum. Only cell masks replicate damage to the
 fixtures. Dedicated servers build the same collision without render emitters.
@@ -198,11 +197,11 @@ with the Metal galleries for Central Building and Village, and compare the
 `Map.ExpectedTeamSize` (1..16) budgets **1000m² per expected player on open ground**:
 `target area = team size × 2000m² × AreaDensity`, never below 2000m², **±10% of area**, not per
 axis. `ERProcedural::AreaDensity` is 1 for Central Building, Village, Fire Training, Rocky and Alleys, 0.7 for
-Town and 0.6 for Rooms: closed streets and sealed rooms bend every walk, so they shrink until
+Town: closed streets bend every walk, so they shrink until
 bases sit a comparable walk apart. Alleys keeps the full budget until a smaller district passes
 real-collision spawn occlusion on every tested seed. `TargetAreaM2` is the only place that knows the budget.
 Upper floors, roofs and
-lower passages do not count; Rooms counts primary room polygons and corridor floors, excluding galleries and upper crossings. Central Building counts
+lower passages do not count. Central Building counts
 the circular or elliptical footprint (`PlayableAreaM2`). Its [three small-team families](maps/central-building.md) set explicit budgets for 3v3 and 4v4. Town subtracts
 the exact union of inaccessible central wings and polygonal perimeter recesses from its envelope.
 Rocky subtracts solid ridge outcrops, spawn screens and tall rock cover from its circular footprint.
@@ -238,7 +237,6 @@ geometry, physics, calibration or damage, and their identity enters the digest.
 | Central Building | Urban | light concrete villa with clear glazing and steel upper decks | asphalt, grass or snow, from the seed |
 | Alleys | Stone | lime-coloured brick houses and stone perimeter | desert sand |
 | Fire Training | Warehouse | concrete courts and through-rooms, with open loading yards on Sugarcane 3v3 | dry light concrete |
-| Rooms | Tunnels | cast concrete shell, dry floor, timber cover | dry light concrete |
 | Village | Jungle | timber and corrugated sheet cladding | jungle ground |
 | [Town](maps/town.md) | Town | urban street loop, ground-floor through-shops, closed upper storeys | asphalt or pavers |
 | [Rocky](maps/rocky.md) | Rocky | offset stone ridges, rock outcrops and matte metal outposts | exposed bedrock |
@@ -249,7 +247,7 @@ palette replaces imported building skins and cladding too. Alley house walls fol
 physical material and slabs use `Floor`. `DeckSteel` uses matte 150 cm metal panels on thin Metal slabs.
 Fire Training cargo uses matte ribbed `AluminiumSiding02`. Other cargo uses `LightMetalFlakePaint`; `CortenSteel01` and `AluminiumSiding04` remain available
 in the shared catalog for oxidized and ribbed finishes.
-Village has no exterior trees. Rooms and Fire Training use an owned unlit white
+Village has no exterior trees. Fire Training uses an owned unlit white
 emissive finish on square 60cm ceiling panels. The outdoor backdrop, light panels
 and the water used by Central Building’s pools and Village’s streams are exceptions to the shared
 finish catalog. Characters, weapons and combat effects are separate systems.

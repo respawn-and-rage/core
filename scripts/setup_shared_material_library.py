@@ -30,7 +30,7 @@ def main():
     source_root = '/Game/TwinmotionMaterials'
     owned_root = base + '/Source'
     map_base = '/Game/EclipseRecoil/Art/MapTemplates/'
-    names = ['CentralBuilding', 'MiddleEasternAlleys', 'FireTraining', 'Rooms', 'Village', 'Town', 'Rocky']
+    names = ['CentralBuilding', 'MiddleEasternAlleys', 'FireTraining', 'Village', 'Town', 'Rocky']
     out = root/'Saved/Testing/MaterialAudit'
     out.mkdir(parents=True, exist_ok=True)
     backup = root/'Saved/SharedMaterialLibraryBackup/before-shared-library.zip'
@@ -276,7 +276,6 @@ def main():
      'CentralBuilding': ('Urban', ['PlasterCoating02','BrickRough03','PouredConcrete01','OldPlanks','StoneWall01','CortenSteel01','Glass_Clear'], 'PouredConcrete01','AluPanels150x150','ConcreteSlabs01',['Asphalt02','GrassPlain01','Snow01']),
      'MiddleEasternAlleys': ('Stone', ['PlasterCoating03','BrickPainted01','PouredConcrete01','OldPlanks','StoneWall03','CortenSteel01','Glass_Clear'], 'StoneWall03','PavementSquare01','PavementSquare01',['DesertSand01']),
      'FireTraining': ('Warehouse', ['Plasterboards01','CinderblockBare02','PouredConcrete05','Plywood01','StoneWall01','CortenSteel01','Glass_Tinted'], 'PouredConcrete01','BareConcrete03','PouredConcrete01',['BareConcrete03']),
-     'Rooms': ('Tunnels', ['Plasterboards01','CinderblockBare01','PouredConcrete01','Plywood02','StoneWall01','CortenSteel01','Glass_Frosted'], 'PouredConcrete01','BareConcrete03','PouredConcrete01',['BareConcrete03']),
      'Village': ('Jungle', ['PlasterCoating03','BrickRough03','BareConcrete03','RoughPlanks','StoneWall02','SlateRoofing01','Glass_Clear'], 'RoughPlanks','RoughPlanks','SlateRoofing01',['ForestBranches01','GroundDirt02','GrassPlain01']),
      'Town': ('Town', ['PlasterCoating02','BrickRough03','PouredConcrete01','Paneling01','StoneWall01','CortenSteel01','Glass_Clear'], 'PouredConcrete01','TilesConcrete05','ConcreteSlabs01',['AsphaltRoad02','PavementHerringbone02']),
      'Rocky': ('Rocky', ['PlasterCoating02','BrickRough03','PouredConcrete01','RoughPlanks','RocksMossy01','AluPanels150x150','Glass_Clear'], 'RoughPlanks','RoughPlanks','OldPlanks',['GroundGravel01','GroundCracked01']),

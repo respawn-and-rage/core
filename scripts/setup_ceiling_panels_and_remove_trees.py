@@ -10,7 +10,7 @@ e = ue.MaterialEditingLibrary
 base = '/Game/EclipseRecoil/Art/MapTemplates/'
 out = root/'Saved/Testing/CeilingPanels'
 out.mkdir(parents=True, exist_ok=True)
-changed = {base+'DA_Rooms', base+'DA_Village'}
+changed = {base+'DA_Village'}
 protected = {}
 for file in (root/'Assets/maps/Content').rglob('*'):
     if file.is_file() and file.suffix in {'.uasset', '.umap'}:
@@ -27,8 +27,7 @@ if not a.does_asset_exist(path):
     e.connect_material_property(color, '', ue.MaterialProperty.MP_EMISSIVE_COLOR)
     e.recompile_material(material)
     a.save_loaded_asset(material)
-material = a.load_asset(path)
-for name in ['Rooms', 'Village']:
+for name in ['Village']:
     recipe = a.load_asset(base+'DA_'+name)
     marker = 'EROfficePanelsNoTrees'
     if a.get_metadata_tag(recipe, marker) == '1':
@@ -39,17 +38,12 @@ for name in ['Rooms', 'Village']:
         backup.write_bytes(file.read_bytes())
         if hashlib.sha256(backup.read_bytes()).digest() != hashlib.sha256(file.read_bytes()).digest():
             raise RuntimeError('Invalid rollback '+name)
-    if name == 'Rooms':
-        settings = recipe.get_editor_property('rooms')
-        settings.set_editor_property('lamp_surface', material)
-        recipe.set_editor_property('rooms', settings)
-    else:
-        settings = recipe.get_editor_property('village')
-        (out/'removed-trees.json').write_text(json.dumps([m.get_path_name() for m in settings.get_editor_property('exterior_trees')], indent=2))
-        settings.set_editor_property('exterior_trees', [])
-        settings.set_editor_property('foliage_surface', None)
-        settings.set_editor_property('trunk_surface', None)
-        recipe.set_editor_property('village', settings)
+    settings = recipe.get_editor_property('village')
+    (out/'removed-trees.json').write_text(json.dumps([m.get_path_name() for m in settings.get_editor_property('exterior_trees')], indent=2))
+    settings.set_editor_property('exterior_trees', [])
+    settings.set_editor_property('foliage_surface', None)
+    settings.set_editor_property('trunk_surface', None)
+    recipe.set_editor_property('village', settings)
     recipe.set_editor_property('revision', recipe.get_editor_property('revision')+1)
     a.set_metadata_tag(recipe, marker, '1')
     if not recipe.validate_layout(42):

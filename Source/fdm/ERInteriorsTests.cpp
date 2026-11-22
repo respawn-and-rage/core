@@ -10,9 +10,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERInteriorsTest,"EclipseRecoil.Maps.Interiors"
 bool FERInteriorsTest::RunTest(const FString&)
 {
     FERBlockRoomConfig B;
-    for(const TCHAR* Id:{TEXT("Town"),TEXT("Rooms"),TEXT("CentralBuilding"),TEXT("Village"),TEXT("FireTraining"),TEXT("MiddleEasternAlleys"),TEXT("Rocky")})
+    for(const TCHAR* Id:{TEXT("Town"),TEXT("CentralBuilding"),TEXT("Village"),TEXT("FireTraining"),TEXT("MiddleEasternAlleys"),TEXT("Rocky")})
     {
-        const bool Declares=FString(Id)==TEXT("Town") || FString(Id)==TEXT("Rooms") || FString(Id)==TEXT("CentralBuilding");
+        const bool Declares=FString(Id)==TEXT("Town") || FString(Id)==TEXT("CentralBuilding");
         const bool Slow=FString(Id)==TEXT("MiddleEasternAlleys");
         auto* T=LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id));
         if(!TestNotNull(Id,T))return false;

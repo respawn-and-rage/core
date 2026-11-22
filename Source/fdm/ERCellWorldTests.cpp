@@ -498,64 +498,36 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERIndoorLightZonesTest, "EclipseRecoil.Destruc
 
 bool FERIndoorLightZonesTest::RunTest(const FString&)
 {
-    for (const auto Archetype : {EERMapArchetype::Rooms, EERMapArchetype::FireTraining})
+    auto* Recipe = NewObject<UERMapTemplate>();
+    Recipe->Archetype = EERMapArchetype::FireTraining;
+    FERProceduralLayout Layout;
+    Layout.WarehouseWidth = 4400;
+    Layout.WarehouseLength = 2200;
+    Layout.IndoorCeiling = 900;
+    TArray<FERMapLamp> Lamps;
+    TArray<FERMapLightZone> Zones;
+    FERCellSettings Settings;
+    ERMapLighting::Build(Layout, *Recipe, Settings.CellSize, nullptr, false, Lamps, Zones);
+    if (!TestEqual(TEXT("each hall sector has its own fill"), Zones.Num(), 2) ||
+        !TestEqual(TEXT("all breakable panels are retained"), Lamps.Num(), 8)) return false;
+    for (const auto& Lamp : Lamps)
+        TestEqual(TEXT("panels have no individual beams"), Lamp.Candelas, 0.f);
+
+    FERCellWorld Cells;
+    FString Error;
+    if (!TestTrue(TEXT("build indoor lamp cells"), Cells.Build(Layout.Panels, Settings, NewObject<UERBlockMaterialCatalog>(), Error)) ||
+        !TestEqual(TEXT("four panels share the first zone"), Zones[0].Lamps.Num(), 4)) return false;
+    TestEqual(TEXT("intact zone is fully powered"), Zones[0].PoweredFraction(Lamps, Cells), 1.f);
+    int32 Broken = 0;
+    for (int32 Index : Zones[0].Lamps)
     {
-        auto* Recipe = NewObject<UERMapTemplate>();
-        Recipe->Archetype = Archetype;
-        FERProceduralLayout Layout;
-        if (Archetype == EERMapArchetype::Rooms)
-        {
-            Recipe->Rooms.LampSurface = UMaterial::GetDefaultMaterial(MD_Surface);
-            for (double X : {-1800., 1800.})
-            {
-                auto& Room = Layout.RoomNodes.AddDefaulted_GetRef();
-                Room.Center = FVector(X, 0, 0);
-                Room.Size = FVector2D(1800, 1800);
-                Room.Height = 560;
-                for (double DX : {-400., 400.})
-                    for (double Y : {-400., 400.})
-                        Layout.FixedPieces.Add({FTransform(FVector(X + DX, Y, 555)), EERBlockMaterial::Concrete,
-                            nullptr, FRotator::ZeroRotator, false, true, Recipe->Rooms.LampSurface.Get()});
-            }
-            Layout.RoomLinks.Add({0, 1, FVector(-900, 0, 0), FVector(900, 0, 0), 360, 560, 40});
-            for (double X : {-600., 0., 600.})
-                Layout.FixedPieces.Add({FTransform(FVector(X, 0, 555)), EERBlockMaterial::Concrete,
-                    nullptr, FRotator::ZeroRotator, false, true, Recipe->Rooms.LampSurface.Get()});
-        }
-        else
-        {
-            Layout.WarehouseWidth = 4400;
-            Layout.WarehouseLength = 2200;
-            Layout.IndoorCeiling = 900;
-        }
-
-        TArray<FERMapLamp> Lamps;
-        TArray<FERMapLightZone> Zones;
-        FERCellSettings Settings;
-        ERMapLighting::Build(Layout, *Recipe, Settings.CellSize, nullptr, false, Lamps, Zones);
-        const bool IsRooms = Archetype == EERMapArchetype::Rooms;
-        if (!TestEqual(TEXT("each room, corridor or hall sector has its own fill"), Zones.Num(), IsRooms ? 3 : 2) ||
-            !TestEqual(TEXT("all breakable panels are retained"), Lamps.Num(), IsRooms ? 11 : 8)) return false;
-        if (IsRooms) TestEqual(TEXT("corridor panels share one circuit"), Zones[2].Lamps.Num(), 3);
-        for (const auto& Lamp : Lamps)
-            TestEqual(TEXT("panels have no individual beams"), Lamp.Candelas, 0.f);
-
-        FERCellWorld Cells;
-        FString Error;
-        if (!TestTrue(TEXT("build indoor lamp cells"), Cells.Build(Layout.Panels, Settings, NewObject<UERBlockMaterialCatalog>(), Error)) ||
-            !TestEqual(TEXT("four panels share the first zone"), Zones[0].Lamps.Num(), 4)) return false;
-        TestEqual(TEXT("intact zone is fully powered"), Zones[0].PoweredFraction(Lamps, Cells), 1.f);
-        int32 Broken = 0;
-        for (int32 Index : Zones[0].Lamps)
-        {
-            TMap<FERCellId, float> Damage;
-            Damage.Add({Lamps[Index].Lenses[0], 0, 0, 0}, 20.f);
-            TestEqual(TEXT("one panel breaks"), Cells.ApplyDamage(Damage).Destroyed, 1);
-            ++Broken;
-            TestEqual(TEXT("each panel removes exactly a quarter of the zone fill"),
-                Zones[0].PoweredFraction(Lamps, Cells), 1.f - .25f * Broken);
-            TestEqual(TEXT("neighbouring zone stays fully powered"), Zones[1].PoweredFraction(Lamps, Cells), 1.f);
-        }
+        TMap<FERCellId, float> Damage;
+        Damage.Add({Lamps[Index].Lenses[0], 0, 0, 0}, 20.f);
+        TestEqual(TEXT("one panel breaks"), Cells.ApplyDamage(Damage).Destroyed, 1);
+        ++Broken;
+        TestEqual(TEXT("each panel removes exactly a quarter of the zone fill"),
+            Zones[0].PoweredFraction(Lamps, Cells), 1.f - .25f * Broken);
+        TestEqual(TEXT("neighbouring zone stays fully powered"), Zones[1].PoweredFraction(Lamps, Cells), 1.f);
     }
     return true;
 }

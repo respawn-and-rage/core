@@ -10,7 +10,7 @@ import unreal as ue
 root = Path(ue.Paths.project_dir()).resolve()
 a = ue.EditorAssetLibrary
 base = '/Game/EclipseRecoil/Art/MapTemplates/'
-names = ['CentralBuilding', 'MiddleEasternAlleys', 'FireTraining', 'Rooms']
+names = ['CentralBuilding', 'MiddleEasternAlleys', 'FireTraining']
 recipes = [a.load_asset(base + 'DA_' + n) for n in names]
 if not all(recipes):
     raise RuntimeError('Missing production recipe')

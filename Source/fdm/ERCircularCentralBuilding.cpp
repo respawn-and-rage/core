@@ -123,7 +123,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     };
     auto Append=[](TArray<FVector>& Path,const TArray<FVector>& Leg)
     {for(const auto& Point:Leg)if(Path.IsEmpty() || !Path.Last().Equals(Point,.01))Path.Add(Point);};
-    const float DoorY=-D*.5f+180,StairX=MinI+130,StairStart=-200.f,StairEnd=200.f;
+    const float DoorY=-D*.5f+180,StairX=MinI+95,StairStart=-200.f,StairEnd=200.f;
     // Alpha spawns at negative Y. Alternate which team approaches the low end
     // without consuming the geometry stream or changing the shared stairwell.
     const float StairDirection=(HashCombineFast(uint32(Seed),0x53544149u)&1u)!=0 ? 1.f:-1.f;
@@ -133,7 +133,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     if(RoofPool)L.CentralBuildingSize.Z+=RoofRise;
     const float RoofStairExtension=RoofPool ? 125.f:0.f;
     const float WaterfrontShoreX=BuildingX+FMath::Min(OuterMin+240.f,HallX-150.f);
-    const FBox2D Hole({StairX-90,StairStart-20},{StairX+90,StairEnd+20});
+    const FBox2D Hole({MinI+20,StairStart-20},{StairX+90,StairEnd+20});
     const float WingStairY=Spiral ? -720.f:-680.f;
     const float SpiralX=L.CentralShape==4 ? -500.f:500.f;
     const float TowardHall=SpiralX<0 ? 1.f:-1.f;
@@ -474,6 +474,13 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
         else if(StairAbove)
         {
             TArray<FVector> Stair{{BuildingX+StairX,StairBottomY-StairDirection*60,Base+Z+100}};
+            if(Floor>0)
+            {
+                const FVector Landing=L.StairRoutes.Last().Last();
+                const FVector NextFoot=Stair[0];
+                const FVector HallOffset(160,0,0);
+                L.RoomAccessRoutes.Add({Landing,Landing+HallOffset,NextFoot+HallOffset,NextFoot});
+            }
             for(int32 Step=0;Step<FMath::RoundToInt32(Rise/20.f);++Step)
             {
                 const float At=StairBottomY+StairDirection*(Step+.5f)*25,Top=(Step+1)*20;
@@ -481,13 +488,11 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
                 Tread.bAsymmetricCentralStair=true;
                 // Narrow glass panes climb with the treads, keeping their tops
                 // 100cm above each step. The upper-deck guard remains separate.
-                for(float SideX:{-1.f,1.f})
-                {
-                    auto& Guard=BuildingBox({StairX+SideX*82,At,Z+Top+50},
-                        {10,25,100},EERBlockMaterial::Glass,false,false);
-                    Guard.bAsymmetricCentralStair=true;
-                    Guard.Anchored=true;
-                }
+                // The facade closes the west side. Guard only the open side of the flight.
+                auto& Guard=BuildingBox({StairX+82,At,Z+Top+50},
+                    {10,25,100},EERBlockMaterial::Glass,false,false);
+                Guard.bAsymmetricCentralStair=true;
+                Guard.Anchored=true;
                 Stair.Add({BuildingX+StairX,At,Base+Z+Top+120});
             }
             // Keep the roof landing on the inner slab even when the next wing steps inward.
@@ -501,20 +506,16 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
             const float Run=FMath::Abs(StairFinish-StairBottomY);
             const float RailLength=FMath::Sqrt(FMath::Square(Run)+FMath::Square(Rise));
             const FQuat RailTilt(FVector::ForwardVector,FMath::Atan2(StairDirection*Rise,Run));
-            for(float SideX:{-1.f,1.f})
-            {
-                FERLayoutFixedPiece Rail;
-                Rail.Transform=FTransform(RailTilt,L.CentralBuildingCenter+FVector(StairX+SideX*82,(StairBottomY+StairFinish)*.5f,Z+110+Rise*.5f),
-                    FVector(6,RailLength,6)/100);
-                Rail.Material=EERBlockMaterial::Metal;
-                Rail.Surface=V.SteelSurface.Get();
-                Rail.VisualOnly=true;
-                L.FixedPieces.Add(Rail);
-            }
-            // Glass guards follow the stairwell opening on the landing.
-            for(float SideX:{-1.f,1.f})
-                BuildingBox({StairX+SideX*100,0,Z+Rise+50},
-                    {20,float(DeckHole.GetSize().Y),100},EERBlockMaterial::Glass,false,false).Anchored=true;
+            FERLayoutFixedPiece Rail;
+            Rail.Transform=FTransform(RailTilt,L.CentralBuildingCenter+FVector(StairX+82,(StairBottomY+StairFinish)*.5f,Z+110+Rise*.5f),
+                FVector(6,RailLength,6)/100);
+            Rail.Material=EERBlockMaterial::Metal;
+            Rail.Surface=V.SteelSurface.Get();
+            Rail.VisualOnly=true;
+            L.FixedPieces.Add(Rail);
+            // Protect the open edge of the landing, leaving its ends clear.
+            BuildingBox({StairX+100,0,Z+Rise+50},
+                {20,float(DeckHole.GetSize().Y),100},EERBlockMaterial::Glass,false,false).Anchored=true;
         }
         if(Floor==0 && !Waterfront)
         {

@@ -8,7 +8,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERMapThemeTest,"EclipseRecoil.Destruction.Shar
 bool FERMapThemeTest::RunTest(const FString& Parameters)
 {
     TSet<FName> SampleNames;TSet<const UERMapThemeLibrary*> Libraries;
-    const TCHAR* const Templates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Rooms"),TEXT("Village"),TEXT("Town"),TEXT("Rocky")};
+    const TCHAR* const Templates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Rocky")};
     for(const TCHAR* Name:Templates)
     {
         auto* Saved=LoadObject<UERMapTemplate>(nullptr,*FString::Printf(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_%s"),Name));
@@ -24,6 +24,7 @@ bool FERMapThemeTest::RunTest(const FString& Parameters)
         }
         auto* Raw=DuplicateObject<UERMapTemplate>(Saved,GetTransientPackage());Raw->ThemeLibrary=nullptr;Raw->RequireSharedSurfaces=false;
         FERProceduralConfig C;C.ExpectedTeamSize=3;FERBlockRoomConfig B;TSet<int32> TemplateSeen;
+        int32 TimberRungs=0;
         for(int32 Seed=0;Seed<32;++Seed)
         {
             C.Seed=Seed;C.TemplateAsset=Raw;FERProceduralLayout Before,After,Again;
@@ -101,8 +102,7 @@ bool FERMapThemeTest::RunTest(const FString& Parameters)
                 const auto& A=Before.FixedPieces[I];const auto& D=After.FixedPieces[I];
                 const bool Scenery=Saved->Archetype==EERMapArchetype::Village && D.VisualOnly && D.Mesh &&
                     (D.Mesh==Saved->Village.SkyDomeMesh || Saved->Village.ExteriorTrees.Contains(D.Mesh));
-                const bool Lamp=D.Surface && D.Surface==Saved->Rooms.LampSurface;
-                if(!D.CollisionOnly && !Scenery && !Lamp)TestTrue(TEXT("fixed structure has no material-slot fallback"),Shared->Contains(D.Surface));
+                if(!D.CollisionOnly && !Scenery)TestTrue(TEXT("fixed structure has no material-slot fallback"),Shared->Contains(D.Surface));
                 TestTrue(TEXT("original mesh, dimensions and collision retained"),A.Transform.Equals(D.Transform) && A.Mesh==D.Mesh && A.Material==D.Material && A.Roof==D.Roof && A.VisualOnly==D.VisualOnly && A.MeshCollision==D.MeshCollision && A.CollisionOnly==D.CollisionOnly);
                 if(Saved->Archetype==EERMapArchetype::Village && D.VisualOnly && !D.Mesh)TestEqual(TEXT("Village exterior ground matches selected terrain"),D.Surface,After.GroundSurface);
                 if(Palette.LadderSteel && D.PawnBarrier && !D.CollisionOnly)TestEqual(TEXT("parapets use the ladder/detail finish"),D.Surface,Palette.LadderSteel.Get());
@@ -113,8 +113,19 @@ bool FERMapThemeTest::RunTest(const FString& Parameters)
                 const FVector Rung=Ladder.Frame.TransformPosition({0,0,25});
                 const auto* Panel=After.Panels.FindByPredicate([&](const auto& D){return D.Material==EERBlockMaterial::Metal && FVector::DistSquared(D.Transform.TransformPosition(D.Size*.5),Rung)<9;});
                 // Fixed instanced ladders carry their rungs as fixed pieces.
-                const auto* Piece=After.FixedPieces.FindByPredicate([&](const auto& D){return D.Material==EERBlockMaterial::Metal && FVector::DistSquared(D.Transform.GetLocation(),Rung)<9;});
-                if(TestTrue(TEXT("physical ladder has a first rung"),Panel || Piece))TestEqual(TEXT("ladder rungs get the light galvanized finish"),Panel ? Panel->Surface:Piece->Surface,Palette.LadderSteel.Get());
+                const auto* Piece=After.FixedPieces.FindByPredicate([&](const auto& D)
+                {
+                    return (D.Material==EERBlockMaterial::Metal || D.Material==EERBlockMaterial::Wood) &&
+                        !D.VisualOnly && !D.CollisionOnly && FVector::DistSquared(D.Transform.GetLocation(),Rung)<9;
+                });
+                const FString Case=FString::Printf(TEXT("%s seed %d ladder at %s"),Name,Seed,*Ladder.Frame.GetLocation().ToString());
+                if(!TestTrue(Case+TEXT(": physical ladder has a first rung"),Panel || Piece))continue;
+                if(!Panel && Piece->Material==EERBlockMaterial::Wood)
+                {
+                    ++TimberRungs;
+                    TestEqual(Case+TEXT(": timber rung uses the selected wood finish"),Piece->Surface,Palette.Materials[uint8(EERBlockMaterial::Wood)].Get());
+                }
+                else TestEqual(Case+TEXT(": steel rung uses the galvanized finish"),Panel ? Panel->Surface:Piece->Surface,Palette.LadderSteel.Get());
             }
             TestTrue(TEXT("same arena and starts"),Before.ArenaSize==After.ArenaSize && Before.AlphaSpawns.Num()==After.AlphaSpawns.Num() && Before.OmegaSpawns.Num()==After.OmegaSpawns.Num());
             Again=Before;TestTrue(TEXT("cosmetic pass deterministic"),ERProcedural::ApplyMapTheme(C,Again));
@@ -122,6 +133,8 @@ bool FERMapThemeTest::RunTest(const FString& Parameters)
             for(int32 I=0;I<After.Panels.Num();++I)TestEqual(TEXT("role finishes deterministic"),Again.Panels[I].Surface,After.Panels[I].Surface);
         }
         TestEqual(TEXT("every theme sampled on this template"),TemplateSeen.Num(),Saved->ThemeLibrary->Themes.Num());
+        if(TimberRungs>0)
+            AddInfo(FString::Printf(TEXT("%s: %d first timber rungs matched the selected wood finish"),Name,TimberRungs));
         auto* Invalid=DuplicateObject<UERMapTemplate>(Saved,GetTransientPackage());Invalid->ThemeLibrary=DuplicateObject<UERMapThemeLibrary>(Saved->ThemeLibrary,GetTransientPackage());
         Invalid->ThemeLibrary->Themes.Last().Materials.Reset();C.TemplateAsset=Invalid;
         FERProceduralLayout Prior;Prior.ThemeName=TEXT("unchanged");

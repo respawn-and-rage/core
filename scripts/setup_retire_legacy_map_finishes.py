@@ -91,7 +91,7 @@ def main():
         return asset.get_path_name().split('.')[0] if asset else None
     def disk(path):
         return root/'Assets'/('weapons' if path == footsteps else 'maps')/'Content'/(path.removeprefix('/Game/')+('.umap' if '/Maps/' in path else '.uasset'))
-    recipe_names = ('CentralBuilding', 'FireTraining', 'MiddleEasternAlleys', 'Rooms')
+    recipe_names = ('CentralBuilding', 'FireTraining', 'MiddleEasternAlleys')
     level_names = ('CentralBuilding', 'FireTraining')
     owned = {art + 'MapTemplates/DA_' + name for name in recipe_names}
     owned |= {fence, footsteps} | {'/Game/EclipseRecoil/Maps/L_' + name for name in level_names}
@@ -203,7 +203,6 @@ def main():
         ('CentralBuilding','central_building',('concrete_surfaces',),{'steel_surface':'metal','deck_surface':'ladder'}),
         ('FireTraining','fire_training',('concrete_surfaces',),{'steel_surface':'metal','deck_surface':'ladder','ground_surface':'ground'}),
         ('MiddleEasternAlleys','town',(),{'wall_surface':'wall','roof_surface':'floor','road_surface':'floor','iron_surface':'metal'}),
-        ('Rooms','rooms',(),{}),
     ):
         template=recipes[name]
         change_count=len(changes)
@@ -215,11 +214,6 @@ def main():
                 recipe.set_editor_property(key,after)
                 changes[name+'.'+key]={'from':[package(a) for a in before],'to':[package(a) for a in after]}
         for key,role in scalars.items():replace(recipe,name,key,role,roles)
-        if name=='Rooms':
-            themes=list(recipe.get_editor_property('themes'))
-            for i,theme in enumerate(themes):
-                for role in ('wall','floor','ceiling','wood'):replace(theme,f'Rooms.theme[{i}]',role,role,roles)
-            recipe.set_editor_property('themes',themes)
         if len(changes) != change_count:
             template.set_editor_property(field,recipe)
             for seed in (0,42,73,7919):

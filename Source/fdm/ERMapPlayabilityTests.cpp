@@ -45,7 +45,7 @@ TArray<int32> IntegerList(const TCHAR* Key,const TCHAR* Default)
     TArray<int32> Out;for(const auto& W:Words)Out.Add(FCString::Atoi(*W));
     return Out;
 }
-const TCHAR* const PlayabilityTemplates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Rooms"),TEXT("Village"),TEXT("Town")};
+const TCHAR* const PlayabilityTemplates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town")};
 UERMapTemplate* LoadTemplate(const TCHAR* Id)
 {
     return LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id));
@@ -278,13 +278,13 @@ bool FERPlayabilitySamplingTest::RunTest(const FString&)
         L.RoomAccessRoutes.Add({{-1000,0,100},{1000,0,100}});
         L.SpawnZones.AddDefaulted(3);auto& Pocket=L.SpawnZones[2];Pocket.FirstStart=1;Pocket.Team=0;
         Pocket.Center={-1000,1000,100};Pocket.ExitRoute={{-1000,1000,100},{-1000,500,100}};
-        const auto Joined=BuildGraph(L,EERMapArchetype::Rooms,FERPlayabilityPolicy());
+        const auto Joined=BuildGraph(L,EERMapArchetype::CentralBuilding,FERPlayabilityPolicy());
         TestEqual(TEXT("room floor metadata becomes a pawn-centre node"),Joined.Nodes[0].Position.Z,100.);
         TestEqual(TEXT("room path contains no artificial descent into the floor"),Joined.Edges[0].Length,2000.f);
         TestTrue(TEXT("pocket exit inside a room joins its room centre"),PathLength(Joined,{2},{1})>0);
         // The fallback must not bridge the same gap through a wall.
         L.RoomShell.Add({{-3000,250,0},{1000,250,0},{1000,250,300},{-3000,250,300}});
-        const auto Blocked=BuildGraph(L,EERMapArchetype::Rooms,FERPlayabilityPolicy());
+        const auto Blocked=BuildGraph(L,EERMapArchetype::CentralBuilding,FERPlayabilityPolicy());
         TestEqual(TEXT("room pocket connector fails closed across a wall"),PathLength(Blocked,{2},{1}),-1.f);
     }
     {
@@ -324,7 +324,7 @@ bool FERPlayabilitySamplingTest::RunTest(const FString&)
         L.RoomAccessRoutes={{{-2000,0,100},{2000,0,100}},{{-2000,0,100},{0,1500,100}}};
         FERLayoutFixedPiece Wall;Wall.Material=EERBlockMaterial::Concrete;Wall.Transform=FTransform(FQuat::Identity,{0,500,120},{10,.2,2.4});L.FixedPieces.Add(Wall);
         FERLayoutCover Cover;Cover.Entry={0,-100,100};Cover.Hide={0,0,100};Cover.SightTo={0,0,177.5};L.CoverSites.Add(Cover);
-        auto* T=NewObject<UERMapTemplate>();T->Archetype=EERMapArchetype::Rooms;FERProceduralConfig C;C.TemplateAsset=T;
+        auto* T=NewObject<UERMapTemplate>();T->Archetype=EERMapArchetype::CentralBuilding;FERProceduralConfig C;C.TemplateAsset=T;
         FERPlayabilityPolicy P;
         const auto Ground=Analyze(L,C,P);
         TestTrue(TEXT("flat side routes contribute observers"),Ground.Find(TEXT("ROUTE_EXPOSURE"))->Value(TEXT("observers"))>0);
@@ -359,7 +359,7 @@ bool FERPlayabilitySamplingTest::RunTest(const FString&)
         {FERLayoutFixedPiece Piece;Piece.Material=EERBlockMaterial::Concrete;Piece.Transform=FTransform(FQuat::Identity,Center,Size/100);L.FixedPieces.Add(Piece);};
         AddBox({0,0,-50},{10000,10000,100});AddBox({0,500,120},{1000,20,240});
         FERLayoutCover Cover;Cover.HalfHeight=62.5;Cover.Entry={0,-300,65};Cover.Hide={0,-600,65};Cover.SightTo={0,-600,115};L.CoverSites.Add(Cover);
-        auto* T=NewObject<UERMapTemplate>();T->Archetype=EERMapArchetype::Rooms;FERProceduralConfig C;C.TemplateAsset=T;
+        auto* T=NewObject<UERMapTemplate>();T->Archetype=EERMapArchetype::CentralBuilding;FERProceduralConfig C;C.TemplateAsset=T;
         const FERPlayabilityPolicy P;
         auto Report=Analyze(L,C,P);
         TestTrue(TEXT("layout accepts crouched cover above a solid floor"),Report.Find(TEXT("COVER_ACCESS"))->Value(TEXT("sheltered_samples"))>0);
@@ -423,7 +423,7 @@ bool FERPlayabilityReportTest::RunTest(const FString&)
     for(const TCHAR* Id:PlayabilityTemplates)
     {
         auto* T=LoadTemplate(Id);if(!TestNotNull(Id,T))return false;
-        const bool Concrete=T->Archetype==EERMapArchetype::Rooms || T->Archetype==EERMapArchetype::FireTraining;
+        const bool Concrete=T->Archetype==EERMapArchetype::FireTraining;
         for(int32 Team:Teams)for(int32 Seed:Seeds)
         {
             const FString Case=FString::Printf(TEXT("%s %dv%d seed%d"),Id,Team,Team,Seed);
@@ -450,7 +450,6 @@ bool FERPlayabilityReportTest::RunTest(const FString&)
             {
                 // Ladders onto cargo tops are dead ends, far from any recorded warehouse route.
                 const auto* Reach=Report.Find(TEXT("CONNECTED_ZONES"));
-                if(T->Archetype==EERMapArchetype::Rooms)TestEqual(*(Case+TEXT(": every room connects")),Reach->Value(TEXT("isolated_nodes")),0.);
                 const auto Components=ERPlayability::Components(Report.Graph);TSet<int32> BaseComponents;
                 for(int32 I=0;I<Report.Graph.Nodes.Num();++I)if(Report.Graph.Nodes[I].bBase)BaseComponents.Add(Components[I]);
                 for(int32 I=0;I<Report.Graph.Nodes.Num();++I)if(!BaseComponents.Contains(Components[I]))
@@ -503,8 +502,6 @@ bool FERPlayabilityPhysicsTest::RunTest(const FString&)
                 // Layout solids are real collision: they can miss cover, never invent it.
                 TestTrue(*(Case+TEXT(": layout sight is not stricter than collision")),Sight->Value(TEXT("visible_pairs"))<=LayoutVisible);
                 TestEqual(*(Case+TEXT(": no walking edge is left unconfirmed")),Report.Find(TEXT("CONNECTED_ZONES"))->Value(TEXT("edges_unconfirmed")),0.);
-                if(T->Archetype==EERMapArchetype::Rooms)
-                    TestEqual(*(Case+TEXT(": every room remains connected after collision")),Report.Find(TEXT("CONNECTED_ZONES"))->Value(TEXT("isolated_nodes")),0.);
                 if(T->Archetype==EERMapArchetype::FireTraining)
                 {
                     const auto Components=ERPlayability::Components(Report.Graph);TSet<int32> BaseComponents;

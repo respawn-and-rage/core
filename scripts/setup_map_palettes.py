@@ -10,7 +10,7 @@ import unreal as ue
 root=Path(ue.Paths.project_dir()).resolve();private=root/'Assets/maps';a=ue.EditorAssetLibrary;e=ue.MaterialEditingLibrary
 tools=ue.AssetToolsHelpers.get_asset_tools()
 art='/Game/EclipseRecoil/Art/';base=art+'MapTemplates/';alley=art+'MiddleEasternAlleys/'
-names=['CentralBuilding','MiddleEasternAlleys','FireTraining','Rooms','Village']
+names=['CentralBuilding','MiddleEasternAlleys','FireTraining','Village']
 sf=art+'Industrial/SketchfabTextures/M_ER_SF_';pbr=art+'ProceduralTextures/M_ER_PBR_';wh=art+'Industrial/SharedSteel/'
 glass=art+'ProceduralTextures/M_ER_Glass';village=art+'Village/M_ER_Jungle_'
 ladder=wh+'MI_ER_IndustrialLadderGalvanized';deck=wh+'MI_ER_IndustrialDeckPlates';dry=sf+'concrete_seamless'
@@ -22,7 +22,6 @@ palettes=dict(
     CentralBuilding=dict(name='Urban',materials=[plaster,brick,concrete,wood,stone,rust,glass],wall=concrete,floor=deck,ceiling=deck,grounds=[sf+'asphalt_11',sf+'grass_02',sf+'snow_01'],shell=wh+'M_ER_IndustrialShellSteel'),
     MiddleEasternAlleys=dict(name='Stone',materials=[alley+'M_ER_AlleyPlaster',pale,concrete,wood,sand,rust,glass],wall=sand,floor=alley+'M_ER_AlleyRoof',ceiling=alley+'M_ER_AlleyRoof',grounds=[alley+'M_ER_ThreeSands'],shell=wh+'M_ER_IndustrialShellSteel'),
     FireTraining=dict(name='Training Hall',materials=[plaster,brick,concrete,wood,stone,rust,glass],wall=concrete,floor=dry,ceiling=art+'FireTraining/Procedural/M_ER_FireTraining_CeilingSteel',grounds=[dry],shell=wh+'M_ER_IndustrialShellSteel'),
-    Rooms=dict(name='Tunnels',materials=[plaster,brick,cast,wood,stone,rust,glass],wall=cast,floor=dry,ceiling=cast,grounds=[dry],shell=wh+'M_ER_IndustrialShellSteel'),
     Village=dict(name='Jungle',materials=[plaster,brick,concrete,village+'Timber',stone,village+'Corrugated',glass],wall=village+'Timber',floor=village+'Timber',ceiling=village+'Corrugated',grounds=[village+'Ground'],shell=art+'Village/Topology/M_Village_GraySheet'),
 )
 def disk(path):return private/('Content/'+path.removeprefix('/Game/')+'.uasset')

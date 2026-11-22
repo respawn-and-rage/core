@@ -70,7 +70,7 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
                FMath::IsNearlyEqual(Panel.Size.Z,73,.01))
                 ++WoodTableLegs;
         }
-        const int32 ExpectedGlass=InteriorFlights*32+(InteriorFlights==L.BuildingFloors ? 10:0);
+        const int32 ExpectedGlass=InteriorFlights*16+(InteriorFlights==L.BuildingFloors ? 5:0);
         if((!PairedWings && StairGlassPanes!=ExpectedGlass) || WoodTableLegs<L.BuildingFloors*8)
         {AddError(FString::Printf(TEXT("stair glass and wood table legs must use destructible cells: glass=%d/%d wood=%d/%d"),
             StairGlassPanes,ExpectedGlass,WoodTableLegs,L.BuildingFloors*8));return false;}
@@ -95,7 +95,7 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
             }
             else if((L.StairRoutes[Flight][0].Y<0)!=AlphaStair ||
                (L.StairRoutes[Flight].Last().Y>0)!=AlphaStair ||
-               !FMath::IsNearlyEqual(L.StairRoutes[Flight][0].X-WestWall,130.,.01))
+               !FMath::IsNearlyEqual(L.StairRoutes[Flight][0].X-WestWall,95.,.01))
             {AddError(TEXT("west-wall ramp must stay against the facade and face the same team on every floor"));return false;}
         if(!L.PoolWater.IsEmpty())
         {
@@ -219,6 +219,18 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
         if(!TestTrue(TEXT("physical circular map generated"),Map->Regenerate()))continue;
         const auto& L=Map->GetLayout();TestTrue(TEXT("valid cell world"),Map->ValidateCells());
         Map->RequestSupportCheck();ERIndustrialTest::Settle(*Map);TestEqual(TEXT("intact building remains supported"),Map->GetCellWorld().GetDetachedCount(),int64(0));
+        if(L.FeatureNames.Contains(TEXT("VillaSingleStair")))
+            for(int32 Floor=1;Floor<L.BuildingFloors-1;++Floor)
+            {
+                const FVector Landing=L.StairRoutes[Floor-1].Last();
+                const FVector NextFoot=L.StairRoutes[Floor][0];
+                const FVector TowardHall(160,0,0);
+                const FVector Route[]{Landing,Landing+TowardHall,NextFoot+TowardHall,NextFoot};
+                for(int32 Leg=1;Leg<UE_ARRAY_COUNT(Route);++Leg)
+                    if(World->SweepSingleByChannel(Hit,Route[Leg-1],Route[Leg],FQuat::Identity,ECC_Pawn,Capsule,Q))
+                        AddError(FString::Printf(TEXT("intact stair landing blocked seed=%d floor=%d leg=%d by %s"),
+                            Seed,Floor,Leg,*GetNameSafe(Hit.GetComponent())));
+            }
         for(const auto& Entrance:L.CentralEntrances)
         {
             const FVector FloorPoint=Entrance.GetLocation()+FVector(100,0,0);
@@ -433,7 +445,7 @@ bool FERVillaGroundWindowTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERTemplateMirrorTest,"EclipseRecoil.Maps.TemplateMirror",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERTemplateMirrorTest::RunTest(const FString& Parameters)
 {
-    for(const FString& Name:{TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Rooms"),TEXT("Village")})
+    for(const FString& Name:{TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village")})
     {
         const FString Path=FString::Printf(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_%s.DA_%s"),*Name,*Name);
         auto* Asset=LoadObject<UERMapTemplate>(nullptr,*Path);if(!TestNotNull(*Name,Asset))continue;

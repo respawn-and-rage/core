@@ -134,7 +134,7 @@ bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoom
         TStrongObjectPtr<UERMapTemplate> Canonical(DuplicateObject<UERMapTemplate>(C.TemplateAsset,GetTransientPackage()));
         Canonical->Symmetry=Canonical->Archetype==EERMapArchetype::MiddleEasternAlleys ? EERTemplateSymmetry::None:EERTemplateSymmetry::HalfTurn;
         Canonical->ReflectionBuild=true;
-        Canonical->CompositionSeed=C.TemplateAsset->CompositionSeed;Canonical->SizingTeamSize=C.TemplateAsset->SizingTeamSize;Canonical->SizingRoomsGroundOnly=C.TemplateAsset->SizingRoomsGroundOnly;Canonical->SizingArena=C.TemplateAsset->SizingArena;
+        Canonical->CompositionSeed=C.TemplateAsset->CompositionSeed;Canonical->SizingTeamSize=C.TemplateAsset->SizingTeamSize;Canonical->SizingArena=C.TemplateAsset->SizingArena;
         FERProceduralConfig Paired=C;Paired.TemplateAsset=Canonical.Get();FERProceduralLayout Next;
         if(!BuildGeometry(Paired,B,Next,Cells) || !FoldLayoutToMirror(Next,Cells))return false;
         if(Next.FeatureNames.Contains(TEXT("VillageRiverCorridor")))
@@ -159,7 +159,6 @@ bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoom
         }
         Out=MoveTemp(Next);return true;
     }
-    if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Rooms) return BuildRooms(C,B,Out,Cells);
     if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::FireTraining)
     {
         // Bounded deterministic retries; the final attempt is the verified
@@ -253,19 +252,6 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
             if(!ConfigureTeamSize(*Recipe,C.ExpectedTeamSize,Sized.Seed,C.Seed,C.CrossingOverride))return false;
             Sized.TemplateAsset=Recipe.Get();FERProceduralLayout Next;
             if(!BuildGeometry(Sized,B,Next,Cells)){++GeometryRejected;continue;}
-            if(Recipe->Archetype==EERMapArchetype::Rooms)
-            {
-                // Fit room dimensions to the actual primary floor, keeping
-                // corridor widths, heights, materials and cells unchanged.
-                for(int32 Fit=0;Fit<8;++Fit)
-                {
-                    const double Actual=PlayableAreaM2(Next),Target=TargetAreaM2(C.ExpectedTeamSize,C.TemplateAsset->Archetype);
-                    if(Actual<=0 || FMath::Abs(Actual-Target)<=Target*.05)break;
-                    Recipe->Rooms.NominalRoomSize=FMath::GridSnap(
-                        Recipe->Rooms.NominalRoomSize*float(FMath::Sqrt(Target/Actual)),50.f);
-                    if(!BuildGeometry(Sized,B,Next,Cells)){Next={};break;}
-                }
-            }
             if(Recipe->Archetype==EERMapArchetype::UrbanTown || Recipe->Archetype==EERMapArchetype::Rocky)
             {
                 // Fit NET ground area after sampling closed lots and boundary
@@ -421,9 +407,7 @@ bool ERProcedural::ApplyMapTheme(const FERProceduralConfig& C,FERProceduralLayou
             if(!Piece.Mesh)Piece.Surface=L.GroundSurface; // match the playable floor
             continue; // foliage retains its own material slots
         }
-        // Preserve emissive fixtures and their authored material slots.
-        const bool Emissive=Piece.Surface && Piece.Surface==C.TemplateAsset->Rooms.LampSurface;
-        if(Piece.CollisionOnly || (Shared ? Emissive : ((Piece.VisualOnly && !Piece.Mesh) || (Piece.Mesh && Piece.Mesh->GetName().Contains(TEXT("Lamp"))))))continue;
+        if(Piece.CollisionOnly || (!Shared && ((Piece.VisualOnly && !Piece.Mesh) || (Piece.Mesh && Piece.Mesh->GetName().Contains(TEXT("Lamp"))))))continue;
         Piece.Surface=Piece.Roof ? P.Ceiling.Get():P.Materials[uint8(Piece.Material)].Get();
         const FVector FixedSize=Piece.Transform.GetScale3D()*100;
         const bool ProceduralShell=C.TemplateAsset->Archetype==EERMapArchetype::FireTraining && !Piece.Mesh && !Piece.Roof && FixedSize.Z>=700 && (FixedSize.X>=L.WarehouseWidth-50 || FixedSize.Y>=L.WarehouseLength-1);
@@ -453,7 +437,6 @@ bool ERProcedural::ApplyMapTheme(const FERProceduralConfig& C,FERProceduralLayou
         const FVector Normal=FVector::CrossProduct(Face.B-Face.A,Face.C-Face.A).GetSafeNormal();
         Face.Surface=Face.Roof ? P.Ceiling.Get():Normal.Z>.9 ? P.Floor.Get():P.Wall.Get();
     }
-    L.RoomsTheme=Index;
     return true;
 }
 void ERProcedural::AddPieceCells(int32 Id, EERBlockMaterial Material, const FBox& Box, bool bAnchoredBase, const FERCellSettings& Cells, TArray<FERCellPanelDesc>& Out)
@@ -636,12 +619,6 @@ void AERProceduralMap::ConfigureFloors()
     LadderActors.Reset();
     for(auto& Light:WarehouseLights)if(Light){RemoveInstanceComponent(Light);Light->DestroyComponent();}
     WarehouseLights.Reset();
-    for(auto& Shell:RoomsShell)
-    {
-        RemoveInstanceComponent(Shell);Shell->DestroyComponent();
-        Shell->Rename(*MakeUniqueObjectName(this,UDynamicMeshComponent::StaticClass(),TEXT("DeadRoomsShell")).ToString(),nullptr,REN_DontCreateRedirectors|REN_NonTransactional);
-    }
-    RoomsShell.Reset();
     if(RidgeBedrock)
     {
         RemoveInstanceComponent(RidgeBedrock);RidgeBedrock->DestroyComponent();
@@ -706,7 +683,7 @@ void AERProceduralMap::ConfigureFloors()
 }
 FString AERProceduralMap::GetLayoutStatistics() const
 {
-    if(LayoutConfig.TemplateAsset) return FString::Printf(TEXT("template=%s rev=%d seed=%d theme=%s arena_m=%.2fx%.2f rooms=%d modules=%d fixed=%d starts=%d/%d macro=%d candidate=%d"),*LayoutConfig.TemplateAsset->TemplateId,LayoutConfig.TemplateAsset->Revision,LayoutConfig.Seed,*Layout.ThemeName.ToString(),Layout.ArenaSize.X/100,Layout.ArenaSize.Y/100,Layout.Rooms.Num(),Layout.ModuleKinds.Num()*2,Layout.FixedPieces.Num(),Layout.AlphaSpawns.Num(),Layout.OmegaSpawns.Num(),Layout.RoomsMacroVariant,LayoutConfig.MapCandidate);
+    if(LayoutConfig.TemplateAsset) return FString::Printf(TEXT("template=%s rev=%d seed=%d theme=%s arena_m=%.2fx%.2f rooms=%d modules=%d fixed=%d starts=%d/%d candidate=%d"),*LayoutConfig.TemplateAsset->TemplateId,LayoutConfig.TemplateAsset->Revision,LayoutConfig.Seed,*Layout.ThemeName.ToString(),Layout.ArenaSize.X/100,Layout.ArenaSize.Y/100,Layout.Rooms.Num(),Layout.ModuleKinds.Num()*2,Layout.FixedPieces.Num(),Layout.AlphaSpawns.Num(),Layout.OmegaSpawns.Num(),LayoutConfig.MapCandidate);
     return FString::Printf(TEXT("seed=%d rooms=%d corridors=%d openings=%d floors=%d steps=%d"),LayoutConfig.Seed,Layout.Rooms.Num(),Layout.Corridors.Num(),Layout.Openings.Num(),LayoutConfig.Floors,Layout.Steps.Num());
 }
 
@@ -779,10 +756,8 @@ void AERProceduralMap::ConfigureTemplateFloors()
     }
     default: break;
     }
-    const bool ClosedRooms=Template->Archetype==EERMapArchetype::Rooms;
-    Floor->SetStaticMesh(Layout.GradedTerrain || ClosedRooms ? nullptr:BlockMesh.Get());Floor->SetRelativeLocation(FVector(0,0,-10));Floor->SetRelativeScale3D(FVector(Size.X+40,Size.Y+40,20)/100);
+    Floor->SetStaticMesh(Layout.GradedTerrain ? nullptr:BlockMesh.Get());Floor->SetRelativeLocation(FVector(0,0,-10));Floor->SetRelativeScale3D(FVector(Size.X+40,Size.Y+40,20)/100);
     Floor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);Floor->SetVisibility(true);
-    if(ClosedRooms){Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision);Floor->SetVisibility(false);}
     if(auto* Surface=Layout.GroundSurface ? Layout.GroundSurface:FloorSurface.Get())Floor->SetMaterial(0,Surface);
     if(Layout.GradedTerrain)
     {
@@ -856,8 +831,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
     };
     Ceilings->SetHiddenInGame(Template->RoofMesh!=nullptr || Template->Archetype==EERMapArchetype::FireTraining);
     if(auto* Finish=Layout.ThemeCeiling ? Layout.ThemeCeiling:CeilingSurface.Get())Ceilings->SetMaterial(0,Finish);
-    if(bCeilings && !ClosedRooms && !FireTraining)Ceilings->AddInstance(FTransform(FQuat::Identity,FVector(0,0,Size.Z+10),FVector(Size.X+40,Size.Y+40,20)/100));
-    if(ClosedRooms)ERProcedural::BuildRoomsShell(this,Layout,RoomsShell);
+    if(bCeilings && !FireTraining)Ceilings->AddInstance(FTransform(FQuat::Identity,FVector(0,0,Size.Z+10),FVector(Size.X+40,Size.Y+40,20)/100));
     for(const auto& Piece:Layout.FixedPieces)
     {
         if(OutdoorSky && Template->Archetype==EERMapArchetype::Village &&
@@ -942,7 +916,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
             Water->RegisterComponent();PoolSurfaces.Add(Water);
         }
     }
-    if ((FireTraining || ClosedRooms) && GetNetMode() != NM_DedicatedServer &&
+    if ((FireTraining) && GetNetMode() != NM_DedicatedServer &&
         GetWorld()->IsGameWorld() && CVarERInteriorLights.GetValueOnGameThread() != 0)
         ConfigureInteriorLighting();
     for(const auto& Desc:Layout.Ladders)
@@ -951,7 +925,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
         auto* Ladder=GetWorld()->SpawnActor<AERLadder>(AERLadder::StaticClass(),Desc.Frame*GetActorTransform(),Params);
         if(Ladder){Ladder->Height=Desc.Height;Ladder->DeckHeight=Desc.DeckHeight;LadderActors.Add(Ladder);}
     }
-    if(HasAuthority() && Layout.Routes.Num()>1 && (Template->Archetype==EERMapArchetype::CentralBuilding || Template->Archetype==EERMapArchetype::MiddleEasternAlleys || Template->Archetype==EERMapArchetype::FireTraining || Template->Archetype==EERMapArchetype::Village || Template->Archetype==EERMapArchetype::UrbanTown || Template->Archetype==EERMapArchetype::Rocky || ClosedRooms))
+    if(HasAuthority() && Layout.Routes.Num()>1 && (Template->Archetype==EERMapArchetype::CentralBuilding || Template->Archetype==EERMapArchetype::MiddleEasternAlleys || Template->Archetype==EERMapArchetype::FireTraining || Template->Archetype==EERMapArchetype::Village || Template->Archetype==EERMapArchetype::UrbanTown || Template->Archetype==EERMapArchetype::Rocky))
     {
         // Crossing rules have different route lengths. Never leave saved
         // placeholder points at the origin or feed bots obsolete waypoints.
@@ -962,12 +936,12 @@ void AERProceduralMap::ConfigureTemplateFloors()
             Existing.Add(It->RouteIndex);
             It->GetRootComponent()->SetMobility(EComponentMobility::Movable);
             It->SetActorLocation(GetActorTransform().TransformPosition(Layout.Routes[1][It->RouteIndex]));
-            It->AcceptanceRadius=ClosedRooms ? 5:Layout.TownGates.IsEmpty() ? 20:10;
+            It->AcceptanceRadius=Layout.TownGates.IsEmpty() ? 20:10;
         }
         for(int32 I=0;I<Layout.Routes[1].Num();++I)if(!Existing.Contains(I))
         {
             auto* Point=GetWorld()->SpawnActor<AERBotPatrolPoint>(GetActorTransform().TransformPosition(Layout.Routes[1][I]),FRotator::ZeroRotator);
-            Point->RouteIndex=I;Point->AcceptanceRadius=ClosedRooms ? 5:Layout.TownGates.IsEmpty() ? 20:10;
+            Point->RouteIndex=I;Point->AcceptanceRadius=Layout.TownGates.IsEmpty() ? 20:10;
         }
     }
     else if(HasAuthority() && Layout.Routes.Num()>1)
@@ -1015,23 +989,6 @@ uint32 AERProceduralMap::GetTemplateGeometryDigest() const
     for(const auto& Entrance:Layout.CentralEntrances){MixVector(Entrance.GetLocation());MixVector(Entrance.GetRotation().GetForwardVector());}
     for(const auto& Cover:Layout.CoverSites)if(Cover.FiringStair!=INDEX_NONE){H=HashCombine(H,GetTypeHash(Cover.FiringStair));MixVector(Cover.FiringPosition);}
     MixVector(Layout.ArenaSize);H=HashCombine(H,GetTypeHash(bCeilings));H=HashCombine(H,GetTypeHash(uint8(LayoutConfig.TemplateAsset->Symmetry)));
-    if(LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::Rooms)
-    {
-        H=HashCombine(H,GetTypeHash(Layout.RoomsTheme));
-        if(Layout.RoomsMacroVariant!=INDEX_NONE)H=HashCombine(H,GetTypeHash(Layout.RoomsMacroVariant));
-        for(const auto& Screen:Layout.RoomScreens)
-        {
-            MixVector(Screen.Frame.GetLocation());MixVector(Screen.Frame.GetRotation().GetForwardVector());MixVector(Screen.Size);
-            H=HashCombine(H,GetTypeHash(Screen.Link));H=HashCombine(H,GetTypeHash(Screen.Room));
-        }
-        for(const auto& Route:Layout.RoomAccessRoutes)for(const auto& Point:Route)MixVector(Point);
-        for(const auto& Face:Layout.RoomShell)
-        {
-            MixVector(Face.A);MixVector(Face.B);MixVector(Face.C);MixVector(Face.D);
-            H=HashCombine(H,GetTypeHash(Face.Roof));
-            if(Face.Surface)H=HashCombine(H,FCrc::StrCrc32(*Face.Surface->GetPathName()));
-        }
-    }
     for(const auto& P:Layout.FixedPieces)
     {
         H=HashCombine(H,GetTypeHash(P.PawnBarrier));

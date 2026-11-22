@@ -265,16 +265,10 @@ void AERReconDirector::ConfigureMap()
     Frame.GeometryEpoch = SourceMapEpoch;
     ++Frame.Epoch; ForceNetUpdate();
     const auto Query = SightQuery();
-    const bool ClosedRooms=Procedural && Procedural->LayoutConfig.TemplateAsset && Procedural->LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::Rooms;
     SurfaceHeights.SetNum(ERRecon::Grid*ERRecon::Grid);
     for (int32 Cell=0; Cell<SurfaceHeights.Num(); ++Cell)
     {
         const FVector P=CellPosition(Cell);
-        if(ClosedRooms)
-        {
-            SurfaceHeights[Cell]=Bounds.Min.Z+ERProcedural::RoomsFloorHeight(Procedural->GetLayout(),FVector2D(Procedural->GetActorTransform().InverseTransformPosition(P)))+8;
-            continue;
-        }
         FHitResult Surface;
         SurfaceHeights[Cell]=GetWorld()->LineTraceSingleByChannel(Surface,FVector(P.X,P.Y,Frame.Indoor>0 ? Frame.Indoor-10 : Frame.Top+100),FVector(P.X,P.Y,Frame.Center.Z-100),ECC_Visibility,Query)
             ? Surface.ImpactPoint.Z+8 : P.Z;
@@ -282,7 +276,7 @@ void AERReconDirector::ConfigureMap()
     TArray<AERBotPatrolPoint*> Patrol;
     for (TActorIterator<AERBotPatrolPoint> It(GetWorld());It;++It) Patrol.Add(*It);
     Patrol.Sort([](const AERBotPatrolPoint& A,const AERBotPatrolPoint& B){return A.RouteIndex<B.RouteIndex;});
-    for (int32 Index=0; !ClosedRooms && Index<2; ++Index)
+    for (int32 Index=0; Index<2; ++Index)
     {
         FVector Spawn = Frame.Center + FVector(Index ? 2000 : -2000,0,100);
         FRotator Facing(0, Index ? 180 : 0, 0);
@@ -309,7 +303,7 @@ void AERReconDirector::ConfigureMap()
             if (!GetWorld()->LineTraceSingleByChannel(Ground,Spawn+Offset+FVector(0,0,120),Spawn+Offset-FVector(0,0,350),ECC_Visibility,Query) || Ground.ImpactNormal.Z < .8) continue;
             Placement = Ground.ImpactPoint+FVector(0,0,2);
             if (FMath::Abs(Placement.Z-(Spawn.Z-92.5)) > 100) continue;
-            const float LaunchTop=ClosedRooms ? Spawn.Z+FMath::Max(560.f,Procedural->LayoutConfig.TemplateAsset->Rooms.CorridorHeight)-120:Frame.Indoor>0 ? Frame.Indoor-20:Frame.Top+1200;
+            const float LaunchTop=Frame.Indoor>0 ? Frame.Indoor-20:Frame.Top+1200;
             if (GetWorld()->LineTraceTestByChannel(Placement+FVector(0,0,70),FVector(Placement.X,Placement.Y,LaunchTop),ECC_Visibility,Query)) continue;
             Placed = !GetWorld()->OverlapBlockingTestByChannel(Placement+FVector(0,0,25),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeBox(FVector(45,40,24)),Query);
             for (TActorIterator<AERTeamPlayerStart> It(GetWorld()); It && Placed; ++It)
@@ -337,8 +331,6 @@ void AERReconDirector::ConfigureMap()
 }
 void AERReconDirector::LaunchDrone(int32 Index)
 {
-    for(TActorIterator<AERProceduralMap> It(GetWorld());It;++It)
-        if(It->LayoutConfig.TemplateAsset && It->LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::Rooms)return;
     auto& Team = Teams[Index];
     if (Team.Drone.IsValid() || !Team.Base.IsValid() || Team.Launched >= int32(ERServer::Get(GetWorld(),"Recon.Stock"))) return;
     const FVector Launch = Team.Base->GetActorLocation()+FVector(0,0,80);

@@ -173,7 +173,7 @@ elif mode in ('prune','verify'):
     else:
         assert not any(disk(p).exists() for p in retired)
         assert not any(refs.values()), {p: sorted(v) for p,v in refs.items() if v}
-        for key in (*recipes, 'Village', 'Rooms', 'Town', 'Rocky'):
+        for key in (*recipes, 'Village', 'Town', 'Rocky'):
             template = assets.load_asset(art + 'MapTemplates/DA_' + key)
             for seed in seeds:
                 assert template.validate_layout(seed), (key, seed)

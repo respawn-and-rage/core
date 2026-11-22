@@ -45,7 +45,6 @@
 #include "ERMapTemplateProbe.h"
 #include "ERDustTemplateProbe.h"
 #include "ERFireTrainingProbe.h"
-#include "ERRoomsProbe.h"
 #include "ERVillageProbe.h"
 #include "ERBlockStressProbe.h"
 #include "ERBlockCollapseProbe.h"
@@ -170,12 +169,10 @@ void AERGameMode::InitGame(const FString& MapName, const FString& Options, FStri
             It->LayoutConfig.CrossingOverride=0;
             if (GetNetMode() == NM_Standalone && MapName.EndsWith(TEXT("L_CentralBuilding")))
                 It->LayoutConfig.CrossingOverride = FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("MapCrossing"), 0), 0, 3);
-            It->LayoutConfig.bEnablePCGExMacroGraph=false;
             It->bSelectMapCandidates=false;
 #if !UE_BUILD_SHIPPING
             It->bSelectMapCandidates=UGameplayStatics::GetIntOption(Options,TEXT("MapSelection"),0)!=0 || FParse::Param(FCommandLine::Get(),TEXT("ERMapSelection"));
             // The authority decides; clients follow the descriptor, never a local flag.
-            It->LayoutConfig.bEnablePCGExMacroGraph=UGameplayStatics::GetIntOption(Options,TEXT("RoomsMacroGraph"),0)!=0 || FParse::Param(FCommandLine::Get(),TEXT("ERRoomsMacroGraph"));
             if(GetNetMode() != NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("ERIndustrialMapProbe")))
                 It->LayoutConfig.CrossingOverride=UGameplayStatics::GetIntOption(Options,TEXT("MapCrossing"),0);
 #endif
@@ -301,7 +298,6 @@ void AERGameMode::BeginPlay()
     if (GetWorld()->GetMapName().Contains(TEXT("L_Killhouse")) && FParse::Param(FCommandLine::Get(),TEXT("ERMapTemplateProbe"))) GetWorld()->SpawnActor<AERMapTemplateProbe>();
     if ((GetWorld()->GetMapName().Contains(TEXT("L_DustMirror")) || GetWorld()->GetMapName().Contains(TEXT("L_MiddleEasternAlleys"))) && FParse::Param(FCommandLine::Get(),TEXT("ERDustTemplateProbe"))) GetWorld()->SpawnActor<AERDustTemplateProbe>();
     if (GetWorld()->GetMapName().Contains(TEXT("L_FireTraining")) && FParse::Param(FCommandLine::Get(),TEXT("ERFireTrainingProbe"))) GetWorld()->SpawnActor<AERFireTrainingProbe>();
-    if (GetWorld()->GetMapName().Contains(TEXT("L_Rooms")) && FParse::Param(FCommandLine::Get(),TEXT("ERRoomsProbe"))) GetWorld()->SpawnActor<AERRoomsProbe>();
     if (GetWorld()->GetMapName().Contains(TEXT("L_Village")) && FParse::Param(FCommandLine::Get(),TEXT("ERVillageProbe"))) GetWorld()->SpawnActor<AERVillageProbe>();
     if (GetWorld()->GetMapName().Contains(TEXT("L_Town")) && FParse::Param(FCommandLine::Get(),TEXT("ERTownProbe"))) GetWorld()->SpawnActor<AERMapTemplateProbe>();
     if (GetWorld()->GetMapName().Contains(TEXT("L_Rocky")) && FParse::Param(FCommandLine::Get(),TEXT("ERRockyProbe"))) GetWorld()->SpawnActor<AERMapTemplateProbe>();
@@ -624,7 +620,7 @@ void AERGameMode::ResetRound(bool AllowMapTravel)
     // Production archetypes start the next round with a fresh deterministic
     // seed. Publish the new epoch before spawning anyone into its collision.
     for(TActorIterator<AERProceduralMap> It(GetWorld());It;++It)
-        if(It->LayoutConfig.TemplateAsset && (It->LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::CentralBuilding || It->LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::MiddleEasternAlleys || It->LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::FireTraining || It->LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::Rooms))
+        if(It->LayoutConfig.TemplateAsset && (It->LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::CentralBuilding || It->LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::MiddleEasternAlleys || It->LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::FireTraining))
         {
             // Stationary targets keep a start across deaths, but that start
             // belongs to the old arena. Choose a fresh clear start this round.

@@ -18,9 +18,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = {'CentralBuilding': 'Central Building', 'MiddleEasternAlleys': 'Vicoli',
-         'FireTraining': 'Fire Training', 'Rooms': 'Rooms', 'Village': 'Village', 'Town': 'Town', 'Rocky': 'Rocky'}
+         'FireTraining': 'Fire Training', 'Village': 'Village', 'Town': 'Town', 'Rocky': 'Rocky'}
 NOTES = {'CentralBuilding': 'Edificio centrale: 1 piano + tetto', 'MiddleEasternAlleys': '2 vie, 1 muro centrale, sottopasso',
-         'FireTraining': '1 navata lunga e stretta, passerelle locali', 'Rooms': '6 stanze, gallerie e incrocio su 2 quote',
+         'FireTraining': '1 navata lunga e stretta, passerelle locali',
          'Village': '1 blocco, 2 passaggi a gomito + fianchi', 'Town': 'Anello spezzato, corti rientranti e passaggi a L',
          'Rocky': 'Creste, cenge e conca centrale'}
 BACKGROUND = '#f7f6f1'
@@ -363,9 +363,6 @@ def card(d, plan, x, y, w, h, scale):
             elif plan.get('central_hill'):note+=' · collina centrale'
         else:
             note=('Arena circolare · '+('edificio sulla collina' if plan.get('central_hill') else 'edificio a ovest · collina a est') if plan.get('circular') else 'Arena rettangolare · nucleo centrale e tetto')
-    elif ident=='Rooms':
-        shapes={'rectangular':'sale rettangolari','compact':'sale compatte','irregular':'sale sagomate'}
-        note=(f'4 stanze · {shapes.get(plan.get("hall_shape"),"sale centrali")}' + (' · passaggio centrale' if plan.get('hall_connection') else ' · sale separate') if plan["rooms"]==4 else f'{plan["rooms"]} stanze · '+('gallerie e incrocio su 2 quote' if plan.get('upper_crossing',True) else 'rete di corridoi al piano terra'))
     elif ident=='Village':
         note=f'{plan["blocks"]} '+('blocco' if plan['blocks']==1 else 'blocchi')+f' · {plan.get("storeys",1)} '+('piano' if plan.get("storeys",1)==1 else 'piani')+f' · {plan.get("ground_cover_pockets",0)} ripari a terra'
         if profile:
@@ -1068,7 +1065,6 @@ def render(plans, output):
     d.save(output/f'overview-{n}v{n}')
     for stem,title,identifiers in (
         ('central-fire','CENTRAL BUILDING / FIRE TRAINING',('CentralBuilding','FireTraining')),
-        ('rooms-fire','ROOMS / FIRE TRAINING',('Rooms','FireTraining')),
     ):
         if not set(identifiers).issubset(p['template'] for p in selected):
             continue
@@ -1081,21 +1077,7 @@ def render(plans, output):
             card(focus,plan,i*800,110,800,950,focus_scale)
         focus.text(32,1071,'Proiezioni native · quote in metri · tetti omessi · blu/arancio: possibili punti di spawn',17,color='#64717a')
         focus.save(output/f'{stem}-{n}v{n}')
-    # Compare actual seeds side by side: area/proportions and structural counts
-    # should be visible without having to switch between individual SVG tabs.
-    seeds=list(dict.fromkeys(p['seed'] for p in plans))[:3]
-    varied=[p for ident in ('Rooms','Village') for seed in seeds for p in plans if p['template']==ident and p['seed']==seed]
     comparisons=[]
-    if varied:
-        comparison=Drawing(620*len(seeds),1510)
-        comparison.text(32,22,f'{n} VS {n} · VARIANTI ROOMS / VILLAGE',32,bold=True)
-        comparison.text(32,69,'Seed a confronto alla stessa scala · dimensioni in metri · griglia 5 m',21,color='#64717a')
-        variety_scale=min(min(440/p['dimensions_m'][0],390/p['dimensions_m'][1]) for p in varied)
-        for i,plan in enumerate(varied):
-            card(comparison,plan,(i%len(seeds))*620,122+(i//len(seeds))*655,620,635,variety_scale)
-        comparison.text(32,1462,'Topologie del generatore reale · 1000 m² per giocatore previsto, ±10% sull’area',19,color='#64717a')
-        comparison.save(output/f'rooms-village-{n}v{n}')
-        comparisons.append(f'<h2>Variabilità Rooms / Village</h2><a href="rooms-village-{n}v{n}.svg"><img src="rooms-village-{n}v{n}.svg" alt="Confronto quotato delle varianti Rooms e Village"/></a>')
     rocky=[p for p in plans if p['template']=='Rocky']
     if len(rocky)>1:
         columns=4 if len(rocky)==7 else 2 if len(rocky)==4 else 3
@@ -1110,14 +1092,6 @@ def render(plans, output):
         filename=f'rocky-{n}v{n}'
         comparison.save(output/filename)
         comparisons.append(f'<h2>Varianti Rocky</h2><a href="{filename}.svg"><img src="{filename}.svg" alt="Confronto quotato delle varianti Rocky"/></a>')
-    room_variants=[p for p in plans if p['template']=='Rooms' and p['rooms']==4][:3]
-    if room_variants:
-        variants=Drawing(800*len(room_variants),1100)
-        variants.text(32,22,f'ROOMS {n} VS {n} · VARIANTI DELLE SALE',32,bold=True)
-        variants.text(32,66,'Con o senza passaggio centrale · dimensioni e aree reali · stessa scala',21,color='#64717a')
-        variant_scale=min(min(620/p['dimensions_m'][0],680/p['dimensions_m'][1]) for p in room_variants)
-        for i,plan in enumerate(room_variants):card(variants,plan,i*800,110,800,950,variant_scale)
-        variants.save(output/f'rooms-variants-{n}v{n}')
     cards=[]
     for plan in plans:
         f=f'{plan["template"]}-seed{plan["seed"]}'
@@ -1169,7 +1143,7 @@ def main():
         receipt.write_text(json.dumps({'policy': 'template-area-density-v32', 'sha256': hashlib.sha256(export.read_bytes()).hexdigest()}))
     elif not receipt.exists() or json.loads(receipt.read_text()).get('policy') != 'template-area-density-v32' or json.loads(receipt.read_text()).get('sha256') != hashlib.sha256(export.read_bytes()).hexdigest():
         raise SystemExit('Native export is not verified; regenerate without --reuse')
-    plans=json.loads(export.read_text())
+    plans=[plan for plan in json.loads(export.read_text()) if plan['template'] in NAMES]
     if args.templates:
         plans=[q for q in plans if q['template'] in args.templates]
     if not plans or any(q['team_size']!=args.team_size for q in plans) or (not args.reuse and {q['seed'] for q in plans} != set(args.seeds)):

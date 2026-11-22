@@ -11,7 +11,7 @@ registry.search_all_assets(True)
 registry.wait_for_completion()
 options = ue.AssetRegistryDependencyOptions()
 report = {}
-for name in ['CentralBuilding', 'MiddleEasternAlleys', 'FireTraining', 'Rooms', 'Village', 'Town']:
+for name in ['CentralBuilding', 'MiddleEasternAlleys', 'FireTraining', 'Village', 'Town']:
     template_path = '/Game/EclipseRecoil/Art/MapTemplates/DA_' + name
     seen, pending, materials, meshes = set(), [template_path], {}, {}
     while pending:

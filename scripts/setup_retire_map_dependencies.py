@@ -101,15 +101,6 @@ def detach_fields(template, field, arrays, singles):
         if package_name(recipe.get_editor_property(key)) in RETIRED:
             recipe.set_editor_property(key, roles[role])
             changed = True
-    if field == 'rooms':
-        themes = list(recipe.get_editor_property('themes'))
-        for theme in themes:
-            for role in ('wall','floor','ceiling','wood'):
-                if package_name(theme.get_editor_property(role)) in RETIRED:
-                    theme.set_editor_property(role, roles[role])
-                    changed = True
-        if changed:
-            recipe.set_editor_property('themes', themes)
     if changed:
         assert template.get_editor_property('require_shared_surfaces')
         template.set_editor_property(field, recipe)
@@ -131,7 +122,6 @@ def detach():
                          {'deck_surface':'deck_steel','steel_surface':'metal','ground_surface':'ground'}),
         'MiddleEasternAlleys': ('town', (), {'wood_surface':'wood','iron_surface':'metal','wall_surface':'wall',
                                             'road_surface':'floor','roof_surface':'ceiling','ground_surface':'ground'}),
-        'Rooms': ('rooms', (), {}),
     }
     for name, (field, arrays, singles) in recipes.items():
         package = ART + 'MapTemplates/DA_' + name

@@ -23,7 +23,7 @@ TArray<FString> Templates()
     FString Filter;
     if(FParse::Value(FCommandLine::Get(),TEXT("ERMapPlanTemplates="),Filter,false))
     {TArray<FString> Ids;Filter.ParseIntoArray(Ids,TEXT(","));return Ids;}
-    return {TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Rooms"),TEXT("Village"),TEXT("Town"),TEXT("Rocky")};
+    return {TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Rocky")};
 }
 double RoomFloorAreaM2(const FERProceduralLayout& L)
 {
@@ -395,7 +395,7 @@ bool FERMapSizingTest::RunTest(const FString&)
         const auto OriginalCentral=T->CentralBuilding.ArenaMin,OriginalTown=T->Town.ArenaMin;const auto OriginalBlocks=T->Village.MaxCentralBlocks;
         FERProceduralConfig C;C.TemplateAsset=T;C.ExpectedTeamSize=TeamSize;FERBlockRoomConfig B;FERProceduralLayout L,Again;
         TArray<int32> Cases=Seeds;for(int32 I=0;I<Count;++I)Cases.AddUnique(I);Cases.Append({-17,INT32_MIN,INT32_MAX});
-        TSet<int32> RoomCounts,BlockCounts;TSet<FIntPoint> Bounds;
+        TSet<int32> BlockCounts;TSet<FIntPoint> Bounds;
         TArray<TSet<EERAlleyProfile>> AlleyFamilies;
         TArray<uint8> FireFamilies,TownFamilies;
         if(Id==TEXT("Town") && TeamSize==3)TownFamilies.Init(0,Count/2);
@@ -407,7 +407,7 @@ bool FERMapSizingTest::RunTest(const FString&)
             if(!TestTrue(*FString::Printf(TEXT("%s %dv%d seed%d builds valid geometry"),*Id,TeamSize,TeamSize,Seed),ERProcedural::Build(C,B,L)))return false;
             TestTrue(TEXT("actual arena dimensions in metres are positive and finite"),!L.ArenaSize.ContainsNaN() && L.ArenaSize.GetMin()>0);
             TestTrue(TEXT("template area budget for the expected team, within ten percent"),FMath::Abs(ERProcedural::PlayableAreaM2(L)-ERProcedural::TargetAreaM2(TeamSize,*C.TemplateAsset,Seed,C.CrossingOverride))<=ERProcedural::TargetAreaM2(TeamSize,*C.TemplateAsset,Seed,C.CrossingOverride)*.1+.01);
-            RoomCounts.Add(L.Rooms.Num());BlockCounts.Add(L.VillageBlocks.Num());Bounds.Add({FMath::RoundToInt32(L.ArenaSize.X),FMath::RoundToInt32(L.ArenaSize.Y)});
+            BlockCounts.Add(L.VillageBlocks.Num());Bounds.Add({FMath::RoundToInt32(L.ArenaSize.X),FMath::RoundToInt32(L.ArenaSize.Y)});
             TestTrue(TEXT("starts remain independent of expected team size"),L.AlphaSpawns.Num()>=8 && L.OmegaSpawns.Num()==L.AlphaSpawns.Num());
             for(int32 I=0;I<L.AlphaSpawns.Num();++I)
             {auto P=L.AlphaSpawns[I].GetLocation();if(L.LayoutSymmetry!=EERTemplateSymmetry::Mirror)P.X=-P.X;P.Y=-P.Y;TestTrue(TEXT("equal paired spawn distances"),P.Equals(L.OmegaSpawns[I].GetLocation(),.02));}
@@ -467,7 +467,6 @@ bool FERMapSizingTest::RunTest(const FString&)
             if(Id==TEXT("CentralBuilding") && ERProcedural::CentralFamily(*T,TeamSize,Seed)==ERProcedural::ECentralFamily::None && L.CrossingRule!=EERCrossingRule::ClimbableWall)TestTrue(TEXT("undivided and railing arenas are near square"),FMath::Max(L.ArenaSize.X,L.ArenaSize.Y)<=FMath::Min(L.ArenaSize.X,L.ArenaSize.Y)*1.1f);
             if(Id==TEXT("FireTraining"))TestEqual(TEXT("procedural hall has no nave grid"),L.WarehouseNaves,0);
             if(Id==TEXT("FireTraining"))TestTrue(TEXT("training hall stays compact"),FMath::Max(L.ArenaSize.X,L.ArenaSize.Y)<=FMath::Min(L.ArenaSize.X,L.ArenaSize.Y)*1.5f);
-            if(Id==TEXT("Rooms"))TestTrue(TEXT("bases have separate mouths and no single-corridor choke"),IndependentRoomBaseAccess(L));
             if(Id==TEXT("Village") && TeamSize>=2)
             {
                 if(TeamSize>=3 && L.VillageGeography!=1)TestTrue(TEXT("village block count grows with ground area"),L.VillageBlocks.Num()>=FMath::Clamp((TeamSize+1)/2,2,5));
@@ -479,7 +478,6 @@ bool FERMapSizingTest::RunTest(const FString&)
                 TestTrue(TEXT("central villa has a playable upper level"),Id!=TEXT("CentralBuilding") || L.BuildingFloors==TeamSize+1);
                 TestTrue(TEXT("compact alleys have two approaches"),Id!=TEXT("MiddleEasternAlleys") || L.DistrictAccesses==2);
                 TestTrue(TEXT("compact training hall has no nave grid"),Id!=TEXT("FireTraining") || L.WarehouseNaves==0);
-                TestTrue(TEXT("compact rooms have four, six or eight rooms"),Id!=TEXT("Rooms") || L.Rooms.Num()==6 || (TeamSize==2 && (L.Rooms.Num()==4 || L.Rooms.Num()==8)));
                 TestTrue(TEXT("compact village has one or two central blocks"),Id!=TEXT("Village") || L.VillageGeography==1 || L.VillageBlocks.Num()==1 || (TeamSize==2 && L.VillageBlocks.Num()==2));
             }
             if(Id==TEXT("Village") && T->Village.Watercourses)
@@ -530,9 +528,8 @@ bool FERMapSizingTest::RunTest(const FString&)
         }
         if(Count>=32 && TeamSize>=2 && TeamSize<=3)
         {
-            if(Id==TEXT("Rooms"))TestTrue(TEXT("small Rooms samples multiple real graph sizes"),RoomCounts.Num()>=2);
             if(Id==TEXT("Village"))TestTrue(TEXT("small Village samples multiple central block counts"),BlockCounts.Num()>=2);
-            if(Id==TEXT("Rooms") || Id==TEXT("Village"))TestTrue(TEXT("small plans sample multiple arena proportions"),Bounds.Num()>=4);
+            if(Id==TEXT("Village"))TestTrue(TEXT("small plans sample multiple arena proportions"),Bounds.Num()>=4);
         }
         TestEqual(TEXT("authored central recipe untouched"),T->CentralBuilding.ArenaMin,OriginalCentral);TestEqual(TEXT("authored town recipe untouched"),T->Town.ArenaMin,OriginalTown);TestEqual(TEXT("authored village recipe untouched"),T->Village.MaxCentralBlocks,OriginalBlocks);
         for(uint8 Pair:TownFamilies)TestEqual(TEXT("one Chinatown and one Inferno in each seed pair"),int32(Pair),3);
@@ -938,7 +935,6 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
             }
             TArray<TArray<FVector>> Paths=L.CrossingRoutes;Paths.Append(L.RoomAccessRoutes);Paths.Append(L.VillagePassages);Paths.Append(L.VillageSideBypasses);Paths.Append(L.VillageWaterCrossings);
             if(!L.VillageFord.IsEmpty())Paths.Add(L.VillageFord);
-            if(Id==TEXT("Rooms"))Paths.Append(L.Routes);
             for(const auto& Path:Paths)for(int32 I=1;I<Path.Num();++I)
             {
                 const FVector A=Path[I-1],B=Path[I];
@@ -968,7 +964,6 @@ bool FERMapDensityBudgetTest::RunTest(const FString&)
             if(!TestTrue(*FString::Printf(TEXT("%s %dv%d seed%d builds inside density budget"),*Id,N,N,Seed),ERProcedural::Build(C,B,L)))return false;
             TestTrue(TEXT("actual area within ten percent of the template budget"),FMath::Abs(ERProcedural::PlayableAreaM2(L)-ERProcedural::TargetAreaM2(N,*T,Seed,C.CrossingOverride))<=ERProcedural::TargetAreaM2(N,*T,Seed,C.CrossingOverride)*.1+.01);
             if(Id==TEXT("FireTraining"))TestTrue(TEXT("every training-hall size stays compact"),FMath::Max(L.ArenaSize.X,L.ArenaSize.Y)<=FMath::Min(L.ArenaSize.X,L.ArenaSize.Y)*1.5f);
-            if(Id==TEXT("Rooms"))TestTrue(TEXT("every room profile has independent base access"),IndependentRoomBaseAccess(L));
             if(N>1)for(const auto& Hole:L.UnderpassBreaches)
             {
                 const FVector2D Gap=(FVector2D(Hole.GetCenter())-FVector2D(L.TownCrossing)).GetAbs(),Extent=FVector2D(Hole.GetExtent())+FVector2D(1300,200);
@@ -994,7 +989,6 @@ bool FERRoomsFloorBudgetTest::RunTest(const FString&)
     L.ElevatedDecks.Add(FBox(FVector(-500,-500,600),FVector(500,500,620)));
     TestEqual(TEXT("upper crossing and decks add no primary floor"),ERProcedural::PlayableAreaM2(L),228.);
     TestEqual(TEXT("1000 square metres for each player on open ground"),ERProcedural::TargetAreaM2(2,EERMapArchetype::CentralBuilding),4000.f);
-    TestTrue(TEXT("sealed rooms take 60% of the open budget"),FMath::IsNearlyEqual(ERProcedural::TargetAreaM2(4,EERMapArchetype::Rooms),4800.f,.01f));
     TestEqual(TEXT("no template shrinks below the 1v1 budget"),ERProcedural::TargetAreaM2(1,EERMapArchetype::UrbanTown),2000.f);
     return true;
 }

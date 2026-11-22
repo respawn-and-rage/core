@@ -30,7 +30,7 @@ bool FERInitialSpawnRuleTest::RunTest(const FString&)
     for(int32 I=1;I<100;++I){L.AlphaSpawns.Add(FTransform(FVector(0,-1000,100)));L.OmegaSpawns.Add(FTransform(FVector(0,1000,100)));}
     L.AlphaSpawns[17].SetLocation({2000,-1000,100});L.OmegaSpawns[17].SetLocation({2000,1000,100});
     TestFalse(TEXT("an exposed pair outside the old sampling stride is still rejected"),ERPlayability::InitialSpawnsOccluded(L));
-    for(const auto Archetype:{EERMapArchetype::CentralBuilding,EERMapArchetype::MiddleEasternAlleys,EERMapArchetype::FireTraining,EERMapArchetype::Rooms,EERMapArchetype::Village})for(int32 Team=1;Team<=16;++Team)
+    for(const auto Archetype:{EERMapArchetype::CentralBuilding,EERMapArchetype::MiddleEasternAlleys,EERMapArchetype::FireTraining,EERMapArchetype::Village})for(int32 Team=1;Team<=16;++Team)
         TestTrue(TEXT("all playable archetypes and sizes forbid initial spawn sight"),ERMapSelection::ProfileFor(Archetype,Team).bForbidSpawnSight);
     auto* T=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_CentralBuilding.DA_CentralBuilding"));
     if(!TestNotNull(TEXT("Central Building recipe"),T))return false;
@@ -70,7 +70,7 @@ bool FERInitialSpawnRuleTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERSpawnZonesTest,"EclipseRecoil.Maps.SpawnZones",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERSpawnZonesTest::RunTest(const FString&)
 {
-    for(const TCHAR* Id:{TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Rooms"),TEXT("Village")})
+    for(const TCHAR* Id:{TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village")})
     {
         auto* Template=LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id));
         if(!TestNotNull(Id,Template))return false;
@@ -99,13 +99,6 @@ bool FERSpawnZonesTest::RunTest(const FString&)
                     if(I>0)TestTrue(TEXT("secondary zone has a route to existing circulation"),Zone.ExitRoute.Num()>=3);
                 }
                 TestEqual(TEXT("all original player slots survive distribution"),Covered,Bank.Num());
-            }
-            if(Template->Archetype==EERMapArchetype::Rooms && Zones>1)
-            {
-                const auto Graph=ERPlayability::BuildGraph(Layout,Template->Archetype,ERPlayability::PolicyFor(Template->Archetype,3));
-                int32 GraphStarts[2]={0,0};
-                for(const auto& Node:Graph.Nodes)if(Node.Kind==EERTacticalNodeKind::Spawn && Node.Team>=0 && Node.Team<2)++GraphStarts[Node.Team];
-                TestTrue(TEXT("room graph retains primary and secondary spawn zones for both teams"),GraphStarts[0]>=Zones && GraphStarts[1]>=Zones);
             }
             AddInfo(FString::Printf(TEXT("ER_SPAWN_ZONES template=%s seed=%d zones=%d starts=%d"),Id,Seed,Zones,Layout.AlphaSpawns.Num()));
         }

@@ -15,7 +15,6 @@ struct FERProceduralConfig
     // Replicated test witness only. Production always samples the seed (zero).
     UPROPERTY() int32 CrossingOverride=0;
     // Prototype: Rooms connections from the baked PCGEx table. Off keeps the legacy graph.
-    UPROPERTY() bool bEnablePCGExMacroGraph=false;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="6",ClampMax="10")) int32 RoomCount=8;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="1",ClampMax="3")) int32 Floors=1;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool AdditionalMaterials=false;

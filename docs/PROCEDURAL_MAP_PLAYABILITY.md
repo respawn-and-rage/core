@@ -5,7 +5,7 @@ Reads a generated map as a tactical graph and says why it is weak. Reports never
 Initial spawn occlusion is a separate mandatory gameplay-generation rule, including Shipping.
 
 **Code:** `ERMapPlayability.h/.cpp`, `ERMapPlayabilityTests.cpp`, `AERProceduralMap::GenerateLogicalWorld`
-and `OnGenerationFinished`. Rooms macro graph: `ERRoomsMacro.h/.cpp`, `ERRoomsMacroTests.cpp`, `BuildRooms`.
+and `OnGenerationFinished`.
 Spawn-zone generation: `ERSpawnZones.cpp` (shared layout queries in `ERLayoutSolids.h`).
 Spawn scoring: `ERSpawnRisk.h/.cpp`, `ERSpawnRiskTests.cpp`, `AERGameMode::ChooseScoredStart`.
 Selection and stress: `ERMapSelection.h/.cpp`, `ERMapSelectionTests.cpp`, `ERPlayability::Stress`,
@@ -42,7 +42,7 @@ The physical stage sweeps the complete measured polyline, including node-to-rout
 marks edges confirmed or blocked, then reevaluates the topology. Traces never run
 at the layout stage: no geometry exists yet. Only the authority analyses, and clients are unaffected.
 
-The layout stage knows boxes, cell panels with their holes, and Rooms shell faces. Hollow house
+The layout stage knows boxes, cell panels with their holes, and shell faces. Hollow house
 skins, mesh colliders and graded terrain are counted as `unknown_solids`. They can only hide more,
 and known solids shrink by 1cm for sight, because rays that graze a cell edge can pass in real
 collision. So a clear sight verdict stands, but a visible pair over unknown solids stays
@@ -70,7 +70,6 @@ scoring applies; the rule does not make cover indestructible.
 
 | Archetype | Coverage | Source | Exits |
 | --- | --- | --- | --- |
-| Rooms | `exact` | `RoomNodes`, `RoomLinks`: the sealed shell allows nothing else | Evaluated |
 | Fire Training | `routes` | Patrol, access, crossing, ladders; base zone is the court | Evaluated |
 | Alleys | `routes` | Patrol, district and underpass routes; base zone around the starts | Evaluated |
 | Central Building | `routes` | Patrol, crossing, stairs | `not_evaluated`: open yard |
@@ -81,7 +80,6 @@ Routes that cross are cut at the crossing. Loose ends and starts join nearby rou
 pawn fits against known solids. Those joins are unconfirmed until swept, and a join may never cross
 a bounded base zone: bases are left through validated routes only. Stairs and ladders are not swept:
 each template's pawn probes prove them.
-Rooms floor-centre metadata is raised to the same pawn-centre height as its recorded routes.
 Secondary spawn pockets retain their authored exit polyline. If it ends inside a room instead
 of on a corridor link, a connector to the room centre must clear both solid collision and shell walls;
 the physical stage still confirms that connector.
@@ -107,7 +105,7 @@ Training's isolated nodes are ladders onto cargo tops, dead ends far from any re
 | `ROUTE_EXPOSURE` | Points along the direct walk seen from raised positions and ground side routes, and the longest open run | Active |
 | `COVER_ACCESS` | Exposed route samples with a clear direct approach to an authored hiding site that blocks sampled threats, including elevated fire | Active where hiding-site metadata exists |
 
-Central Building and Village provide authored hiding sites. Alleys, Town, Fire Training and Rooms
+Central Building and Village provide authored hiding sites. Alleys, Town and Fire Training
 do not classify their building corners or incidental cover this way, so `COVER_ACCESS` remains
 `not_evaluated` there at both stages. This is missing coverage, not evidence that those maps lack cover.
 
@@ -154,48 +152,6 @@ iteration. Node ids are stable only within one layout: compare `source` across c
   counts in the report, without a verdict.
 - Selection reads the layout stage: real collision does not exist yet for a candidate.
 
-## Rooms macro graph
-
-Prototype, off by default. A real PCGEx graph picks connections for `Rooms`, and the C++ builder
-turns them into corridors. **Matches never run PCG:** only the baked table reaches them.
-
-```sh
-python3 scripts/test-rooms-macro.py
-python3 scripts/test-rooms.py --network --macro
-```
-
-Enable it on the authority with `?RoomsMacroGraph=1` or `-ERRoomsMacroGraph` (non-Shipping).
-`FERProceduralConfig::bEnablePCGExMacroGraph` travels in the descriptor, so clients build the same
-plan and never read a local flag. Rollback: omit the option. Off, or with no usable plan, the builder
-keeps the legacy spine. Selection hashes the seed and consumes no geometry RNG.
-With team sizing the area fit counts the macro corridors, so the same seed can settle on
-smaller rooms or another room count than the legacy plan; both meet the same area budget.
-Without team sizing the arena and rooms are identical to the legacy plan.
-
-| Step | Where | Runs |
-| --- | --- | --- |
-| Slots from real plans, half-turn paired jitter | `UERRoomsMacroBake::FillInput`, `DA_RoomsMacroInput` | Authoring |
-| `Connect Points` with `Probe: KNN`, then `Refine: Gabriel` | `PCG_RoomsMacroGraph` | Authoring |
-| Links kept as slot pairs in `FERRoomsMacroVariant` | `UERRoomsMacroBake::Bake`, `DA_RoomsMacroTable` | Authoring |
-| Variant choice, geometric checks, corridors | `BuildRooms` | Every peer, deterministic |
-
-`scripts/setup_rooms_macro_graph.py` bakes through the commandlet, and `verify_rooms_macro_graph.py`
-reruns the saved graph against the table. Graph and input are authoring assets, referenced by nothing
-at runtime; `DA_Rooms` references only the table. PCGEx is 0.79.2 and no Pro component is used. The
-only PCGEx contract read is `PCGEx/VData` and `PCGEx/EData`, inside the bake.
-
-**Why not at runtime.** `ERProcedural::Build` is synchronous and every peer repeats it from the seed,
-while PCG advances over ticks. The bake needs a bounded pump, and input assets must already be
-loaded. Inside the automation tick the graph did not finish in 120s. Running it per peer would also
-put the map's agreement on an unverified re-execution. Runtime execution of this authoring graph
-on a dedicated server is unverified.
-
-A variant may keep a base-to-centre bend, a central crossing and rungs to the lanes. `BuildRooms`
-rejects a corridor that is steeper than 1:2 or that touches another volume. It then tries the plan
-without rungs, then without the bend, and finally the next variant. Dropping the bend closes the
-lower spine: the bases keep both lanes, so they drop from three paths to two. Plans with one room
-per lane never use the table, and the graph yields no variant for four rooms per lane.
-
 ## Spawn scoring
 
 `ERSpawnRisk` orders the starts that already passed every placement filter, once per respawn, on the
@@ -236,7 +192,6 @@ during play; each new seed or round selects once, sharing the result with the ea
 
 | Archetype | Candidates | Hard rules | Preferred ranges |
 | --- | --- | --- | --- |
-| Rooms | 6 | Whole exact graph, two independent paths, no spawn sight | Three paths |
 | Central Building | 6 | No spawn sight at every size | Two paths, a lateral route, a partly open crossing |
 | Alleys | 4 | No spawn sight | No spawn sight, three paths |
 | Village | 6 | No spawn sight | No spawn sight, two paths, a lateral route, a partly open crossing |
@@ -271,7 +226,7 @@ names its scenarios in `FERPlayabilityPolicy::Stress`, set by `PolicyFor`:
 | Scenario | Damage | Applies when | Archetypes |
 | --- | --- | --- | --- |
 | `central_breach` | Door-sized hole through every layer of the wall nearest the middle of the line between bases | A breakable wall lies there | All |
-| `cover_removed` | Up to three whole panels 60-170cm tall near the direct walk | Breakable low cover exists | All but Rooms |
+| `cover_removed` | Up to three whole panels 60-170cm tall near the direct walk | Breakable low cover exists | All templates |
 | `high_sightline` | Same hole in a wall that hides a base exit from a raised node | Such a wall exists | All |
 | `walkway_lost` | Walking edges of a timber crossing that really falls with its supports | The layout has `WallBridges` | Central Building |
 
@@ -300,7 +255,7 @@ circular builder also has a dedicated fresh-support regression test.
 `test-map-selection.py` (`--batch --physics`) runs `EclipseRecoil.Maps.Selection.*` and
 `EclipseRecoil.Maps.Stress.*`, writing `selection-candidates.csv`, `selection-physical.csv`,
 `stress-summary.csv`, `stress-physical.csv` and `fresh-support.csv`. `--stress-teams` picks the team
-sizes of the real stress run. `test-rooms.py --network --selection --seed 3` checks host and late clients.
+sizes of the real stress run.
 `test-spawn-risk.py` runs `EclipseRecoil.Maps.SpawnRisk.*` and timed bot matches.
 `test-map-playability.py` runs `EclipseRecoil.Maps.Playability.*` and proves report-only neutrality:
 identical layout digests, cell panels included, with and without the flag, on the same seeds. `--batch` covers 20 seeds

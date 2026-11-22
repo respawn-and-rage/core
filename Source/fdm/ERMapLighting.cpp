@@ -139,70 +139,6 @@ struct FLampBuilder
     }
 };
 
-void BuildRoomsZones(const FERProceduralLayout& Layout, const TArray<FERMapLamp>& Lamps, TArray<FERMapLightZone>& Zones)
-{
-    // Reuse the final room graph so fixtures follow the selected seed and symmetry.
-    const int32 RoomCount = Layout.RoomNodes.Num();
-    Zones.SetNum(RoomCount + Layout.RoomLinks.Num());
-    for (int32 Index = 0; Index < Lamps.Num(); ++Index)
-    {
-        const FVector Position = Lamps[Index].Position + FVector(0, 0, 17);
-        int32 BestZone = INDEX_NONE;
-        double BestDistance = TNumericLimits<double>::Max();
-        auto Consider = [&](int32 Zone, const FVector& RoofPoint)
-        {
-            const double Distance = FVector::DistSquared(Position, RoofPoint);
-            if (Distance < BestDistance)
-            {
-                BestDistance = Distance;
-                BestZone = Zone;
-            }
-        };
-        for (int32 RoomIndex = 0; RoomIndex < RoomCount; ++RoomIndex)
-        {
-            const auto& Room = Layout.RoomNodes[RoomIndex];
-            if (Room.Junction) continue;
-            const FVector2D Half = Room.Size * .5;
-            Consider(RoomIndex, FVector(
-                FMath::Clamp(Position.X, Room.Center.X - Half.X, Room.Center.X + Half.X),
-                FMath::Clamp(Position.Y, Room.Center.Y - Half.Y, Room.Center.Y + Half.Y),
-                Room.Center.Z + Room.Height));
-        }
-        for (int32 LinkIndex = 0; LinkIndex < Layout.RoomLinks.Num(); ++LinkIndex)
-        {
-            const auto& Link = Layout.RoomLinks[LinkIndex];
-            const FVector FlatDelta(Link.End.X - Link.Start.X, Link.End.Y - Link.Start.Y, 0);
-            if (FlatDelta.SizeSquared() < 100.) continue;
-            const double T = FMath::Clamp(FVector::DotProduct(Position - Link.Start, FlatDelta) / FlatDelta.SizeSquared(), 0., 1.);
-            Consider(RoomCount + LinkIndex, FMath::Lerp(Link.Start, Link.End, T) + FVector(0, 0, Link.Height));
-        }
-        if (Zones.IsValidIndex(BestZone)) Zones[BestZone].Lamps.Add(Index);
-    }
-    for (int32 RoomIndex = 0; RoomIndex < RoomCount; ++RoomIndex)
-    {
-        auto& Zone = Zones[RoomIndex];
-        if (Zone.Lamps.IsEmpty()) continue;
-        const auto& Room = Layout.RoomNodes[RoomIndex];
-        const double Height = Room.Height * .62;
-        Zone.FillPositions.Add(Room.Center + FVector(0, 0, Height));
-        Zone.Radius = float(FVector(Room.Size * .5, Height).Size() * 1.12);
-        Zone.Intensity = 1.15f;
-    }
-    for (int32 LinkIndex = 0; LinkIndex < Layout.RoomLinks.Num(); ++LinkIndex)
-    {
-        auto& Zone = Zones[RoomCount + LinkIndex];
-        if (Zone.Lamps.IsEmpty()) continue;
-        const auto& Link = Layout.RoomLinks[LinkIndex];
-        const double Length = FVector::Dist2D(Link.Start, Link.End);
-        const int32 Segments = FMath::Clamp(FMath::CeilToInt32(Length / 1400.), 1, Zone.Lamps.Num());
-        const double Height = Link.Height * .62;
-        for (int32 Index = 0; Index < Segments; ++Index)
-            Zone.FillPositions.Add(FMath::Lerp(Link.Start, Link.End, (Index + .5) / Segments) + FVector(0, 0, Height));
-        Zone.Radius = float(FVector(Length / (2 * Segments), Link.Width * .5, Height).Size() * 1.18);
-        Zone.Intensity = .95f;
-    }
-    Zones.RemoveAll([](const FERMapLightZone& Zone) { return Zone.Lamps.IsEmpty(); });
-}
 }
 
 int32 FERMapLamp::WorkingLenses(const FERCellWorld& Cells) const
@@ -239,18 +175,6 @@ void ERMapLighting::Build(FERProceduralLayout& Layout, const UERMapTemplate& Rec
     UMaterialInterface* LampSurface, bool Night, TArray<FERMapLamp>& Lamps, TArray<FERMapLightZone>& Zones)
 {
     FLampBuilder Builder(Layout.Panels, Lamps, LampSurface, CellSize);
-    if (Recipe.Archetype == EERMapArchetype::Rooms)
-    {
-        Layout.FixedPieces.RemoveAll([&](const FERLayoutFixedPiece& Piece)
-        {
-            if (!Piece.VisualOnly || !Piece.Surface || Piece.Surface != Recipe.Rooms.LampSurface) return false;
-            auto& Lamp = Builder.Ceiling(Piece.Transform.GetLocation());
-            Lamp.Candelas = 0.f;
-            return true;
-        });
-        BuildRoomsZones(Layout, Lamps, Zones);
-        return;
-    }
     if (Recipe.Archetype == EERMapArchetype::FireTraining)
     {
         const float Height = Layout.IndoorCeiling;
