@@ -45,11 +45,11 @@ def windows_engine(root, server=True, required_file='', installed=True):
 def project_fixture(root):
     project = root / 'project'
     write(project / 'Config/DefaultGame.ini', '[/Script/UnrealEd.ProjectPackagingSettings]\n'
-          '+MapsToCook=(FilePath="/Game/EclipseRecoil/Maps/L_CentralBuilding")\n'
+          '+MapsToCook=(FilePath="/Game/EclipseRecoil/Maps/L_MainMenu")\n'
           '+MapsToCook=(FilePath="/Game/EclipseRecoil/Maps/L_Town")\n')
     write(project / 'Config/DefaultEngine.ini', '+NetDriverDefinitions=(DefName="GameNetDriver",'
           'DriverClassName="/Script/fdm.ERNetDriverEOS",DriverClassNameFallback="/Script/OnlineSubsystemUtils.IpNetDriver")\n')
-    for name in ('L_CentralBuilding', 'L_Town'):
+    for name in ('L_MainMenu', 'L_Town'):
         write(project / f'Content/EclipseRecoil/Maps/{name}.umap', 'fixture')
     return project
 
@@ -167,7 +167,7 @@ class StageAndDockerTests(unittest.TestCase):
             self.assertEqual((package / 'RespawnAndRageServer.sh').read_bytes(), b'#!/bin/sh\nexit 0\n')
             settings = json.loads((package / 'server-settings.json').read_text())
             self.assertEqual(settings['binary'], 'RespawnAndRage/Binaries/Linux/RespawnAndRageServer')
-            self.assertEqual(settings['map'], image.DEFAULT_MAP)
+            self.assertEqual(settings['map'], '/Game/EclipseRecoil/Maps/L_MainMenu?ERLobby=1')
             dockerfile = (package / 'Dockerfile').read_bytes()
             self.assertNotIn(b'\r', dockerfile)
             self.assertIn(b'USER 10001:10001', dockerfile)

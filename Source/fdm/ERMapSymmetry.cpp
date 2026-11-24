@@ -60,6 +60,9 @@ void ClipSkin(FERCellPanelDesc& P,FVector Offset)
         for(int32 I=1;I+1<Polygon.Num();++I)for(int32 J:{0,I,I+1}){auto V=Polygon[J];V.Position-=Offset;Result.Add(V);}
     }
     P.Skin=MoveTemp(Result);
+    const FBox Kept(Offset,Offset+P.Size);
+    for(auto& Volume:P.SkinVolumes)Volume=Volume.Overlap(Kept).ShiftBy(-Offset);
+    P.SkinVolumes.RemoveAll([](const FBox& Volume){return !Volume.IsValid || Volume.GetSize().GetMin()<=.001;});
 }
 FERCellPanelDesc ReflectPanel(FERCellPanelDesc P)
 {
@@ -68,6 +71,11 @@ FERCellPanelDesc ReflectPanel(FERCellPanelDesc P)
     const FMatrix Axes(-Reflect(Q.GetAxisX()),Reflect(Q.GetAxisY()),Reflect(Q.GetAxisZ()),FVector::ZeroVector);
     P.Transform=FTransform(FQuat(Axes),Reflect(P.Transform.TransformPosition({P.Size.X,0,0})));
     for(auto& H:P.Holes){const double Min=P.Size.X-H.Max.X;H.Max.X=P.Size.X-H.Min.X;H.Min.X=Min;}
+    for(auto& Volume:P.SkinVolumes)
+    {
+        const double Min=P.Size.X-Volume.Max.X;
+        Volume.Max.X=P.Size.X-Volume.Min.X;Volume.Min.X=Min;
+    }
     for(auto& V:P.Skin){V.Position.X=P.Size.X-V.Position.X;V.Normal.X=-V.Normal.X;}
     for(int32 I=0;I<P.Skin.Num();I+=3)Swap(P.Skin[I+1],P.Skin[I+2]);
     return P;

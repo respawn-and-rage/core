@@ -2,6 +2,7 @@
 #include "ERProceduralMap.h"
 #include "ERCharacter.h"
 #include "ERWeapon.h"
+#include "ERMovement.h"
 #include "Engine/ScopedMovementUpdate.h"
 #include "ERPlayerController.h"
 #include "ERMapPlayability.h"
@@ -143,6 +144,39 @@ void AERMapTemplateProbe::TickTown(AERProceduralMap* Map)
         }
         if(Elapsed-TownStage<25)return;
         Check(TownSpawnExitsWalked==L.SpawnExitRoutes.Num(),TEXT("town_pawn_walked_all_primary_spawn_exits"));
+        TownLadderIndex=L.GroundLadderStart;State(19);return;
+    }
+    if(Phase==19)
+    {
+        if(L.Ladders.IsValidIndex(TownLadderIndex))
+        {
+            const auto& Ladder=L.Ladders[TownLadderIndex];
+            const FTransform Frame=Ladder.Frame*Map->GetActorTransform();
+            auto* Move=CastChecked<UERMovement>(Pawn->GetCharacterMovement());
+            const FVector Inward=-Frame.GetRotation().GetForwardVector();
+            const float Half=Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+            if(!TownClimbing)
+            {
+                const FRotator Facing=Inward.Rotation();
+                Check(Pawn->TeleportTo(Frame.TransformPositionNoScale({75,0,Half+3}),Facing),TEXT("town_ladder_start"));
+                PC->SetControlRotation(Facing);
+                Move->StopMovementImmediately();Move->SetMovementMode(MOVE_Walking);
+                TownWalkStarted=Elapsed;TownClimbing=true;TownAttached=false;
+            }
+            TownAttached|=Move->IsOnLadder();
+            const FVector Local=Frame.InverseTransformPositionNoScale(Pawn->GetActorLocation());
+            const bool Landed=TownAttached && Move->IsMovingOnGround() && Local.X<=-84
+                && FMath::Abs(Local.Z-Half-Ladder.DeckHeight)<10;
+            if(Landed || Elapsed-TownWalkStarted>8)
+            {
+                Check(Landed,TEXT("town_ladder_enters_upper_level_with_forward_only"));
+                UE_LOG(LogTemp,Display,TEXT("ER_TOWN_LADDER index=%d attached=%d position=%s result=%s"),
+                    TownLadderIndex,int32(TownAttached),*Local.ToString(),Landed ? TEXT("PASS"):TEXT("FAIL"));
+                ++TownLadderIndex;TownClimbing=false;
+            }
+            else Pawn->AddMovementInput(Inward);
+            return;
+        }
         const auto& Cells=Map->GetCellWorld();TMap<FERCellId,float> Damage;
         const FERCellId Cell{0,0,0,0};if(Cells.IsAlive(Cell))Damage.Add(Cell,Cells.GetHealth(Cell)+1);
         const uint32 Before=Map->GetStateDigest();Map->ApplyCellBatch(Damage);

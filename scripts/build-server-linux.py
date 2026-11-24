@@ -20,6 +20,7 @@ import uuid
 
 PROJECT = Path(__file__).resolve().parents[1]
 TARGET = 'RespawnAndRageServer'
+DEFAULT_MAP_URL = '/Game/EclipseRecoil/Maps/L_MainMenu?ERLobby=1'
 
 
 def helper(filename):
@@ -183,8 +184,7 @@ def preflight(project, engine, output):
     helper('archive-linux-project.py').marketplace_plugins(project, engine)
     check_transport(project)
     maps = maps_to_cook(project)
-    central = '/Game/EclipseRecoil/Maps/L_CentralBuilding'
-    if central not in maps:
+    if DEFAULT_MAP_URL.split('?', 1)[0] not in maps:
         raise ValueError('Default dedicated-server map is absent from MapsToCook')
     ancestor = output.parent
     while not ancestor.exists():
@@ -194,7 +194,7 @@ def preflight(project, engine, output):
     return {'engine': str(engine), 'installed_engine': installed, 'target': TARGET,
             'compiler': compiler,
             'platform': 'Linux', 'configuration': 'Development', 'maps_to_cook': maps,
-            'default_map': central, 'output': str(output), 'packaged': False,
+            'default_map': DEFAULT_MAP_URL, 'output': str(output), 'packaged': False,
             'commands': build_commands(engine, output / 'project', output / 'archive', installed)}
 
 

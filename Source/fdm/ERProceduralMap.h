@@ -14,6 +14,7 @@ struct FERLayoutHouse
     FName StructureName;
     TArray<TArray<FVector>> Entrances;
     TArray<int32> EntranceFaces;
+    TArray<double> EntranceOffsets;
     TArray<FVector> RoofMouths;
     float RimHeight=0;
 };
@@ -349,9 +350,10 @@ namespace ERProcedural
     bool BuildAlleyDistrict(const class UERMapTemplate& Template,int32 Seed,TArray<struct FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol);
     inline constexpr float AlleyHouseRoofThickness=20.f;
     void AddAlleyHouseModule(const UERMapTemplate& Template,const FTransform& Frame,FVector Size,bool RoofAccess,const TArray<int32>& StreetFaces,FERProceduralLayout& Layout);
-    void FinishAlleyHouseModules(const UERMapTemplate& Template,const TArray<FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout);
+    void FinishAlleyHouseModules(const UERMapTemplate& Template,TArray<FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout);
     bool PlanAlleyUnderpass(const UERMapTemplate& Template,int32 Seed,FVector Base,TArray<FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout);
     bool BuildAlleyLowCover(const UERMapTemplate& Template,int32 Seed,TArray<FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout);
+    inline constexpr float AlleyUnderpassRoofTop=-5.f;
     float AlleyRampHeight(const FERAlleyRamp& Ramp,FVector2D Position);
     float VillageGroundHeight(const FERProceduralLayout& Layout,FVector2D Position);
     void PlanVillageTerrain(FERProceduralLayout& Layout,int32 Seed,float Envelope,const TArray<float>& WallYs);

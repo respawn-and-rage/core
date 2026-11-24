@@ -106,6 +106,42 @@ bool FERCellSkinCacheTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCellMasonryVolumeTest,"EclipseRecoil.Destruction.Cells.MasonryVolume",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERCellMasonryVolumeTest::RunTest(const FString& Parameters)
+{
+    auto Panel=PerformancePanel(1,{40,40,40});
+    auto Wall=PerformancePanel(1,{40,20,40});
+    ERMeshCells::BoxSkin(Wall);
+    Panel.Skin=MoveTemp(Wall.Skin);
+    Panel.SkinName=Wall.SkinName;
+    Panel.SkinCRC=Wall.SkinCRC;
+    for(auto& Corner:Panel.Skin)Corner.Position.Y+=10;
+    Panel.SkinVolumes.Emplace(FVector(0,10,0),FVector(40,30,40));
+
+    FERCellWorld World;
+    FString Error;
+    if(!TestTrue(TEXT("masonry fixture builds"),World.Build({Panel},FERCellSettings(),GetDefault<UERBlockMaterialCatalog>(),Error)))return false;
+    TestFalse(TEXT("air outside near face has no cell"),World.IsAlive(0,3,1,3));
+    TestFalse(TEXT("air outside far face has no cell"),World.IsAlive(0,3,6,3));
+    for(int32 Y=2;Y<=5;++Y)
+        TestTrue(TEXT("all four layers of masonry carry damage"),World.IsAlive(0,3,Y,3));
+
+    World.DetachCells({{0,3,2,3},{0,3,3,3},{0,3,4,3}});
+    TestTrue(TEXT("partial damage leaves the far layer alive"),World.IsAlive(0,3,5,3));
+    UE::Geometry::FDynamicMesh3 Geometry;
+    ERMeshCells::FCache Cache;
+    ERMeshCells::BuildCached(World,0,Geometry,Cache);
+    double BackArea=0;
+    for(int32 Triangle:Geometry.TriangleIndicesItr())
+    {
+        const auto Indices=Geometry.GetTriangle(Triangle);
+        if(Geometry.GetVertex(Indices.A).Y==30 && Geometry.GetVertex(Indices.B).Y==30 && Geometry.GetVertex(Indices.C).Y==30)
+            BackArea+=Geometry.GetTriArea(Triangle);
+    }
+    TestTrue(TEXT("partial damage leaves the entire opposite face visible"),FMath::IsNearlyEqual(BackArea,1600.,.001));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCellDirtyMaskTest,"EclipseRecoil.Destruction.Cells.BatchedDirtyMasks",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERCellDirtyMaskTest::RunTest(const FString& Parameters)
 {

@@ -98,7 +98,7 @@ bool PlanAlleyUnderpass(const UERMapTemplate& T,int32 Seed,FVector Base,TArray<F
     for(const auto& B:Floors)Solid(B,-380,-360);
     for(const auto& B:Partition(Edges,{}))Solid(B,-360,-30);
     TArray<FBox> RoofHoles=Ramps;RoofHoles.Append(L.UnderpassBreaches);
-    for(const auto& B:Partition(Footprints,RoofHoles))Solid(B,-30,-5);
+    for(const auto& B:Partition(Footprints,RoofHoles))Solid(B,-30,AlleyUnderpassRoofTop);
     for(const auto& B:L.UnderpassBreaches)
     {
         if(!Filled(Footprints,Ramps,FVector2D(B.GetCenter())))return false;

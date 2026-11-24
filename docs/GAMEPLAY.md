@@ -89,7 +89,8 @@ W/S climbs, Space detaches. Pistols, knives and hand grenades stay usable; other
 weapons stow when their forward reach meets a nearby usable ladder, allowing
 the approach before attachment, and return once clear of the ladder. Walls in front of
 the ladder prevent this approach stow. Rungs must physically survive. On entry,
-the capsule sweeps toward the rung line at a bounded speed before climbing.
+the capsule sweeps toward the rung line at a bounded speed before climbing. At the
+top the capsule clears the landing height before sweeping inward.
 
 Rocky rock climbing uses custom movement mode 4. Hold Space and move towards a
 steep upward-facing rock surface to attach. W/S ascends or descends, and releasing

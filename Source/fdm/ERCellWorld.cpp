@@ -111,12 +111,27 @@ bool FERCellWorld::Build(const TArray<FERCellPanelDesc>& Desc, const FERCellSett
             }
         if(!D.Skin.IsEmpty())
         {
-            if(!D.bSolidSkin)ERMeshCells::Rasterize(P,[&](FIntVector V)
+            auto Put=[&](FIntVector V)
             {
                 auto& C=NewChunks[P.FirstChunk+(V.Z/S.ChunkCells)*P.ChunksX+V.X/S.ChunkCells];
                 const int32 I=CellIndex(C,V.X-C.X0,V.Y,V.Z-C.Z0);
                 if(!TestBit(C.Alive,I)){C.Alive[I>>6]|=1ull<<(I&63);++C.AliveCount;}
-            });
+            };
+            if(!D.bSolidSkin)
+            {
+                if(D.SkinVolumes.IsEmpty())ERMeshCells::Rasterize(P,Put);
+                else for(const auto& Volume:D.SkinVolumes)
+                {
+                    FIntVector Min,End;
+                    for(int32 Axis=0;Axis<3;++Axis)
+                    {
+                        Min[Axis]=FMath::Clamp(FMath::FloorToInt32((Volume.Min[Axis]+.001)/D.Cell[Axis]),0,N[Axis]);
+                        End[Axis]=FMath::Clamp(FMath::CeilToInt32((Volume.Max[Axis]-.001)/D.Cell[Axis]),0,N[Axis]);
+                    }
+                    for(int32 Z=Min.Z;Z<End.Z;++Z)for(int32 Y=Min.Y;Y<End.Y;++Y)
+                        for(int32 X=Min.X;X<End.X;++X)Put({X,Y,Z});
+                }
+            }
             for(int32 CI=P.FirstChunk;CI<NewChunks.Num();++CI)
             {auto& C=NewChunks[CI];C.InitialAlive=C.Alive;Voids+=int64(C.SX)*C.SZ*N.Y-C.AliveCount;}
             H=HashCombineFast(H,D.SkinCRC);H=HashCombineFast(H,uint32(D.bSolidSkin));H=HashCombineFast(H,FCrc::StrCrc32(*D.SkinName.ToString()));

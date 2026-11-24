@@ -60,9 +60,7 @@ owned packages before writing them.
 
 The character bundle uses Field Operator for both teams and for the FPS
 skeleton's editor preview. The FPS palm frame and culling envelope are recorded
-in `scripts/field_operator_fps_frame.json`. The retirement migration
-`scripts/setup_paragon_retirement.py` audits legacy packages with Unreal's
-asset registry and verifies an archive before pruning.
+in `scripts/field_operator_fps_frame.json`.
 
 ## Verify
 

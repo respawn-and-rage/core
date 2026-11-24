@@ -428,25 +428,52 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
             const FVector Origin=L.CentralBuildingCenter+FVector(0,0,Z);
             if(Spiral)
             {
+                constexpr int32 StepCount=16;
+                constexpr double StepAngle=270.0/(StepCount-1);
+                constexpr double TreadInnerRadius=23;
+                constexpr double TreadOuterRadius=151;
+                constexpr double GuardThickness=8;
+                constexpr double GuardRadius=TreadOuterRadius+GuardThickness*.5;
+                const FVector Hub(SpiralX,WingStairY,Z);
+                auto RadialAt=[&](double Angle)
+                {
+                    const double Theta=FMath::DegreesToRadians(Angle);
+                    return FVector(TowardHall*FMath::Cos(Theta),FMath::Sin(Theta),0);
+                };
+                // Adjacent panes follow chords of the same polygon around the treads.
+                auto GuardCorner=[&](double Angle)
+                {
+                    return RadialAt(Angle)*(GuardRadius/FMath::Cos(FMath::DegreesToRadians(StepAngle*.5)));
+                };
                 Flight.Add(Origin+FVector(SpiralX+TowardHall*275,WingStairY+70,100));
                 BuildingBox({SpiralX,WingStairY,Z+160},{30,30,320},EERBlockMaterial::Metal,true);
-                for(int32 Step=0;Step<16;++Step)
+                for(int32 Step=0;Step<StepCount;++Step)
                 {
-                    const float Theta=FMath::DegreesToRadians(45.f+270.f*Step/15.f);
-                    const FVector Radial(TowardHall*FMath::Cos(Theta),FMath::Sin(Theta),0);
-                    const FVector Hub(SpiralX,WingStairY,Z);
-                    if(Step==0 || Step==15)
+                    const double Angle=45+StepAngle*Step;
+                    const FVector Radial=RadialAt(Angle);
+                    FVector GuardStart=GuardCorner(Angle-StepAngle*.5);
+                    FVector GuardEnd=GuardCorner(Angle+StepAngle*.5);
+                    if(Step==0 || Step==StepCount-1)
                     {
                         // Extend the end treads to the straight edge of the slab opening.
-                        BuildingBox(Hub+FVector(TowardHall*117.5f,Step==0 ? 70:-70,Step*20+10),
-                            {175,75,20},EERBlockMaterial::Metal,true,true,true);
+                        BuildingBox(Hub+FVector(TowardHall*117.5f,Step==0 ? 75:-75,Step*20+10),
+                            {175,85,20},EERBlockMaterial::Metal,true,true,true);
+                        // Follow the open side of the end treads and leave the approach clear.
+                        if(Step==0)GuardStart=FVector(TowardHall*205,121.5,0);
+                        else GuardEnd=FVector(TowardHall*205,-121.5,0);
                     }
                     else
                     {
-                        auto& Tread=BuildingBox(Hub+Radial*82+FVector(0,0,Step*20+10),
-                            {118,45,20},EERBlockMaterial::Metal,true,true,true);
+                        auto& Tread=BuildingBox(Hub+Radial*((TreadInnerRadius+TreadOuterRadius)*.5)+FVector(0,0,Step*20+10),
+                            {TreadOuterRadius-TreadInnerRadius,45,20},EERBlockMaterial::Metal,true,true,true);
                         Tread.RotationYaw=Radial.Rotation().Yaw;
                     }
+                    const FVector GuardSpan=GuardEnd-GuardStart;
+                    // Leave a small joint so the square edges do not overlap at the turns.
+                    auto& Guard=BuildingBox(Hub+(GuardStart+GuardEnd)*.5+FVector(0,0,(Step+1)*20+50),
+                        {GuardSpan.Size()-3,GuardThickness,100},EERBlockMaterial::Glass);
+                    Guard.RotationYaw=GuardSpan.Rotation().Yaw;
+                    Guard.Anchored=true;
                     Flight.Add(L.CentralBuildingCenter+Hub+Radial*100+FVector(0,0,(Step+1)*20+100));
                 }
                 for(float Side:{-1.f,1.f})

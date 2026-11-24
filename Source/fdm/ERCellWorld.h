@@ -44,6 +44,8 @@ struct FERCellPanelDesc
     // A hollow imported shell. Original triangles drive visual AND collision
     // geometry; the ordinary calibrated cells carry damage, support and masks.
     TArray<FERMeshCorner> Skin;
+    // Solid local volumes for generated masonry skins. Imported meshes rasterize their triangles.
+    TArray<FBox> SkinVolumes;
     uint32 SkinCRC=0;
     FName SkinName;
     bool bSolidSkin=false; // authored masonry box, never an imported house

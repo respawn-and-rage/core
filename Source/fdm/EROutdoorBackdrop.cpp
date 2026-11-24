@@ -100,6 +100,7 @@ void ApplySunsetLighting(AActor& Host, UDirectionalLightComponent& Sun, float El
         Fill->SetAffectReflection(false);
         Fill->SetAffectTranslucentLighting(false);
         Fill->SetVolumetricScatteringIntensity(0.f);
+        Fill->SetForwardShadingPriority(0);
         Fill->SetLightColor(FLinearColor(.75f, .86f, 1.f));
         Fill->SetIntensity(.85f);
         Fill->SetWorldRotation(FRotator(-43.f, SunRotation.Yaw + 150.f, 0.f));
@@ -144,7 +145,7 @@ bool EROutdoorBackdrop::IsOutdoorMap(const FString& Name)
 {
     return Name.EndsWith(TEXT("L_Village")) || Name.EndsWith(TEXT("L_Depot")) ||
         Name.EndsWith(TEXT("L_CentralBuilding")) || Name.EndsWith(TEXT("L_MiddleEasternAlleys")) ||
-        Name.EndsWith(TEXT("L_Town")) || Name.EndsWith(TEXT("L_Rocky"));
+        Name.EndsWith(TEXT("L_Town")) || Name.EndsWith(TEXT("L_Rocky")) || Name.EndsWith(TEXT("L_FireTraining"));
 }
 
 bool EROutdoorBackdrop::IsNight(int32 SkyChoice)
@@ -188,11 +189,8 @@ FEROutdoorLighting EROutdoorBackdrop::ChooseLighting(const UWorld& World)
     FEROutdoorLighting Lighting;
     if (World.GetNetMode() == NM_Client || !IsOutdoorMap(World)) return Lighting;
     Lighting.Seed = RollLightingSeed();
-    if (World.GetNetMode() == NM_Standalone)
-    {
-        Lighting.SkyChoice = SelectedOfflineSky(World);
-        return Lighting;
-    }
+    Lighting.SkyChoice = SelectedOfflineSky(World);
+    if (Lighting.SkyChoice > 0) return Lighting;
 
     FRandomStream SkyRandom(int32(Lighting.Seed));
     const int32 Roll = SkyRandom.RandHelper(100);
@@ -281,6 +279,19 @@ bool EROutdoorBackdrop::Apply(AActor& Host, uint32 Seed, const FLinearColor& Gro
         }
     }
     if (!Panorama) Panorama = LoadSkyTexture(TextureName);
+    if (Panorama && Host.GetWorld()->GetMapName().EndsWith(TEXT("L_FireTraining")))
+    {
+        // Existing Fire Training levels use a neutral cubemap for the closed hall.
+        for (TActorIterator<ASkyLight> It(Host.GetWorld()); It; ++It)
+        {
+            auto* Ambient = It->GetLightComponent();
+            if (Ambient->SourceType == SLS_CapturedScene) continue;
+            Ambient->SourceType = SLS_CapturedScene;
+            Ambient->SetCastShadows(true);
+            Ambient->SetIntensity(1.5f);
+            Ambient->SetRealTimeCaptureEnabled(true);
+        }
+    }
     if (bNight)
     {
         static const FName ExposureName(TEXT("EROutdoorNightExposure"));
@@ -311,6 +322,7 @@ bool EROutdoorBackdrop::Apply(AActor& Host, uint32 Seed, const FLinearColor& Gro
             Fill->SetCastShadows(false);
             Fill->SetAtmosphereSunLight(false);
             Fill->SetAffectGlobalIllumination(false);
+            Fill->SetForwardShadingPriority(1);
             Fill->RegisterComponent();
         }
         for (TActorIterator<ASkyLight> It(Host.GetWorld()); It; ++It)
@@ -323,9 +335,6 @@ bool EROutdoorBackdrop::Apply(AActor& Host, uint32 Seed, const FLinearColor& Gro
         }
     }
     Sky->SetVisibility(Panorama!=nullptr);
-    if(!Panorama)return false;
-    SkyFinish->SetTextureParameterValue(TEXT("Panorama"),Panorama);
-
     UDirectionalLightComponent* MainLight=nullptr;
     for(TActorIterator<ADirectionalLight> It(Host.GetWorld());It;++It)
     {
@@ -333,6 +342,19 @@ bool EROutdoorBackdrop::Apply(AActor& Host, uint32 Seed, const FLinearColor& Gro
         if(Candidate && Candidate->IsVisible() && (!MainLight || Candidate->Intensity>MainLight->Intensity))
             MainLight=Candidate;
     }
+    if (MainLight)
+    {
+        // Use the same sun for forward effects and for aligning the panorama.
+        for (TActorIterator<ADirectionalLight> It(Host.GetWorld()); It; ++It)
+        {
+            auto* Light = Cast<UDirectionalLightComponent>(It->GetLightComponent());
+            if (Light && Light->IsVisible())
+                Light->SetForwardShadingPriority(Light == MainLight ? 1 : 0);
+        }
+    }
+    if(!Panorama)return false;
+    SkyFinish->SetTextureParameterValue(TEXT("Panorama"),Panorama);
+
     float YawOffset=0;
     if(MainLight)
     {

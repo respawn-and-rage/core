@@ -184,9 +184,10 @@ every needed asset was cooked or that gameplay works. Failed output remains avai
 for diagnosis; rerun into a new directory.
 
 Inside the resulting package, `server-settings.json` owns the default map, port and
-tick rate. The generated map choices come from `MapsToCook`; the default map is Central
-Building. The launcher uses direct IP by default and applies a 60 Hz server/replication
-cap to this process's `ERNetDriverEOS` and fallback `IpNetDriver` only.
+tick rate. The generated map choices come from `MapsToCook`. The default URL opens
+the lobby, which waits for the READY quorum before choosing the first map and mode.
+Use `--map` with a gameplay map to start there directly. The launcher applies a 60 Hz
+server and replication cap to this process's `ERNetDriverEOS` and fallback `IpNetDriver` only.
 
 ```sh
 python3 run-server-linux.py --check

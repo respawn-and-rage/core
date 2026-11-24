@@ -20,6 +20,21 @@ bool FERAlleyArchitectureTest::RunTest(const FString& Parameters)
     ON_SCOPE_EXIT { W->DestroyWorld(false);GEngine->DestroyWorldContext(W); };
     auto* M=W->SpawnActor<AERProceduralMap>();M->LayoutConfig.TemplateAsset=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys"));M->LayoutConfig.Seed=73;M->bCeilings=false;
     if(!TestTrue(TEXT("destructible district builds"),M->Regenerate()))return false;
+    const FCollisionQueryParams HouseQuery(SCENE_QUERY_STAT(ERAlleyHouseExit),false);
+    const auto ExitCapsule=FCollisionShape::MakeCapsule(34,92.5);
+    for(const auto& House:M->GetLayout().Houses)
+    {
+        if(House.Mesh)continue;
+        bool ExitClear=false;
+        for(const auto& Route:House.Entrances)
+        {
+            bool Clear=Route.Num()>=3;
+            for(int32 I=1;I<Route.Num() && Clear;++I)
+                Clear=!W->SweepTestByChannel(Route[I],Route[I-1],FQuat::Identity,ECC_Pawn,ExitCapsule,HouseQuery);
+            ExitClear|=Clear;
+        }
+        TestTrue(*FString::Printf(TEXT("%s has a standing route to the street"),*House.StructureName.ToString()),ExitClear);
+    }
     for(const auto& Panel:M->GetLayout().Panels)
         if(Panel.Id>=100001 && !Panel.Skin.IsEmpty())
             TestTrue(TEXT("house skins use brick resistance"),Panel.Material==EERBlockMaterial::Brick);

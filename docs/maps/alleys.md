@@ -17,8 +17,9 @@ screens inside the base courts, with the starts behind them and lateral dogleg e
 For 3v3 and 4v4, the original match seed selects one Dust II, one Mirage and one Monastery
 per aligned group of three unsigned seeds. A candidate retry preserves the family.
 Dust II has two main streets: a low side with fewer bends and a raised side that reaches
-toward +1.45m, plus a longitudinal underground route. Dust Mid has opposing fixed leaves framing
-the cross-alley junction. Long has two offset thresholds and a walled vestibule. The traversals
+toward +1.45m, plus a longitudinal underground route. Dust Mid has opposing fixed timber leaves framing
+the cross-alley junction. Long has two offset timber gates and a walled vestibule.
+Masonry lintels cap the Mid and Long openings. The traversals
 are paired across the arena. Generation checks the Mid view and screens both spawn banks,
 including secondary starts, from the door passages. Mirage has a low middle street,
 two raised side streets reaching toward +1.95m and a transverse underground route.
@@ -40,6 +41,8 @@ the spawn terraces, so actual street heights vary. The area target is 1,000m² p
 - `Town.ProceduralHouses`: native lime-coloured brick masonry with Brick resistance, 160×240cm doors, flat 15cm slabs, windows, flat
   roofs flush or with 25cm-high, 40cm-wide rims and 180cm gaps. Exterior switchback stairs have solid rear landings to the lot edge so drops land on the stair route. One hollow
   skin per house; floor and roof skins are separate bounded panels, not merged into wall panels.
+  Every hollow house has a reserved route to the street, directly or through aligned
+  doorways in adjoining houses. Isolated lots retain their roof as solid masonry.
   Ceiling lights on these houses attach to the underside of the destructible roof slab. Cutting away their mount detaches them and clears the fall route.
   Keep parent structure tags and support contacts. Stone is reserved for permanent
   structures and selected cover.

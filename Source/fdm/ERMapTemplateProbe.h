@@ -29,6 +29,8 @@ private:
     float TownStage=0,TownWalkStarted=0,TownWalkBudget=0;
     int32 TownPath=0,TownPoint=0,TownCapture=0,TownSpawnExitsWalked=0;
     bool TownWalking=false;
+    int32 TownLadderIndex=0;
+    bool TownClimbing=false,TownAttached=false;
     void Check(bool Condition,const TCHAR* Label);
     void Publish(int32 Next,class AERProceduralMap* Map);
 };

@@ -124,7 +124,8 @@ geometry or layout is imported. What each template should tend to:
   above the ground, at least 20m² and reached by no ladder, stair or route, gets a metal ladder up
   a solid stretch of its wall, beside a recorded route and off it where it can, 12m from every
   start. Under open sky that is roof access. Under a ceiling it is an upper room: `CarveFixed`
-  cuts a 110×210cm doorway at the head of the ladder through the fixed boxes in the way, and every
+  cuts a 110×210cm doorway at the head of the ladder through the fixed boxes in the way. Both ladders in the pair must have standing clearance from the climb line
+  through to the landing at the top of the transition. Every
   glazed plate on the level's walls is cut open as a window, leaving the plate behind it as the
   frame. A window or a roof that a start could see stays closed. Upper rooms are declared to the
   interior kit; 1–3 pairs by area. A builder gets this by tagging its slabs `Roof` and marking
@@ -153,8 +154,8 @@ geometry or layout is imported. What each template should tend to:
 
 ## Outdoor backdrop
 
-When a hosted or dedicated server loads Central Building, Alleys, Village, Town,
-Rocky or Depot, it chooses standard daylight (58%), sunset (28%) or night (14%),
+When an offline, hosted or dedicated match loads Central Building, Alleys, Fire Training, Village, Town,
+Rocky or Depot with a random sky, it chooses standard daylight (58%), sunset (28%) or night (14%),
 then picks a panorama from that group. The choice replicates to joining clients
 and persists through arena regeneration. Standard lighting uses the authored lights and the full Atmospheric
 Skybox palette. Sunset picks a FreeStylized panorama, with warm direct light at
@@ -163,7 +164,6 @@ Checkouts without those textures fall back to the Atmospheric Skybox sunset pale
 Play Offline offers a named sky picker with previews for outdoor maps. It has 15
 standard panoramas, six sunset panoramas and four night panoramas. Every sunset uses the same 19.25°
 lighting and rotates the panorama to align its sun or brightest opening in azimuth.
-The offline Random option gives standard daylight and sunset equal chances.
 Central Building also exposes its three crossing variants.
 Each panorama rotates toward the strongest directional light using an approximate sun azimuth.
 Overcast images use their brightest opening. The backdrop uses
@@ -171,7 +171,7 @@ one unlit texture (2048px for standard skies, 4096px for sunset and night) and a
 plane below the playable terrain.
 Village and variants with a grass ground use a dedicated horizon finish with the shared grass texture.
 The sky is visible in real-time Skylight captures. Night disables the level sun,
-reduces skylight and adds six perimeter steel poles. Each square panel has four
+reduces skylight and adds six perimeter steel poles on the outdoor arenas other than Fire Training. Each square panel has four
 breakable lenses powering a broad, shadowless fill in its own sector. Each broken
 lens removes a quarter of that fill. Ceiling fixtures on outdoor maps also use
 local fill at night. A severed pole
@@ -181,7 +181,7 @@ exposure and a dim fill that remains on presets without global illumination.
 Fire Training groups
 them in sectors of up to 2×2 panels. Each group uses broad, shadowless fill whose
 intensity follows the fraction of panels still working. The fill fades at sector
-edges. Fire Training retains a low ambient minimum
+edges. If the backdrop is unavailable, Fire Training uses a low ambient minimum
 (`er.InteriorKeyLux`, `er.InteriorFillLux`, `er.InteriorBounceLux`).
 `er.InteriorLights 0` disables the ambient minimum. Only cell masks replicate damage to the
 fixtures. Dedicated servers build the same collision without render emitters.

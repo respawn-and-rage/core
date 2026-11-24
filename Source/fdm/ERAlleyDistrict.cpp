@@ -246,18 +246,22 @@ bool BuildAlleyDistrict(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplate
             {
                 FERDustDoor Door;Door.Kind=Kind;Door.Center={X+Offset,Y,Z};
                 const float Hinge=Mid ? 190:165,Tip=Mid ? 12:55;
+                constexpr float LeafHeight=288.f,WallHeight=310.f;
+                constexpr float HingeClearance=7.f,LintelHeight=32.f;
+                PairBox(Door.Center+FVector(0,0,LeafHeight+LintelHeight*.5f),
+                    {2*(Hinge+HingeClearance),50,LintelHeight},V.WallSurface);
                 for(int32 I=0;I<2;++I)
                 {
                     const float Sign=I ? 1.f:-1.f;
                     Door.Hinges[I]=Door.Center+FVector(Sign*Hinge,0,0);
                     Door.Tips[I]=Door.Center+FVector(Sign*Tip,Sign*100,0);
                     const FVector Axis=Door.Tips[I]-Door.Hinges[I],Leaf=(Door.Hinges[I]+Door.Tips[I])*.5;
-                    PairBox(Leaf+FVector(0,0,144),{Axis.Size2D(),12,288},V.WoodSurface,false,Axis.Rotation().Yaw);
+                    PairBox(Leaf+FVector(0,0,LeafHeight*.5f),{Axis.Size2D(),12,LeafHeight},V.WoodSurface,false,Axis.Rotation().Yaw);
                     const FVector Normal=FVector::CrossProduct(FVector::UpVector,Axis.GetSafeNormal2D());
                     for(float Height:{65.f,215.f})for(float Face:{-1.f,1.f})
                         PairBox(Leaf+Normal*(Face*7.5f)+FVector(0,0,Height),{Axis.Size2D()-16,3,10},V.IronSurface,false,Axis.Rotation().Yaw);
-                    const float Start=Offset+Sign*(Hinge+7),End=Sign*(Mid ? 250:415);
-                    PairBox({X+(Start+End)*.5f,Y,Z+155},{FMath::Abs(End-Start),32,310},V.WallSurface);
+                    const float Start=Offset+Sign*(Hinge+HingeClearance),End=Sign*(Mid ? 250:415);
+                    PairBox({X+(Start+End)*.5f,Y,Z+WallHeight*.5f},{FMath::Abs(End-Start),32,WallHeight},V.WallSurface);
                 }
                 for(const FVector& Step:{FVector(0,-170,0),FVector(60,-105,0),FVector(0,0,0),FVector(-60,105,0),FVector(0,170,0)})
                 {

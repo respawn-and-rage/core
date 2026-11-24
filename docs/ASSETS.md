@@ -90,5 +90,4 @@ at acquisition. Keep per-asset provenance in each private repository and in-game
 - Delete assets only through Unreal, after an outside-reference check and a verified rollback
   outside the project. Never prune maps, weapons or LFS implicitly. Keep unrelated work.
 - Removed families stay removed: Mercenary, Phase, Murdock, retired levels, `ParagonStaging`, Village exterior trees, the Fire Training warehouse kit and wet concrete.
-  Do not regenerate deleted sources during routine setup; old scripts in `scripts/legacy` need
-  archived inputs.
+  Do not regenerate deleted sources during routine setup.

@@ -739,6 +739,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
     case EERMapArchetype::UrbanTown:
     case EERMapArchetype::Rocky:
     case EERMapArchetype::MiddleEasternAlleys:
+    case EERMapArchetype::FireTraining:
     {
         const FString GroundName=GetNameSafe(Layout.GroundSurface);
         FLinearColor Tint(.20f,.19f,.16f);
@@ -916,7 +917,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
             Water->RegisterComponent();PoolSurfaces.Add(Water);
         }
     }
-    if ((FireTraining) && GetNetMode() != NM_DedicatedServer &&
+    if (FireTraining && !OutdoorSky && GetNetMode() != NM_DedicatedServer &&
         GetWorld()->IsGameWorld() && CVarERInteriorLights.GetValueOnGameThread() != 0)
         ConfigureInteriorLighting();
     for(const auto& Desc:Layout.Ladders)

@@ -76,5 +76,6 @@ On Inferno the host walks every recorded house passage and both Banana lanes.
 `--network` adds initial and late localhost clients. During the spawn walks the probe
 moves an idle client near the tested exit to the cleared shop entrance. Use `--preset sniper` (or another
 loadout) with either walk to check that the host crosses the shop with its primary
-weapon equipped. `--render --offscreen` captures three Metal views.
+weapon equipped. The pawn climbs each generated ladder and reaches the landing using
+forward input alone. `--render --offscreen` captures three Metal views.
 These are local regression probes, not physical-LAN tests or balance playtests.

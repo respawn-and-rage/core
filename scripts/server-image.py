@@ -28,7 +28,6 @@ import urllib.error
 import urllib.request
 
 PROJECT = Path(__file__).resolve().parents[1]
-DEFAULT_MAP = '/Game/EclipseRecoil/Maps/L_CentralBuilding'
 REPOSITORY = re.compile(r'^[a-z0-9]+(?:[._-][a-z0-9]+)*/[a-z0-9]+(?:[._-][a-z0-9]+)*$')
 VERSION = re.compile(r'^\d{2}\.\d{2}\.\d{2}\.[0-9a-f]{8}$')
 HUB = 'https://hub.docker.com'
@@ -235,7 +234,7 @@ def stage(project, archive, target_receipt, version):
     version = check_version(version)
     builder = helper('build-server-linux.py')
     maps = builder.maps_to_cook(Path(project))
-    if DEFAULT_MAP not in maps:
+    if builder.DEFAULT_MAP_URL.split('?', 1)[0] not in maps:
         raise ValueError('Default dedicated-server map is absent from MapsToCook')
     builder.check_transport(Path(project))
     archive = Path(archive)
@@ -243,7 +242,7 @@ def stage(project, archive, target_receipt, version):
     for launcher in archive.rglob('*.sh'):
         launcher.write_bytes(launcher.read_bytes().replace(b'\r\n', b'\n'))
     reject_credentials(archive)
-    package, digest = builder.finalize_package(archive, Path(target_receipt), maps, DEFAULT_MAP)
+    package, digest = builder.finalize_package(archive, Path(target_receipt), maps, builder.DEFAULT_MAP_URL)
     staged = packaged_version(package)
     if staged is not None and staged != version:
         raise ValueError(f'Packaged server version {staged} differs from this build ({version})')

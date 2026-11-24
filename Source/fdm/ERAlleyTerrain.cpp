@@ -134,17 +134,40 @@ void BuildAlleyTerrain(UDynamicMeshComponent* Component,const FERProceduralLayou
         auto Low=[&](float X,float Y){return FVector(X,Y,AlleyRampHeight(R,{X,Y}));};
         const auto A=Low(R.Bounds.Min.X,R.Bounds.Min.Y),B=Low(R.Bounds.Max.X,R.Bounds.Min.Y),C=Low(R.Bounds.Max.X,R.Bounds.Max.Y),D=Low(R.Bounds.Min.X,R.Bounds.Max.Y);
         Quad(A,B,C,D);
-        // Retaining faces meet the unchanged terrain at the sides. No hidden
-        // upper plane crosses the open ramp or the destructible road panels.
-        const bool AlongX=FMath::Abs(R.Exit.X-R.Entry.X)>1;
-        const int32 Steps=FMath::CeilToInt(FVector::Dist2D(R.Entry,R.Exit)/75);
-        for(int32 I=0;I<Steps;++I)for(float Side:{-1.f,1.f})
+        // Use the actual terrain grid edges so the retaining faces share
+        // every height break with the surface, even on raised approaches.
+        auto GridIndex=[&](double Position,int32 Axis)
         {
-            FVector2D P=FMath::Lerp(FVector2D(R.Entry),FVector2D(R.Exit),float(I)/Steps),Q=FMath::Lerp(FVector2D(R.Entry),FVector2D(R.Exit),float(I+1)/Steps);
-            const int32 Across=AlongX ? 1:0;P[Across]=Q[Across]=Side<0 ? R.Bounds.Min[Across]:R.Bounds.Max[Across];
-            const FVector A0(P,AlleyRampHeight(R,P)),B0(Q,AlleyRampHeight(R,Q)),C0(Q,AlleyGroundField(L,Q)),D0(P,AlleyGroundField(L,P));
-            Quad(A0,B0,C0,D0);Quad(D0,C0,B0,A0);
-        }
+            const int32 Count=Axis==0 ? NX:NY;
+            return FMath::RoundToInt32((Position/(L.ArenaSize[Axis]+40)+.5)*Count);
+        };
+        const FIntPoint Min(GridIndex(R.Bounds.Min.X,0),GridIndex(R.Bounds.Min.Y,1));
+        const FIntPoint Max(GridIndex(R.Bounds.Max.X,0),GridIndex(R.Bounds.Max.Y,1));
+        auto GridVertex=[&](FIntPoint Index){return Mesh.GetVertex(Index.Y*(NX+1)+Index.X);};
+        auto Retain=[&](FIntPoint Start,int32 Axis,int32 End,bool Portal)
+        {
+            while(Start[Axis]<End)
+            {
+                const FVector TopA=GridVertex(Start);
+                ++Start[Axis];
+                const FVector TopB=GridVertex(Start);
+                const FVector BottomA(TopA.X,TopA.Y,Portal ? AlleyUnderpassRoofTop:AlleyRampHeight(R,FVector2D(TopA)));
+                const FVector BottomB(TopB.X,TopB.Y,Portal ? AlleyUnderpassRoofTop:AlleyRampHeight(R,FVector2D(TopB)));
+                Quad(BottomA,BottomB,TopB,TopA);
+                Quad(TopA,TopB,BottomB,BottomA);
+            }
+        };
+        const int32 Along=FMath::Abs(R.Exit.X-R.Entry.X)>1 ? 0:1;
+        const int32 Across=1-Along;
+        FIntPoint FarSide=Min;
+        FarSide[Across]=Max[Across];
+        Retain(Min,Along,Max[Along],false);
+        Retain(FarSide,Along,Max[Along],false);
+        // Close the exposed face above the roof at the lower end of the
+        // ramp, leaving the tunnel opening underneath clear.
+        FIntPoint PortalEdge=Min;
+        PortalEdge[Along]=GridIndex(R.Exit[Along],Along);
+        Retain(PortalEdge,Across,Max[Across],true);
     }
     Component->SetMesh(MoveTemp(Mesh));Component->UpdateCollision(false);
 }

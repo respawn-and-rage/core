@@ -809,7 +809,10 @@ void UERMovement::PhysLadder(float DeltaTime,int32 Iterations)
     // The rails project above the parapet. Sweep across only after clearing it.
     if(Next>=Ladder->Height && Input>0)
     {
-        Target=Ladder->Landing(Half);Target.Z=UpdatedComponent->GetComponentLocation().Z;
+        Target=Ladder->Landing(Half);
+        // Clear the deck before moving inward, even if this tick crossed the
+        // climb limit from below the threshold.
+        Target.Z=FMath::Max(Target.Z,Before.Z);
         TraversalStart=UpdatedComponent->GetComponentLocation();TraversalEnd=Target;
         TraversalElapsed=0;TraversalDuration=.45f;bHighClimb=false;
         Velocity=FVector::ZeroVector;SetMovementMode(MOVE_Custom,3);

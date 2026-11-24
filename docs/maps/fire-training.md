@@ -16,7 +16,7 @@ has a freestanding central tower with two opposite ladders, four timber posts,
 a roofed L-shaped classroom on the left approach and a transverse cargo container
 with a low observation wall on the right. The classroom opens onto the outer lane and
 the tower approach. An offset concrete screen makes each exit visible from a different
-position on the deck. The half-turn repeats both choices for the other team. Sugarcane opens the two loading yards to the sky. From each yard a covered fork leads to
+position on the deck. The half-turn repeats both choices for the other team. Sugarcane opens the two loading yards to the standard daylight, sunset and night skyboxes. From each yard a covered fork leads to
 an inclined conveyor or a low doorway into the hall. The conveyor joins a gallery
 with a short bridge overlooking the gap between two staggered presses. A machine guard
 screens the low doorway and the passage behind it from the bridge.
@@ -42,12 +42,12 @@ the corners of the tower on the intact map.
 - Roof groups are omitted from minimap capture. Bounded attempts end with a safe
   procedural reference composition. White emissive 60cm square ceiling panels share Rooms'
   owned office finish. Up to four breakable panels share a sector fill and contribute
-  equally to its brightness above the ambient minimum
-  (see [MAPS.md](../MAPS.md#outdoor-backdrop)). A neutral specified ambient cubemap
-  replaces the blue atmospheric capture through `setup_fire_training_lighting.py`.
+  equally to its brightness. The shared outdoor lighting preset persists across rounds
+  as the hall alternates between families. The skylight captures the panorama at runtime
+  (see [MAPS.md](../MAPS.md#outdoor-backdrop)).
 
 The warehouse kit, wet concrete and their import sources are retired. The hall uses the Rooms corridor palette for its walls, floor and ceiling. Shared steel derivatives live in the Industrial library.
-`setup_remove_warehouse.py` audits references and verifies an external rollback before removal. Geometry uses generated solids, cell constructions
+Geometry uses generated solids, cell constructions
 and procedural steel barriers. Legacy kit properties remain readable for serialized
 asset compatibility and do not constrain generation.
 

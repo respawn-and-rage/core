@@ -637,7 +637,17 @@ void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
                 }
             }
             const ERLayoutQueries::FLayoutSolids After(L);
-            auto Through=[&](const FClimb& Spot){return After.PawnClear(FVector(Spot.At.X,Spot.At.Y,Top+96),FVector(Spot.In.X,Spot.In.Y,Top+96));};
+            auto Through=[&](const FClimb& Spot)
+            {
+                // The inward sweep can start between 3 and 5 cm above the deck.
+                // The standing clearance half-height rounds up to 93 cm.
+                const FVector Exit(Spot.At.X,Spot.At.Y,Top+96);
+                const FVector Landing(Spot.In.X,Spot.In.Y,Exit.Z);
+                const FVector Rise(0,0,2);
+                return After.PawnClearWorld(FVector(Spot.At.X,Spot.At.Y,Spot.Foot+96),Exit+Rise)
+                    && After.PawnClearWorld(Exit,Landing)
+                    && After.PawnClearWorld(Exit+Rise,Landing+Rise);
+            };
             if(!Through(A) || !Through(B)){L.FixedPieces=Saved;L.GroundFixedStart=SavedStart;continue;}
             for(const auto* Spot:{&A,&B})
             {
@@ -648,7 +658,8 @@ void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
                     FERLayoutFixedPiece Piece;Piece.Material=M::Metal;
                     Piece.Transform=FTransform(Frame.GetRotation(),Frame.TransformPositionNoScale((Min+Max)*.5),(Max-Min)/100);L.FixedPieces.Add(Piece);
                 };
-                for(float Side:{-45.f,45.f})Metal({-4,Side-4,0},{4,Side+4,Deck+110});
+                // Match the tower rail spacing: HasRung checks for both rails at +/-39 cm.
+                for(float Side:{-42.f,42.f})Metal({-4,Side-4,0},{4,Side+4,Deck+110});
                 for(double Z=25;Z<Deck;Z+=25)Metal({-3,-41,Z-3},{3,41,Z+3});
                 L.Ladders.Add({Frame,float(Deck+5),float(Deck)});
                 // Furniture keeps clear of the foot of the ladder.

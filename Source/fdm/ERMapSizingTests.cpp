@@ -779,6 +779,28 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
             if(L.FeatureNames.Contains(TEXT("VillaSpiralPatio")))
             {
                 const float Side=L.CentralShape==4 ? 1.f:-1.f;
+                const int32 FlightCount=2*(L.BuildingFloors-1);
+                const auto& CellPanels=Map->GetCellWorld().GetPanels();
+                for(int32 Flight=0;Flight<FlightCount;++Flight)
+                {
+                    const auto& Path=L.StairRoutes[Flight];
+                    const FVector Hub=(Path[0]+Path.Last())*.5-FVector(Side*275,0,0);
+                    for(int32 Step=1;Step<Path.Num()-1;++Step)
+                    {
+                        FVector From=Path[Step]-FVector(0,0,50);
+                        FVector Outward=(From-Hub).GetSafeNormal2D();
+                        if(Step==1 || Step==Path.Num()-2)
+                        {
+                            From.X=Hub.X+Side*145;
+                            Outward=FVector(0,FMath::Sign(From.Y-Hub.Y),0);
+                        }
+                        FERCellId GlassCell;
+                        TestTrue(TEXT("each spiral tread has pawn-blocking glass on its outer edge"),
+                            World->LineTraceSingleByChannel(Hit,From,From+Outward*70,ECC_Pawn,Q) &&
+                            Map->ResolveCell(Hit,GlassCell) && CellPanels.IsValidIndex(GlassCell.Panel) &&
+                            CellPanels[GlassCell.Panel].Material==EERBlockMaterial::Glass);
+                    }
+                }
                 for(float Half:{-1.f,1.f})
                 {
                     bool SeenFromBalcony=false;

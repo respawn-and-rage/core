@@ -38,7 +38,7 @@ Bank uses the service-room furnishing kit. Other villas declare their lounge bes
 [interior kit](../MAPS.md#shared-rules) as living rooms, kitchens, bedrooms, dining rooms or
 studies; outbuildings become stores, kitchens or offices. The hall spine and stairwell stay clear.
 
-Wing villas occupy 15 × 22 m. The L family pairs two reflected L-shaped wings, with a patio on the east or west depending on the seed. Ground doors connect each wing and the inner rooms through the patio. A first-floor balcony follows two sides of the recess. A 270-degree spiral in each wing connects the storeys. The H family connects the two wings through a ground-floor hall and an upper gallery. Paired doors open onto the west court and a straight stair in each wing reaches the gallery. The side entrances and their paths to the foot of the corresponding stairs are reflected in the same match.
+Wing villas occupy 15 × 22 m. The L family pairs two reflected L-shaped wings, with a patio on the east or west depending on the seed. Ground doors connect each wing and the inner rooms through the patio. A first-floor balcony follows two sides of the recess. A 270-degree spiral in each wing connects the storeys, with a 1 m destructible glass pane along the outer edge of each tread. The H family connects the two wings through a ground-floor hall and an upper gallery. Paired doors open onto the west court and a straight stair in each wing reaches the gallery. The side entrances and their paths to the foot of the corresponding stairs are reflected in the same match.
 
 Some central-hill layouts have a single courtyard pool across Y=0. The concrete basin is
 210cm deep, with exit stairs at both ends. In divided layouts the wall or railing spans

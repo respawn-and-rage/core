@@ -25,6 +25,8 @@ update them with `SetMesh` only: fast vertex or index updates are not compatible
 - Skinned structures use `UERDestructibleMesh`: original triangles clipped at destroyed
   cells, hollow triangle collision, one body per building. `ERMeshCells::FCache` indexes
   source triangles by chunk and retains clipped triangles, cuts and fracture faces.
+  Generated Alleys masonry takes its cell occupancy from the authored solid boxes,
+  keeping cell layers outside wall and slab faces empty.
   Intact skins allocate no clipping cache; the first damage creates their index lazily.
   Only changed chunks and their face neighbours invalidate cached work. Triangle order,
   UVs and collision remain identical to a full rebuild; cache budgets fall back to that

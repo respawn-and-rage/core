@@ -1011,11 +1011,11 @@ static bool LandmarkViewsValid(const FERProceduralLayout& L,TClear Clear,TArray<
     if(Town)
     {
         if(!Screened({0,0,100}))return false;
-        for(const auto& Lane:L.TownStreetRoutes)
+        for(const auto& StreetRoute:L.TownStreetRoutes)
         {
-            if(Lane.Num()<3)return false;
-            const int32 Mid=Lane.Num()/2;
-            if(!Screened((Lane[Mid-1]+Lane[Mid])*.5))return false;
+            if(StreetRoute.Num()<3)return false;
+            const int32 Mid=StreetRoute.Num()/2;
+            if(!Screened((StreetRoute[Mid-1]+StreetRoute[Mid])*.5))return false;
         }
         return true;
     }
