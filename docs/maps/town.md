@@ -17,7 +17,8 @@ the other bypass reaches the transverse street independently. Initial spawn occl
 In 3v3 each aligned seed pair contains one Chinatown and one Inferno layout. Chinatown has
 a roofed central arcade, through-shops and paired open markets with staggered counters.
 Inferno has open mid, residential through-rooms and a bent outdoor lane through a masonry
-arch. Its courtyard wall cuts the sightline between the lane mouths. Geometry and area
+arch. The courtyard wall cuts the sightline between the lane mouths. Markets and bent
+lanes can sit on either side of the through-shops. Geometry and area
 retries keep the family of the match seed. Both layouts retain the two base exits and
 the Town net playable-area budget. The inner spawn exit turns 2.2 m before the
 front screen so an equipped player can approach head-on from the nearest slot. The
@@ -25,7 +26,8 @@ side wall ends 2.9 m short of the front screen to leave room for the diagonal ex
 The outer approach turns 2 m from the boundary before angling into the perimeter bypass.
 
 Other compact layouts draw one of three plans from the seed: one broad block, two blocks split by an
-alley, or a block beside an open market square of stalls (`MarketSquare`). Street fronts are
+alley, or a block beside an open market square of stalls (`MarketSquare`). Larger layouts
+can also give a front-row parcel to the market. Street fronts are
 glazed beside their door or across a doorless recess, in panes of at most 180cm (`Storefront`).
 Each shop declares its sales floor, back rooms and court to the
 [interior kit](../MAPS.md#shared-rules): groceries with gondola rows, bars, boutiques, agencies
@@ -43,7 +45,7 @@ single-storey roof a terrace, each reached by one wall ladder. Ground-floor bric
 drywall partitions use calibrated destructible cells. Roofs remain visible in play
 and use the normal minimap roof tag. The builder adds no roof routes, stairs or ladders.
 Fixed window frames and glazed panels mark the upper facades; metal awnings mark
-the ground-floor portals. This version uses flat asphalt terrain and warm daylight.
+the ground-floor portals. The ground is flat asphalt. In daylight, ceiling fixtures are restricted to indoor rooms. Outdoor lighting is available at night.
 
 Closed central wings, projecting perimeter lots and triangular corner recesses are
 permanently inaccessible. Their clipped polygon/rectangle union is excluded from the measured ground area; sizing

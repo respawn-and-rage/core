@@ -51,7 +51,7 @@ struct FLampBuilder
 
     void CeilingGrid(FVector Center, FVector2D Size, FQuat Frame = FQuat::Identity,
         const TArray<FERLayoutFixedPiece>* Mounts = nullptr, TArray<FERMapLightZone>* HallZones = nullptr,
-        bool SupportedBySlab = false)
+        bool SupportedBySlab = false, const TArray<FERLayoutInterior>* Rooms = nullptr)
     {
         const int32 Columns = FMath::Clamp(FMath::CeilToInt32(Size.X / 1100.), 1, 8);
         const int32 Rows = FMath::Clamp(FMath::CeilToInt32(Size.Y / 1100.), 1, 8);
@@ -62,6 +62,13 @@ struct FLampBuilder
             {
                 FVector Point = Center + Frame.RotateVector(FVector((X+.5)/Columns*Size.X - Size.X*.5,
                     (Y+.5)/Rows*Size.Y - Size.Y*.5, 0));
+                if (Rooms && !Rooms->ContainsByPredicate([&](const FERLayoutInterior& Room)
+                {
+                    if (Room.Kind == EERInteriorKind::Court || Room.Kind == EERInteriorKind::Street) return false;
+                    const FVector Local = Room.Frame.InverseTransformPositionNoScale(Point);
+                    return Local.Z > 0 && Local.Z <= Room.Height + 30 &&
+                        FMath::Abs(Local.X) <= Room.Half.X && FMath::Abs(Local.Y) <= Room.Half.Y;
+                })) continue;
                 if (Mounts)
                 {
                     // Skip stair openings and terraces. Use the underside of the actual slab.
@@ -241,7 +248,7 @@ void ERMapLighting::Build(FERProceduralLayout& Layout, const UERMapTemplate& Rec
         if (!Piece.Roof || Piece.VisualOnly || Piece.Mesh) continue;
         const FVector Size = Piece.Transform.GetScale3D() * 100.;
         Builder.CeilingGrid(Piece.Transform.GetLocation() - FVector(0,0,Size.Z*.5+6.),
-            FVector2D(Size), Piece.Transform.GetRotation());
+            FVector2D(Size), Piece.Transform.GetRotation(), nullptr, nullptr, false, Night ? nullptr : &Layout.Interiors);
     }
     if (Night)
         for (int32 Index = FirstCeilingLamp; Index < Lamps.Num(); ++Index)

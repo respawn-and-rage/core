@@ -582,10 +582,10 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                     const FVector Inside=(Path[1]+Path[2])*.5;
                     TestTrue(TEXT("indoor alternative passes under a real ceiling"),World->LineTraceTestByChannel(Inside,Inside+FVector(0,0,400),ECC_Visibility,Q));
                 }
-                if(!Market)for(const auto& Lane:L.TownStreetRoutes)
+                if(!Market)for(const auto& TownLane:L.TownStreetRoutes)
                     for(ECollisionChannel Channel:{ECC_Visibility,ECC_GameTraceChannel1})
                         TestTrue(TEXT("Banana bend interrupts the end-to-end line"),World->LineTraceTestByChannel(
-                            Lane[0]+FVector(0,0,65),Lane.Last()+FVector(0,0,65),Channel,Q));
+                            TownLane[0]+FVector(0,0,65),TownLane.Last()+FVector(0,0,65),Channel,Q));
                 UE_LOG(LogTemp,Display,TEXT("ER_TOWN_FAMILY seed=%d name=%s interiors=%d streets=%d starts=%d"),Seed,Market ? TEXT("Chinatown"):TEXT("Inferno"),L.TownInteriorRoutes.Num(),L.TownStreetRoutes.Num(),L.AlphaSpawns.Num()+L.OmegaSpawns.Num());
             }
             if(Id==TEXT("FireTraining") && TeamSize==3)

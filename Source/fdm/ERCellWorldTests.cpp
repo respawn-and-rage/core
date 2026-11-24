@@ -493,6 +493,41 @@ bool FERMapLampCellsTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERTownDaylightTest, "EclipseRecoil.Lighting.TownDaylightFixtures",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FERTownDaylightTest::RunTest(const FString&)
+{
+    auto* Recipe = NewObject<UERMapTemplate>();
+    Recipe->Archetype = EERMapArchetype::UrbanTown;
+    for (bool Night : {false, true})
+    {
+        FERProceduralLayout Layout;
+        Layout.ArenaSize = {5000,6000,1400};
+        auto& Roof = Layout.FixedPieces.AddDefaulted_GetRef();
+        Roof.Roof = true;
+        Roof.Transform = FTransform(FQuat::Identity, FVector(0,0,310), FVector(22,5,.2));
+        for (double X : {-550.,550.})
+        {
+            auto& Room = Layout.Interiors.AddDefaulted_GetRef();
+            Room.Frame = FTransform(FVector(X,0,0));
+            Room.Half = {550,250};
+            Room.Kind = X < 0 ? EERInteriorKind::Shop : EERInteriorKind::Court;
+        }
+        TArray<FERMapLamp> Lamps;
+        TArray<FERMapLightZone> Zones;
+        ERMapLighting::Build(Layout, *Recipe, 5, nullptr, Night, Lamps, Zones);
+        auto HasLamp = [&](double X) {
+            return Lamps.ContainsByPredicate([&](const FERMapLamp& Lamp) {
+                return Lamp.Position.Equals(FVector(X,0,282), .1);
+            });
+        };
+        TestTrue(TEXT("shop receives a ceiling fixture"), HasLamp(-550));
+        TestEqual(TEXT("covered court receives a fixture only at night"), HasLamp(550), Night);
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERIndoorLightZonesTest, "EclipseRecoil.Destruction.Cells.IndoorLightZones",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

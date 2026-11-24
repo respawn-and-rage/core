@@ -119,9 +119,11 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     const bool Chinatown=Three && ((Match^HashCombine(Match/2u,0x544f574eu))&1u)==0;
     const bool Inferno=Three && !Chinatown;
     if(Three)L.FeatureNames.Add(Chinatown ? TEXT("Chinatown"):TEXT("Inferno"));
-    const bool Split=Three || (Compact && CoreWidth>=3400 && Variant%3u!=0);
-    const bool Market=Chinatown || (!Three && Split && (Variant>>3)%2u==0);
+    const bool Split=Three || (Compact && CoreWidth>=Gap+1900 && Variant%3u!=0);
+    const bool Market=Chinatown || (!Three && (Split || !Compact) && (Variant>>3)%2u==0);
     const int32 Columns=Compact ? (Split ? 2:1):FMath::Max(2,2*FMath::FloorToInt32((CoreWidth+Gap)/3200));
+    // Place the public lane or market on either side of the through-shops.
+    const int32 PublicColumn=(Variant>>8)%2u==0 ? 1:0;
     const int32 Rows=FMath::Max(1,FMath::FloorToInt32((CoreHalfDepth+Gap*.5)/2400));
     const float BandDepth=(CoreHalfDepth-(Rows-.5f)*Gap)/Rows;
     if(BandDepth<650 || CoreWidth-(Columns-1)*Gap<Columns*700)return false;
@@ -145,7 +147,7 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     for(int32 Row=0;Row<Rows;++Row)
     {
         TArray<float> Weights;float Sum=0;
-        for(int32 Col=0;Col<Columns;++Col){const float Weight=Random.FRandRange(.6f,1.6f)*(Inferno && Col==0 ? 1.8f:1.f);Weights.Add(Weight);Sum+=Weight;}
+        for(int32 Col=0;Col<Columns;++Col){const float Weight=Random.FRandRange(.6f,1.6f)*(Inferno && Col!=PublicColumn ? 1.8f:1.f);Weights.Add(Weight);Sum+=Weight;}
         const float Remainder=CoreWidth-(Columns-1)*Gap-Columns*700;float X=-HX+Street+LeftMargin;
         for(int32 Col=0;Col<Columns;++Col)
         {
@@ -164,7 +166,7 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
             const TArray<FVector> Outline{{0,0,0},{ShoulderX,0,0},{ShoulderX,ShoulderY,0},{Width,ShoulderY,0},
                 {Width,Depth,0},{NotchX,Depth,0},{NotchX,NotchY,0},{0,NotchY,0}};
             const bool Closed=Columns>2 && Col%3==2;
-            if(Inferno && Col==1)
+            if(Inferno && Col==PublicColumn)
             {
                 // A garden wall forces a bend around the courtyard. The two mouths
                 // share an axis; a player at one cannot look down the whole lane.
@@ -178,7 +180,7 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
                 FamilyRoute({{Mouth,-160,112},{Mouth,Depth*.17f,112},{Elbow,Depth*.35f,112},
                     {Elbow,Depth*.65f,112},{GateX,GateY,112},{Mouth,Depth*.85f,112},{Mouth,Depth+160,112}},L.TownStreetRoutes);
             }
-            else if(Market && Col==1 && (Three || Row==0))
+            else if(Market && Col==PublicColumn && (Three || Row==0))
             {
                 // An open square of stalls: the route crosses it between the two streets.
                 LotDoors.Reset();
