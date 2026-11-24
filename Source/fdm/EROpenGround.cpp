@@ -655,7 +655,7 @@ void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
                 const double Deck=Top-Spot->Foot;
                 auto Metal=[&](FVector Min,FVector Max)
                 {
-                    FERLayoutFixedPiece Piece;Piece.Material=M::Metal;
+                    FERLayoutFixedPiece Piece;Piece.Material=M::Metal;Piece.TownConstruction=!L.TownBuildings.IsEmpty() && L.FeatureNames.Contains(TEXT("ThroughShop"));
                     Piece.Transform=FTransform(Frame.GetRotation(),Frame.TransformPositionNoScale((Min+Max)*.5),(Max-Min)/100);L.FixedPieces.Add(Piece);
                 };
                 // Match the tower rail spacing: HasRung checks for both rails at +/-39 cm.

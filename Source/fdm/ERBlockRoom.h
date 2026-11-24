@@ -77,7 +77,7 @@ struct FERBlockCollapseSettings
 // Protocol 120: authored solid-cell volumes for Alleys masonry.
 // Protocol 121: connected exits for the destructible houses in Alleys.
 // Protocol 122: upper-level ladder rails align with the grip traces.
-namespace ERCellProtocol { inline constexpr uint32 Version=124; }
+namespace ERCellProtocol { inline constexpr uint32 Version=125; }
 USTRUCT()
 struct FERBlockNetworkDescriptor
 {

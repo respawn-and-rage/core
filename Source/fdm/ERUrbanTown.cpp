@@ -20,9 +20,10 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     const float HX=Arena.X*.5,HY=Arena.Y*.5,Street=R.StreetWidth,Gap=R.AlleyWidth;
     const FTransform Turn(FRotator(0,180,0));FRandomStream Random(C.Seed);int32 Id=0;
     FTransform Placement=FTransform::Identity;
+    bool Building=false;
     auto Fixed=[&](FVector Center,FVector Size,EERBlockMaterial Material,bool Pair,bool Roof=false)
     {
-        FERLayoutFixedPiece P;P.Transform=FTransform(FQuat::Identity,Center,Size/100)*Placement;P.Material=Material;P.Roof=Roof;
+        FERLayoutFixedPiece P;P.Transform=FTransform(FQuat::Identity,Center,Size/100)*Placement;P.Material=Material;P.Roof=Roof;P.TownConstruction=Building;
         L.FixedPieces.Add(P);if(Pair){P.Transform=P.Transform*Turn;L.FixedPieces.Add(P);}
     };
     // Glazing: a storefront span along the wall, split into panes of at most 180cm between 20cm piers.
@@ -62,6 +63,7 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     auto ClosedBox=[&](FVector Center,FVector Size,EERBlockMaterial Material)
     {
         Fixed(Center,Size,Material,true);
+        for(int32 I=L.FixedPieces.Num()-2;I<L.FixedPieces.Num();++I){L.FixedPieces[I].TownConstruction=true;L.FixedPieces[I].TownClosedShell=true;}
         const FBox Box=FBox(Center-Size*.5,Center+Size*.5).TransformBy(Placement);
         L.InaccessibleGround.Add(Box);L.InaccessibleGround.Add(Box.TransformBy(Turn));
     };
@@ -141,6 +143,7 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
         }
     };
     auto LeftX=[&](float Y){return -HX+Street*((Y>IndentMin-150 && Y<IndentMax+150) ? .8f:.5f);};
+    Building=true;
     for(int32 Row=0;Row<Rows;++Row)
     {
         TArray<float> Weights;float Sum=0;
@@ -158,7 +161,9 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
             Placement=FTransform(FRotator(0,Reverse ? 180:0,0),Reverse ? FVector(X+Width,Y+Depth,0):FVector(X,Y,0));
             const int32 Storeys=Random.RandRange(Inferno ? FMath::Min(2,R.MaxStoreys):1,R.MaxStoreys);
             const float Height=Storeys*R.StoreyHeight,NotchX=Width*Random.FRandRange(.33f,.46f),NotchY=Depth*Random.FRandRange(.48f,.62f);
-            const auto Material=Random.RandRange(0,1)==0 ? EERBlockMaterial::Brick:EERBlockMaterial::Concrete;
+            // Keep the geometry stream aligned with the original per-lot finish draw.
+            Random.GetUnsignedInt();
+            const auto Material=EERBlockMaterial::Brick;
             const float ShoulderX=Width*.59f,ShoulderY=Depth*.20f;
             const TArray<FVector> Outline{{0,0,0},{ShoulderX,0,0},{ShoulderX,ShoulderY,0},{Width,ShoulderY,0},
                 {Width,Depth,0},{NotchX,Depth,0},{NotchX,NotchY,0},{0,NotchY,0}};
@@ -170,10 +175,10 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
                 // share an axis; a player at one cannot look down the whole lane.
                 const float Mouth=Width*.28f,Elbow=Width*.72f,GateY=Depth*.75f;
                 const float WallEnd=Elbow-145;
-                Fixed({WallEnd*.5f,Depth*.5f,170},{WallEnd,Depth*.22f,340},EERBlockMaterial::Stone,true);
+                Fixed({WallEnd*.5f,Depth*.5f,170},{WallEnd,Depth*.22f,340},EERBlockMaterial::Brick,true);
                 Fixed({(Elbow+145+Width)*.5f,Depth*.5f,140},{Width-Elbow-145,Depth*.48f,280},EERBlockMaterial::Brick,true);
                 const float GateX=Elbow;
-                for(float Offset:{-147.f,147.f})Fixed({GateX+Offset,GateY,150},{44,68,300},EERBlockMaterial::Stone,true);
+                for(float Offset:{-147.f,147.f})Fixed({GateX+Offset,GateY,150},{44,68,300},EERBlockMaterial::Brick,true);
                 Fixed({GateX,GateY,317},{338,68,34},EERBlockMaterial::Brick,true);
                 FamilyRoute({{Mouth,-160,112},{Mouth,Depth*.20f,112},{Elbow,Depth*.20f,112},
                     {GateX,GateY,112},{Elbow,Depth*.92f,112},{Mouth,Depth*.92f,112},{Mouth,Depth+160,112}},L.TownStreetRoutes);
@@ -219,8 +224,8 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
                     if(Storeys>1)
                     {
                         const float UH=Height-R.StoreyHeight-20;
-                        FERLayoutFixedPiece Upper;Upper.Material=Material;
-                        Upper.Transform=FTransform(D.Rotation(),A+D*.5+FVector(0,0,R.StoreyHeight+20+UH*.5),FVector(D.Size2D(),20,UH)/100)*Placement;
+                        FERLayoutFixedPiece Upper;Upper.Material=Material;Upper.TownConstruction=true;
+                        Upper.Transform=FTransform(D.Rotation(),A+D*.5+FVector(0,0,R.StoreyHeight+20+UH*.5),FVector(D.Size2D(),5,UH)/100)*Placement;
                         L.FixedPieces.Add(Upper);Upper.Transform=Upper.Transform*Turn;L.FixedPieces.Add(Upper);
                     }
                 }
@@ -294,7 +299,7 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
         const FVector Across=FVector::CrossProduct(D.GetSafeNormal2D(),FVector::UpVector)*160;
         if(Inferno){L.RoomAccessRoutes.Add({A,B});return;}
         L.TownFootprints.Add({A+Across,B+Across,B-Across,A-Across});
-        FERLayoutFixedPiece Roof;Roof.Material=EERBlockMaterial::Concrete;Roof.Roof=true;
+        FERLayoutFixedPiece Roof;Roof.Material=EERBlockMaterial::Concrete;Roof.Roof=true;Roof.TownConstruction=true;
         Roof.Transform=FTransform(D.Rotation(),(A+B)*.5+FVector(0,0,R.StoreyHeight-102),FVector(D.Size2D(),320,20)/100);
         L.FixedPieces.Add(Roof);L.RoomAccessRoutes.Add({A,B});
     };
@@ -320,7 +325,7 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
         const float CornerY=-HY+CutY+270;
         const float LaneY=-HY+CutY+800;
         ClosedBox({HX-1130,CornerY,340},{440,300,680},EERBlockMaterial::Brick);
-        ClosedBox({HX-620,LaneY,340},{480,340,680},EERBlockMaterial::Concrete);
+        ClosedBox({HX-620,LaneY,340},{480,340,680},EERBlockMaterial::Brick);
         const float InnerTurn=-LaneY-285;
         const float OuterTurn=-CornerY-300;
         Left.Append({{-HX+Street*.5,InnerTurn,100},{-HX+1100,InnerTurn,100},

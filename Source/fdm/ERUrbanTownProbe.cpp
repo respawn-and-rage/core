@@ -178,7 +178,17 @@ void AERMapTemplateProbe::TickTown(AERProceduralMap* Map)
             return;
         }
         const auto& Cells=Map->GetCellWorld();TMap<FERCellId,float> Damage;
-        const FERCellId Cell{0,0,0,0};if(Cells.IsAlive(Cell))Damage.Add(Cell,Cells.GetHealth(Cell)+1);
+        FERCellId Cell{0,0,0,0};
+        const int32 Upper=Cells.GetPanels().IndexOfByPredicate([](const FERCellPanel& P){
+            return P.SkinName==TEXT("TownConstruction") && P.Material==EERBlockMaterial::Brick &&
+                P.Transform.GetLocation().Z>300 && P.Size.Z>220;
+        });
+        if(Upper!=INDEX_NONE)
+        {
+            const auto& P=Cells.GetPanels()[Upper];
+            Cell={Upper,P.Dims.X/2,0,P.Dims.Z/2};
+        }
+        if(Cells.IsAlive(Cell))Damage.Add(Cell,Cells.GetHealth(Cell)+1);
         const uint32 Before=Map->GetStateDigest();Map->ApplyCellBatch(Damage);
         Check(Map->GetStateDigest()!=Before,TEXT("town_authoritative_wall_damage"));State(20);return;
     }

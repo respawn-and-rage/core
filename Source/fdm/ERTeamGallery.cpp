@@ -573,6 +573,15 @@ void AERTeamGallery::TickCharacterShots(AERCharacter* Player, APlayerController*
 #if !UE_BUILD_SHIPPING
     auto* State = Player ? Player->GetPlayerState<AERPlayerState>() : nullptr;
     if (!State || !PC || !Player->Weapon || Age < 5 || Age < NextShot) return;
+    const bool bChestPreview = FParse::Param(FCommandLine::Get(), TEXT("ERChestEmblemPreview"));
+    const bool bVestPreview = bChestPreview || FParse::Param(FCommandLine::Get(), TEXT("ERVestNamePreview"));
+    const TCHAR* VestNames[] = {TEXT("Rossi"), TEXT("GhostRunner"), TEXT("CapitanoDiMezzanotte2026")};
+    if (bVestPreview && ShotIndex >= (bChestPreview ? 2 : static_cast<int32>(UE_ARRAY_COUNT(VestNames))))
+    {
+        UE_LOG(LogTemp, Display, TEXT("ER_VEST_PREVIEW_COMPLETE"));
+        FPlatformMisc::RequestExit(false);
+        return;
+    }
     if (ShotIndex >= 36)
     {
         UE_LOG(LogTemp,Display,TEXT("ER_CHARACTER_SHOTS_COMPLETE count=36"));
@@ -610,6 +619,53 @@ void AERTeamGallery::TickCharacterShots(AERCharacter* Player, APlayerController*
     Player->FirstPersonRifle->SetVisibility(false);
     Player->FirstPersonSight->SetVisibility(false);
     Player->WorldSight->SetOwnerNoSee(false);
+    if (bVestPreview)
+    {
+        if (Stage == 0)
+        {
+            State->Team = ShotIndex == 1 ? EERTeam::Omega : EERTeam::Alpha;
+            State->SetPlayerName(AERGameMode::SanitizeName(VestNames[ShotIndex]));
+            if (bChestPreview)
+            {
+                Player->WorldRifle->SetHiddenInGame(true);
+                Player->WorldSight->SetHiddenInGame(true);
+            }
+            else
+            {
+                const FVector Center = Player->GetActorLocation() + FVector(-15, 0, 44);
+                const FVector CameraOffset(-205, -105, 0);
+                GalleryCamera->SetActorLocationAndRotation(Center + CameraOffset, (-CameraOffset).Rotation());
+            }
+            Stage = 1;
+            NextShot = Age + 2.f;
+            return;
+        }
+        if (bChestPreview && Stage == 1)
+        {
+            const auto* Emblem = Cast<USceneComponent>(Player->FindComponentByTag(USceneComponent::StaticClass(), TEXT("ChestEmblem")));
+            if (!Emblem)
+            {
+                UE_LOG(LogTemp, Error, TEXT("ER_CHEST_EMBLEM_PREVIEW_MISSING"));
+                FPlatformMisc::RequestExitWithStatus(false, 1);
+                return;
+            }
+            const FVector Center = Emblem->GetComponentLocation();
+            const FVector CameraOffset = Emblem->GetForwardVector() * 160.0;
+            GalleryCamera->SetActorLocationAndRotation(Center + CameraOffset, (-CameraOffset).Rotation());
+            Stage = 2;
+            NextShot = Age + 1.f;
+            return;
+        }
+        const FString File = bChestPreview
+            ? FString::Printf(TEXT("Testing/ChestEmblem-%s.png"), ShotIndex == 0 ? TEXT("Alpha") : TEXT("Omega"))
+            : FString::Printf(TEXT("Testing/VestName-%s.png"), VestNames[ShotIndex]);
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/File, false, false);
+        ++ShotIndex;
+        Stage = 0;
+        NextShot = Age + 1.f;
+        return;
+    }
+
     const int32 Look = ShotIndex / 3, View = ShotIndex % 3;
     const int32 Model = Look / 3, Variant = Look % 3;
     const int32 Skin = (Model % 2)*5 + Variant*2;

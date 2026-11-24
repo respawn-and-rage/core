@@ -74,6 +74,8 @@ public:
     float GetMusicVolume() const { return MusicVolume; }
     void SetMusicVolume(float Value);
     void SaveMusicVolume();
+    FName GetMusicTrack() const { return MusicTrack; }
+    void SetMusicTrack(FName Track);
     int32 PrimaryWeapon = 0; // legacy primary preference
     FName LoadoutPreset = "rifleman";
     FName LoadoutVariant = "offense";
@@ -97,6 +99,7 @@ private:
     float MouseAcceleration = 0.f;
     float SoundVolume = 1.f;
     float MusicVolume = 1.f;
+    FName MusicTrack;
     FDelegateHandle NetworkFailureHandle, TravelFailureHandle;
     void NetworkFailure(UWorld* World, class UNetDriver* Driver, ENetworkFailure::Type Type, const FString& Error);
     void TravelFailure(UWorld* World, ETravelFailure::Type Type, const FString& Error);
@@ -127,6 +130,7 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite) TObjectPtr<class UInputAction> MenuAction;
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite) TObjectPtr<class UInputAction> WalkAction;
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Menu audio") TObjectPtr<class USoundBase> MenuMusic;
+    UPROPERTY(EditDefaultsOnly, Category="Menu audio") TMap<FName, TObjectPtr<class USoundBase>> AdditionalMenuTracks;
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Menu audio", meta=(ClampMin="0", ClampMax="1")) float MenuMusicVolume = .35f;
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Arsenal") TArray<TObjectPtr<class UERWeaponData>> PrimaryOptions;
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Arsenal") bool bReferenceArsenalMenu = false;
@@ -248,6 +252,12 @@ private:
     TSharedPtr<struct FSlateBrush> PreviewBrush;
     UPROPERTY(Transient) TObjectPtr<class UAudioComponent> MenuMusicComponent;
     void UpdateMenuMusic();
+    void StopMenuMusic();
+    UFUNCTION() void OnMenuMusicFinished();
+    TMap<FName, USoundBase*> GetMenuTracks() const;
+    FName LastMenuTrack;
+    FName ActiveMusicPreference;
+    FRandomStream MenuMusicRandom;
     uint32 AcknowledgedBlockEpoch=0;
     TWeakObjectPtr<class AERBlockRoom> AcknowledgedBlockRoom;
     TWeakObjectPtr<APawn> AcknowledgedBlockPawn;

@@ -35,18 +35,16 @@ Kerb furniture backs onto the
 outer walls of the ring, clear of both spawn corners.
 
 The builder keeps its own circulation on the ground, with 12cm pavement thresholds. One to
-three storeys give the blocks height and overhead shelter; upper facades and concrete
-closures are fixed architecture, and upper windows sit on the wall they belong to, stepping
+three storeys give the blocks height and overhead shelter; exterior walls use the same brick cells on each storey, and upper windows sit on the wall they belong to, stepping
 back with the front past the shoulder. The shared [upper levels](../MAPS.md#shared-rules) rule
 then opens some of it: a first floor becomes a furnished room behind open windows, a
-single-storey roof a terrace, each reached by one wall ladder. Ground-floor brick/concrete walls and
-drywall partitions use calibrated destructible cells. Roofs remain visible in play
+single-storey roof a terrace, each reached by one wall ladder. Walls, partitions, decks, roofs, awnings and window frames take cell damage. Buildings draw their brick finishes from the shared palette. Roofs remain visible in play
 and use the normal minimap roof tag. The builder adds no roof routes, stairs or ladders.
-Fixed window frames and glazed panels mark the upper facades; metal awnings mark
+Metal window frames and glazed panels mark the upper facades; metal awnings mark
 the ground-floor portals. The ground is flat asphalt. In daylight, ceiling fixtures are restricted to indoor rooms. Outdoor lighting is available at night.
 
 Closed central wings, projecting perimeter lots and triangular corner recesses are
-permanently inaccessible. Their clipped polygon/rectangle union is excluded from the measured ground area; sizing
+excluded from the intact floor plan. Destruction can breach closed lots. Their clipped polygon/rectangle union is excluded from the measured ground area; sizing
 fits the net playable footprint, rather than the outer rectangle. The plan exporter
 shows these exclusions in black.
 

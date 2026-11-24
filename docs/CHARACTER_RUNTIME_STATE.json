@@ -2,8 +2,8 @@
   "version": 2,
   "date": "2026-11-19",
   "skins_per_team": 10,
-  "character_packages": 109,
-  "character_bytes": 130641366,
+  "character_packages": 111,
+  "character_bytes": 130653024,
   "asset_hashes": {
     "Assets/characters/Content/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Bwd_Right.uasset": "8c71b9bbf7b15d75cacddbeb8827e22888cfa63a359ecbc0e017aec822d1a522",
     "Assets/characters/Content/EclipseRecoil/Characters/FirstPerson/Weapons/A_Uzi_Idle.uasset": "9ae50d12c8c1f923157108ee0798881f25d2120c47aec607e25b9270c6284017",
@@ -113,10 +113,12 @@
     "Assets/characters/Content/EclipseRecoil/Characters/Studies/FieldOperatorRebuild/T_OP_RebuildRough.uasset": "905d82aa6b52ae4a38b15bdff4bb40c7c78f4365be55cffc84ee20e1d35473d8",
     "Assets/characters/Content/EclipseRecoil/Characters/Teams/FieldOperator/PA_FieldOperator.uasset": "b5d72df5dfdbf898022773f9da5f2b86a585f9f6be8e4e5d4d7ae02ddf0f4a19",
     "Assets/characters/Content/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator.uasset": "5171494328369658113853d3abc85570a966c27981fd8431d0e4538ba24aac3d",
-    "Assets/characters/Content/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms.uasset": "8cd4ae409118266d79e3b46d9ad37e43f5e1c459a43002f3878d473e3fb1f782"
+    "Assets/characters/Content/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms.uasset": "8cd4ae409118266d79e3b46d9ad37e43f5e1c459a43002f3878d473e3fb1f782",
+    "Assets/characters/Content/EclipseRecoil/Characters/Teams/FieldOperator/M_ChestEmblemAlpha.uasset": "fc5662a3a875ad63821fd73979cdb7d4acf063afd91820fe23b3f56fa09784fd",
+    "Assets/characters/Content/EclipseRecoil/Characters/Teams/FieldOperator/M_ChestEmblemOmega.uasset": "a54de4fdca0adb05aad9bca4a5aa3e425754c1897a5bede5e91210b00eb51a51"
   },
   "catalog_hashes": {
-    "Assets/maps/Content/EclipseRecoil/Core/BP_ERCharacter.uasset": "eeb60e4c7b4159a213d8313f8b6f3991d8cb48116e6027f0a70debf2bd90b945",
+    "Assets/maps/Content/EclipseRecoil/Core/BP_ERCharacter.uasset": "129356be6d19a9ad2ad4cb8270bcce2b9f8ad7e829a4fa111199affa8f248c83",
     "Assets/maps/Content/EclipseRecoil/Core/BP_ERTrainingTarget.uasset": "40047754bf0516f2def8e0e88ae2e3409f7f70a60a1e07c706a6b9efe46e58fe",
     "Assets/maps/Content/EclipseRecoil/Core/BP_ERCorpse.uasset": "b5cfabb87f3a33a6a1d92834df767449c0f0e12ecb3df93217990b51aa41c9c0"
   },

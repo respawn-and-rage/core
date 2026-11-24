@@ -656,6 +656,16 @@ void AERPlayerController::ShowMenu(bool bShow)
             };
             Slider(TEXT("Sound volume"), [GI]() { return GI->GetSoundVolume(); }, [GI](float V) { GI->SetSoundVolume(V); }, [GI]() { GI->SaveMusicVolume(); });
             Slider(TEXT("Music"), [GI]() { return GI->GetMusicVolume(); }, [GI](float V) { GI->SetMusicVolume(V); }, [GI]() { GI->SaveMusicVolume(); });
+            TArray<FName> MusicTrackKeys;
+            GetMenuTracks().GenerateKeyArray(MusicTrackKeys);
+            MusicTrackKeys.Sort(FNameLexicalLess());
+            MusicTrackKeys.Insert(NAME_None, 0);
+            TArray<FString> MusicTrackLabels{TEXT("Random")};
+            for (int32 Index = 1; Index < MusicTrackKeys.Num(); ++Index)
+                MusicTrackLabels.Add(MusicTrackKeys[Index].ToString());
+            Choice(Field(), TEXT("Music track"), MusicTrackLabels,
+                [GI, MusicTrackKeys]() { return FMath::Max(0, MusicTrackKeys.IndexOfByKey(GI->GetMusicTrack())); },
+                [GI, MusicTrackKeys](int32 Index) { GI->SetMusicTrack(MusicTrackKeys[Index]); });
             Slider(TEXT("Mouse sensitivity"), [GI]() { return GI->GetMouseSensitivity(); }, [GI](float V) { GI->SetMouseSensitivity(V); }, [GI]() { GI->SaveMouseSensitivity(); });
             Slider(TEXT("Mouse acceleration"), [GI]() { return GI->GetMouseAcceleration(); }, [GI](float V) { GI->SetMouseAcceleration(V); }, [GI]() { GI->SaveMouseSensitivity(); });
             Add(Panel, Button(TEXT("Credits"), Go(7)));

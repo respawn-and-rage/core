@@ -38,8 +38,11 @@ The owned attenuation has a 125cm full-volume radius and 22m falloff. Import wit
 
 **Explosions and smoke:** HE and smoke use Sonniss GDC 2024 WAVs. HE: spatial 5m inner, 75m falloff.
 Smoke `ReleaseVolume` defaults to about .2055, a Blueprint-editable local gain.
-Menu music: owner WAV, looping Bink SoundWave on `BP_ERPlayerController`, saved 0–100% slider,
-half gain in the Esc menu.
+**Menu music:** `BP_ERPlayerController` references four Bink SoundWaves. Setup saves the 0–100%
+music volume and track selection. Random is the default and picks a different track at each
+completion. A fixed selection repeats that track. The Esc menu plays at half gain.
+Use `scripts/setup_menu_music.py` to migrate the original SoundWave and import the three supplied
+MP3s from `ER_MENU_MUSIC_SOURCE_DIR`.
 
 **Blast ringing:** A surviving player who loses health or armor to a blast hears
 the ring immediately. The world submix is muted on that client while the triggering
@@ -61,6 +64,8 @@ Regenerate with `scripts/prepare_audio_pass.py` then `setup_audio_pass.py`; per-
 ## Verify
 
 `test-audio.py` (`--network --render`), `test-network.py --shot-feedback`. Native: `EclipseRecoil.Audio.*`.
+In Setup, select each menu track and verify it plays immediately. Check that Random changes
+tracks at completion, a fixed track repeats, and the choice survives a restart.
 For Skull Hunt, check the pickup sound on the host and a remote collector, including
 a friendly skull. Other players should hear no pickup sound.
 For blast ringing, listen on both the host and remote client after a survived blast.

@@ -230,6 +230,7 @@ void AERBlockRoom::FlushSkinMeshes()
             Mesh->bEnableComplexCollision=!P.bSolidSkin;Mesh->CollisionType=P.bSolidSkin ? CTF_UseSimpleAsComplex:CTF_UseComplexAsSimple;Mesh->SetCollisionProfileName(TEXT("BlockAll"));Mesh->SetCanEverAffectNavigation(false);
             Mesh->ComponentTags.Add(TEXT("ERDestructibleShell"));Mesh->ComponentTags.Add(P.SkinName);
             const FString Structure=P.SkinName.ToString();
+            if(P.SkinName==TEXT("TownRoof"))Mesh->ComponentTags.Add(TEXT("ERTemplateRoof"));
             if(Structure.StartsWith(TEXT("AlleyModule_")) && (Structure.EndsWith(TEXT("_Roof")) || Structure.EndsWith(TEXT("_Floor"))))
                 Mesh->ComponentTags.Add(FName(*Structure.LeftChop(Structure.EndsWith(TEXT("_Roof")) ? 5:6)));
             Mesh->SetMaterial(0,P.Surface ? P.Surface:MaterialCatalog->Find(P.Material)->Surface.Get());Mesh->SetMaterial(1,P.InteriorSurface ? P.InteriorSurface:MaterialCatalog->Find(P.Material)->Surface.Get());

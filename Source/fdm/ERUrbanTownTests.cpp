@@ -87,6 +87,24 @@ bool FERUrbanTownPhysicsTest::RunTest(const FString&)
             TestFalse(TEXT("standing capsule traverses urban route"),World->SweepSingleByChannel(Hit,Path[I-1],Path[I],FQuat::Identity,ECC_Pawn,Capsule,Q));
         const uint32 Digest=Map->GetStateDigest();
         const auto& Cells=Map->GetCellWorld();
+        if(Team==2 && Seed==42)
+        {
+            const int32 Upper=Cells.GetPanels().IndexOfByPredicate([](const FERCellPanel& P){
+                return P.SkinName==TEXT("TownConstruction") && P.Material==EERBlockMaterial::Brick &&
+                    P.Transform.GetLocation().Z>300 && P.Size.Y==5 && P.Size.Z>220 && P.Size.X>240;
+            });
+            if(TestTrue(TEXT("upper facade uses brick damage cells"),Upper!=INDEX_NONE))
+            {
+                const auto& P=Cells.GetPanels()[Upper];
+                const FERCellId Target{Upper,P.Dims.X/2,0,P.Dims.Z/2};
+                const FVector Center=P.Transform.TransformPosition(FVector((Target.X+.5)*P.Cell.X,P.Cell.Y*.5,(Target.Z+.5)*P.Cell.Z));
+                const FVector Normal=P.Transform.GetRotation().GetAxisY();
+                AERBlockRoom::ApplyWorldExplosion(World,Center+Normal*25,100,200);
+                TestFalse(TEXT("blast from inside breaches upstairs brick"),Cells.IsAlive(Target));
+                TestFalse(TEXT("destroyed facade leaves no fixed collision"),World->LineTraceTestByChannel(
+                    Center+Normal*8,Center-Normal*8,ECC_Visibility,Q));
+            }
+        }
         TMap<FERCellId,float> Damage;const FERCellId Cell{0,0,0,0};
         if(Cells.IsAlive(Cell))Damage.Add(Cell,Cells.GetHealth(Cell)+1);
         Map->ApplyCellBatch(Damage);TestTrue(TEXT("damage changes authoritative state"),Map->GetStateDigest()!=Digest);

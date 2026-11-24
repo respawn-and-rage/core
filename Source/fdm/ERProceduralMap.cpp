@@ -1,4 +1,5 @@
 #include "ERProceduralMap.h"
+#include "ERMeshCells.h"
 #include "EROutdoorBackdrop.h"
 #include "ERLadder.h"
 #include "ERMapTemplate.h"
@@ -365,12 +366,23 @@ bool ERProcedural::ApplyMapTheme(const FERProceduralConfig& C,FERProceduralLayou
     L.ThemeIndex=Index;L.ThemeRevision=Library.Revision;L.ThemeName=P.Name;L.ThemeCeiling=P.Ceiling;
     L.ThemeMetalDetails=P.LadderSteel;
     L.ThemeMaterials.Reset();for(const auto& M:P.Materials)L.ThemeMaterials.Add(M.Get());
+    TArray<UMaterialInterface*> TownBricks;
+    if(Shared && C.TemplateAsset->Archetype==EERMapArchetype::UrbanTown)
+        for(const auto& Finish:Shared->Surfaces)
+            if(Finish && Finish->GetName().Contains(TEXT("Brick")))TownBricks.Add(Finish.Get());
+    auto BrickFinish=[&](FVector Center)
+    {
+        const int32 Lot=L.TownBuildings.IndexOfByPredicate([&](const FBox& Box){return Box.ExpandBy(20).IsInsideXY(Center);});
+        const uint32 Group=Lot==INDEX_NONE ? uint32(FMath::RoundToInt32(FMath::Abs(Center.X)/500.)):uint32(Lot/2);
+        return TownBricks[(uint32(C.Seed)+Group)%uint32(TownBricks.Num())];
+    };
     for(auto& Panel:L.Panels)
     {
         const bool Cargo=P.PreserveCargoPaint && Panel.Material==EERBlockMaterial::Metal && Panel.Strength>1 && Panel.Surface;
         // Jungle retains Village's original UV skins and gray cladding.
         const bool VillageSkin=!Shared && Village && P.Name==TEXT("Jungle") && Panel.Surface;
         if(!Cargo && !VillageSkin)Panel.Surface=P.Materials[uint8(Panel.Material)];
+        if(!TownBricks.IsEmpty() && Panel.Material==EERBlockMaterial::Brick)Panel.Surface=BrickFinish(Panel.Transform.TransformPosition(Panel.Size*.5));
         if(Shared && Panel.Material==EERBlockMaterial::Metal && Panel.Strength>1)Panel.Surface=P.CargoSteel;
         // House walls show their physical material; slabs keep the screed finish.
         const FString Role=Panel.SkinName.ToString();
@@ -409,6 +421,7 @@ bool ERProcedural::ApplyMapTheme(const FERProceduralConfig& C,FERProceduralLayou
         }
         if(Piece.CollisionOnly || (!Shared && ((Piece.VisualOnly && !Piece.Mesh) || (Piece.Mesh && Piece.Mesh->GetName().Contains(TEXT("Lamp"))))))continue;
         Piece.Surface=Piece.Roof ? P.Ceiling.Get():P.Materials[uint8(Piece.Material)].Get();
+        if(!TownBricks.IsEmpty() && Piece.TownConstruction && Piece.Material==EERBlockMaterial::Brick)Piece.Surface=BrickFinish(Piece.Transform.GetLocation());
         const FVector FixedSize=Piece.Transform.GetScale3D()*100;
         const bool ProceduralShell=C.TemplateAsset->Archetype==EERMapArchetype::FireTraining && !Piece.Mesh && !Piece.Roof && FixedSize.Z>=700 && (FixedSize.X>=L.WarehouseWidth-50 || FixedSize.Y>=L.WarehouseLength-1);
         // Fixed instanced ladder rails and rungs take the same finish as cell ladders.
@@ -510,6 +523,56 @@ AERProceduralMap::AERProceduralMap()
     FenceCollision->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
     FenceCollision->SetCollisionResponseToChannel(ECC_WorldDynamic,ECR_Block);
 }
+// Convert the final cut pieces, after the shared pass has opened windows and ladder doors.
+static void BuildTownConstruction(FERProceduralLayout& Layout,float CellSize)
+{
+    int32 NextId=0;
+    for(const auto& Panel:Layout.Panels)NextId=FMath::Max(NextId,Panel.Id+1);
+    int32 RemovedBeforeGround=0,RemovedBeforeInteriors=0;
+    for(int32 Index=0;Index<Layout.FixedPieces.Num();++Index)
+    {
+        const auto& Piece=Layout.FixedPieces[Index];
+        if(!Piece.TownConstruction)continue;
+        if(Index<Layout.GroundFixedStart)++RemovedBeforeGround;
+        if(Index<Layout.InteriorFixedStart)++RemovedBeforeInteriors;
+        const FVector Size=Piece.Transform.GetScale3D()*100;
+        auto Add=[&](FVector Min,FVector Extent)
+        {
+            auto& Panel=Layout.Panels.AddDefaulted_GetRef();
+            const FTransform Frame(Piece.Transform.GetRotation(),Piece.Transform.GetLocation());
+            Panel.Transform=FTransform(Frame.GetRotation(),Frame.TransformPosition(Min));
+            Panel.Size=Extent;
+            // Keep the shortest direction on the cell grid's depth axis.
+            if(Extent.Z<Extent.Y && Extent.Z<=Extent.X)
+            {
+                Panel.Transform=FTransform(FRotator(0,0,-90),Min+FVector(0,Extent.Y,0))*Frame;
+                Swap(Panel.Size.Y,Panel.Size.Z);
+            }
+            else if(Extent.X<Extent.Y)
+            {
+                Panel.Transform=FTransform(FRotator(0,90,0),Min+FVector(Extent.X,0,0))*Frame;
+                Swap(Panel.Size.X,Panel.Size.Y);
+            }
+            Panel.Id=NextId++;Panel.Material=Piece.Material;
+            Panel.Surface=Panel.InteriorSurface=Piece.Surface;
+            Panel.bAnchorBottom=true;
+            Panel.bPane=Piece.Material==EERBlockMaterial::Glass;
+            Panel.Cell=Panel.bPane ? Panel.Size:FVector(FERCellWorld::FitCell(Panel.Size.X,CellSize),
+                FERCellWorld::FitCell(Panel.Size.Y,CellSize),FERCellWorld::FitCell(Panel.Size.Z,CellSize));
+            if(!Panel.bPane){ERMeshCells::BoxSkin(Panel);Panel.SkinName=Piece.Roof ? TEXT("TownRoof"):TEXT("TownConstruction");}
+        };
+        const FVector Min=-Size*.5;
+        if(!Piece.TownClosedShell){Add(Min,Size);continue;}
+        // Closed lots are buildings with four walls and a roof.
+        Add(Min,{Size.X,5,Size.Z});Add(Min+FVector(0,Size.Y-5,0),{Size.X,5,Size.Z});
+        Add(Min+FVector(0,5,0),{5,Size.Y-10,Size.Z});
+        Add(Min+FVector(Size.X-5,5,0),{5,Size.Y-10,Size.Z});
+        Add(Min+FVector(5,5,Size.Z-5),{Size.X-10,Size.Y-10,5});
+    }
+    Layout.GroundFixedStart-=RemovedBeforeGround;
+    Layout.InteriorFixedStart-=RemovedBeforeInteriors;
+    Layout.FixedPieces.RemoveAll([](const FERLayoutFixedPiece& Piece){return Piece.TownConstruction;});
+}
 bool AERProceduralMap::GenerateLogicalWorld()
 {
     ResolveMapCandidate();
@@ -520,6 +583,7 @@ bool AERProceduralMap::GenerateLogicalWorld()
     if (const auto* Recipe = LayoutConfig.TemplateAsset.Get())
         ERMapLighting::Build(Next, *Recipe, CellSettings.CellSize, MapLampSurface,
             EROutdoorBackdrop::IsNight(LayoutConfig.OutdoorLighting.SkyChoice), NextLamps, NextLightZones);
+    if(LayoutConfig.TemplateAsset && LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::UrbanTown)BuildTownConstruction(Next,CellSettings.CellSize);
     if (Next.RockyCoverOnly) ERProcedural::BuildRockDamagePanels(Next, CellSettings.CellSize);
     if (!BuildCellWorld(Next.Panels)) return false;
     MapLamps = MoveTemp(NextLamps);

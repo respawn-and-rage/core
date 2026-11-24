@@ -133,6 +133,9 @@ void UERGameInstance::Init()
     SetSoundVolume(SoundVolume);
     GConfig->GetFloat(TEXT("EclipseRecoil.Audio"), TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
     MusicVolume = FMath::IsFinite(MusicVolume) ? FMath::Clamp(MusicVolume, 0.f, 1.f) : 1.f;
+    FString SavedMusicTrack;
+    GConfig->GetString(TEXT("EclipseRecoil.Audio"), TEXT("MusicTrack"), SavedMusicTrack, GGameUserSettingsIni);
+    MusicTrack = FName(*SavedMusicTrack);
     GConfig->GetString(TEXT("EclipseRecoil.Profile"), TEXT("Name"), LocalName, GGameUserSettingsIni);
     GConfig->GetInt(TEXT("EclipseRecoil.Profile"), TEXT("Team"), PlayerTeam, GGameUserSettingsIni);
     PlayerTeam = FMath::Clamp(PlayerTeam, 0, 1);
@@ -219,6 +222,14 @@ void UERGameInstance::SetMusicVolume(float Value)
     if (!FMath::IsFinite(Value)) return;
     MusicVolume = FMath::Clamp(Value, 0.f, 1.f);
     GConfig->SetFloat(TEXT("EclipseRecoil.Audio"), TEXT("MusicVolume"), MusicVolume, GGameUserSettingsIni);
+    if (auto* PC = Cast<AERPlayerController>(GetFirstLocalPlayerController())) PC->UpdateMenuMusic();
+}
+void UERGameInstance::SetMusicTrack(FName Track)
+{
+    if (MusicTrack == Track) return;
+    MusicTrack = Track;
+    GConfig->SetString(TEXT("EclipseRecoil.Audio"), TEXT("MusicTrack"), *Track.ToString(), GGameUserSettingsIni);
+    GConfig->Flush(false, GGameUserSettingsIni);
     if (auto* PC = Cast<AERPlayerController>(GetFirstLocalPlayerController())) PC->UpdateMenuMusic();
 }
 void UERGameInstance::SaveMusicVolume()
@@ -374,6 +385,7 @@ AERPlayerController::AERPlayerController()
 void AERPlayerController::BeginPlay()
 {
     Super::BeginPlay();
+    if (IsLocalController() && GetNetMode() != NM_DedicatedServer) MenuMusicRandom.Initialize(static_cast<int32>(FPlatformTime::Cycles()));
     if (!IsLocalController()) return;
 #if !UE_BUILD_SHIPPING
     bInputAudit = FParse::Param(FCommandLine::Get(), TEXT("ERInputAudit"));
@@ -490,13 +502,7 @@ void AERPlayerController::EndPlay(const EEndPlayReason::Type Reason)
     UGameViewportClient::OnViewportRendered().Remove(ScreenshotRenderedHandle);
     ScreenshotRenderedHandle.Reset();
     if (ScreenshotCamera) { ScreenshotCamera->Destroy(); ScreenshotCamera = nullptr; }
-    if (MenuMusicComponent)
-    {
-        MenuMusicComponent->Stop();
-        MenuMusicComponent->DestroyComponent();
-        MenuMusicComponent = nullptr;
-        UE_LOG(LogTemp, Display, TEXT("ER_MENU_MUSIC stopped (end play)"));
-    }
+    StopMenuMusic();
     if (MenuWidget.IsValid() && GetWorld() && GetWorld()->GetGameViewport()) GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(MenuWidget.ToSharedRef());
     if (FrameRateWidget.IsValid() && GetWorld() && GetWorld()->GetGameViewport()) GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(FrameRateWidget.ToSharedRef());
     FrameRateWidget.Reset(); DisplaySizeSelector.Reset();
@@ -1152,27 +1158,74 @@ void AERPlayerController::UpdateWindowInput()
         bMenuOpen ? TEXT("menu") : TEXT("game"), Size.X, Size.Y, MissingGameCapture);
 }
 
+TMap<FName, USoundBase*> AERPlayerController::GetMenuTracks() const
+{
+    TMap<FName, USoundBase*> Tracks;
+    if (MenuMusic) Tracks.Add(FName(TEXT("Respawn & Rage")), MenuMusic.Get());
+    for (const auto& Entry : AdditionalMenuTracks)
+    {
+        if (!Entry.Key.IsNone() && Entry.Value) Tracks.Add(Entry.Key, Entry.Value.Get());
+    }
+    return Tracks;
+}
+
+void AERPlayerController::StopMenuMusic()
+{
+    if (!MenuMusicComponent) return;
+    MenuMusicComponent->OnAudioFinished.RemoveDynamic(this, &AERPlayerController::OnMenuMusicFinished);
+    MenuMusicComponent->Stop();
+    MenuMusicComponent->DestroyComponent();
+    MenuMusicComponent = nullptr;
+}
+
+void AERPlayerController::OnMenuMusicFinished()
+{
+    StopMenuMusic();
+    UpdateMenuMusic();
+}
+
 void AERPlayerController::UpdateMenuMusic()
 {
+    if (!IsLocalController() || GetNetMode() == NM_DedicatedServer) return;
+
     const auto* GI = GetGameInstance<UERGameInstance>();
     const float Volume = MenuMusicVolume * (GI ? GI->GetMusicVolume() : 1.f) * (IsMenuLevel() ? 1.f : .5f);
-    const bool bShouldPlay = IsLocalController() && GetNetMode() != NM_DedicatedServer &&
-        bMenuOpen && MenuMusic && Volume > 0.f;
-    if (bShouldPlay && !MenuMusicComponent)
+    if (!bMenuOpen || Volume <= 0.f)
     {
-        MenuMusicComponent = UGameplayStatics::SpawnSound2D(this, MenuMusic,
-            Volume, 1.f, 0.f, nullptr, false, false);
-        if (MenuMusicComponent)
-            UE_LOG(LogTemp, Display, TEXT("ER_MENU_MUSIC started sound=%s volume=%.3f main=%d"), *MenuMusic->GetPathName(), Volume, IsMenuLevel());
+        if (MenuMusicComponent) UE_LOG(LogTemp, Display, TEXT("ER_MENU_MUSIC stopped (menu closed or muted)"));
+        StopMenuMusic();
+        return;
     }
-    else if (!bShouldPlay && MenuMusicComponent)
+
+    const auto Tracks = GetMenuTracks();
+    if (Tracks.IsEmpty()) return;
+    const FName SavedTrack = GI ? GI->GetMusicTrack() : NAME_None;
+    const FName Preference = Tracks.Contains(SavedTrack) ? SavedTrack : NAME_None;
+    if (MenuMusicComponent && ActiveMusicPreference == Preference)
     {
-        MenuMusicComponent->Stop();
-        MenuMusicComponent->DestroyComponent();
-        MenuMusicComponent = nullptr;
-        UE_LOG(LogTemp, Display, TEXT("ER_MENU_MUSIC stopped (menu closed)"));
+        MenuMusicComponent->SetVolumeMultiplier(Volume);
+        return;
     }
-    if (bShouldPlay && MenuMusicComponent) MenuMusicComponent->SetVolumeMultiplier(Volume);
+
+    StopMenuMusic();
+    FName NextTrack = Preference;
+    if (NextTrack.IsNone())
+    {
+        TArray<FName> Candidates;
+        Tracks.GenerateKeyArray(Candidates);
+        if (Candidates.Num() > 1) Candidates.Remove(LastMenuTrack);
+        NextTrack = Candidates[MenuMusicRandom.RandRange(0, Candidates.Num() - 1)];
+    }
+
+    auto* Sound = Tracks.FindChecked(NextTrack);
+    MenuMusicComponent = UGameplayStatics::CreateSound2D(this, Sound, Volume, 1.f, 0.f, nullptr, false, false);
+    if (!MenuMusicComponent) return;
+
+    ActiveMusicPreference = Preference;
+    LastMenuTrack = NextTrack;
+    MenuMusicComponent->OnAudioFinished.AddDynamic(this, &AERPlayerController::OnMenuMusicFinished);
+    MenuMusicComponent->Play();
+    UE_LOG(LogTemp, Display, TEXT("ER_MENU_MUSIC started sound=%s volume=%.3f main=%d"), *Sound->GetPathName(), Volume, IsMenuLevel());
 }
 void AERPlayerController::ERBlockDamage(float Amount)
 {

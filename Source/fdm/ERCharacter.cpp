@@ -22,6 +22,14 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Components/DynamicMeshComponent.h"
+#include "DynamicMesh/DynamicMesh3.h"
+#include "DynamicMesh/DynamicMeshAttributeSet.h"
+#include "Engine/Font.h"
+#include "Engine/Texture2D.h"
+#include "ERRecon.h"
+#include "AnimationRuntime.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
@@ -743,9 +751,207 @@ void AERCharacter::Tick(float DeltaTime)
             bProtectionMaterialsDirty = true;
             if (!Appearance.Mesh && !Materials.IsEmpty()) UE_LOG(LogTemp, Display, TEXT("ER_TARGET_COLORS team=%s slots=%d"), State->Team == EERTeam::Alpha ? TEXT("Alpha") : TEXT("Omega"), Materials.Num());
         }
+        UpdateVestName(State);
+    }
+    else
+    {
+        if (VestName && VestName->GetVisibleFlag()) VestName->SetVisibility(false);
+        UpdateChestEmblem(nullptr);
     }
     UpdateProtectionPresentation();
 }
+
+namespace
+{
+UE::Geometry::FDynamicMesh3 BuildVestNameMesh(const FString& Name, const UFont& Font, const FLinearColor& Ink)
+{
+    using namespace UE::Geometry;
+    FDynamicMesh3 Lettering;
+    Lettering.EnableAttributes();
+    auto* Attributes = Lettering.Attributes();
+    Attributes->EnablePrimaryColors();
+    Attributes->EnableMaterialID();
+
+    struct FGlyph
+    {
+        const FFontCharacter* Character;
+        double Start;
+    };
+    TArray<FGlyph, TInlineAllocator<24>> Glyphs;
+    double Width = 0;
+    double Top = TNumericLimits<double>::Max();
+    double Bottom = 0;
+    for (TCHAR Letter : Name)
+    {
+        const int32 GlyphIndex = Font.RemapChar(Letter);
+        if (!Font.Characters.IsValidIndex(GlyphIndex)) continue;
+        const auto& Glyph = Font.Characters[GlyphIndex];
+        if (!FChar::IsWhitespace(Letter) && Glyph.USize > 0 && Glyph.VSize > 0 &&
+            Font.Textures.IsValidIndex(Glyph.TextureIndex) && Font.Textures[Glyph.TextureIndex])
+        {
+            Glyphs.Add({&Glyph, Width});
+            Top = FMath::Min(Top, double(Glyph.VerticalOffset));
+            Bottom = FMath::Max(Bottom, double(Glyph.VerticalOffset) + Glyph.VSize);
+        }
+        Width += Glyph.USize + Font.Kerning;
+    }
+    if (Glyphs.IsEmpty()) return Lettering;
+
+    const double NaturalScale = 6.5 / FMath::Max(1.f, Font.GetMaxCharHeight());
+    const double WidthScale = FMath::Min(NaturalScale, 23.0 / FMath::Max(1.0, Width - Font.Kerning));
+    const double HeightScale = FMath::Min(NaturalScale, WidthScale * 1.45);
+    const double VerticalCenter = (Top + Bottom) * 0.5;
+    for (const FGlyph& Entry : Glyphs)
+    {
+        const auto& Glyph = *Entry.Character;
+        const FIntPoint AtlasSize = Font.Textures[Glyph.TextureIndex]->GetImportedSize();
+        if (AtlasSize.X <= 0 || AtlasSize.Y <= 0) continue;
+
+        FIndex4i Vertices, UVs, Colors, Normals;
+        for (int32 Corner = 0; Corner < 4; ++Corner)
+        {
+            const bool bRight = (Corner & 1) != 0;
+            const bool bBottom = (Corner & 2) != 0;
+            const double X = (Entry.Start + (bRight ? Glyph.USize : 0) - (Width - Font.Kerning) * 0.5) * WidthScale;
+            const double Y = (Glyph.VerticalOffset + (bBottom ? Glyph.VSize : 0) - VerticalCenter) * HeightScale;
+            // Follow the rounded back plate in depth and bow the baseline down at both ends.
+            const double AcrossSquared = X * X;
+            Vertices[Corner] = Lettering.AppendVertex(FVector(-.009 * AcrossSquared, -X, -Y - .017 * AcrossSquared));
+            UVs[Corner] = Attributes->PrimaryUV()->AppendElement(FVector2f(
+                (Glyph.StartU + (bRight ? Glyph.USize : 0)) / float(AtlasSize.X),
+                (Glyph.StartV + (bBottom ? Glyph.VSize : 0)) / float(AtlasSize.Y)));
+            Colors[Corner] = Attributes->PrimaryColors()->AppendElement(FVector4f(Ink.R, Ink.G, Ink.B, 1.f));
+            Normals[Corner] = Attributes->PrimaryNormals()->AppendElement(FVector3f::ForwardVector);
+        }
+        const auto AddFace = [&](int32 A, int32 B, int32 C)
+        {
+            const int32 Triangle = Lettering.AppendTriangle(Vertices[A], Vertices[B], Vertices[C]);
+            Attributes->PrimaryUV()->SetTriangle(Triangle, {UVs[A], UVs[B], UVs[C]});
+            Attributes->PrimaryColors()->SetTriangle(Triangle, {Colors[A], Colors[B], Colors[C]});
+            Attributes->PrimaryNormals()->SetTriangle(Triangle, {Normals[A], Normals[B], Normals[C]});
+            Attributes->GetMaterialID()->SetValue(Triangle, static_cast<int32>(Glyph.TextureIndex));
+        };
+        AddFace(0, 3, 1);
+        AddFace(0, 2, 3);
+    }
+    return Lettering;
+}
+}
+
+void AERCharacter::UpdateVestName(const AERPlayerState* State)
+{
+    if (GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender()) return;
+
+    static const FName FieldOperatorMeshName(TEXT("SK_FieldOperator"));
+    const auto* BodyAsset = GetMesh()->GetSkeletalMeshAsset();
+    const bool bShow = !Health->bDead && GetMesh()->IsVisible() &&
+        BodyAsset && BodyAsset->GetFName() == FieldOperatorMeshName;
+    UMaterialInterface* EmblemMaterial = nullptr;
+    if (bShow && State->Team != EERTeam::None)
+        EmblemMaterial = State->Team == EERTeam::Omega ? OmegaChestEmblem.Get() : AlphaChestEmblem.Get();
+    UpdateChestEmblem(EmblemMaterial);
+
+    const FString Name = bShow ? State->GetPlayerName() : FString();
+    if (Name.IsEmpty())
+    {
+        if (VestName && VestName->GetVisibleFlag()) VestName->SetVisibility(false);
+        return;
+    }
+
+    const auto* TextDefaults = GetDefault<UTextRenderComponent>();
+    UFont* Font = TextDefaults->Font;
+    if (!Font || !TextDefaults->TextMaterial) return;
+
+    if (!VestName)
+    {
+        // The Field Operator faces +Y in mesh space. The plate curves away from its center.
+        VestName = CreateVestDecoration(FTransform(FRotator(8, -90, 0), FVector(0, -18.3, 139)));
+        if (!VestName) return;
+        TArray<FMaterialParameterInfo> Parameters;
+        TArray<FGuid> ParameterIds;
+        TextDefaults->TextMaterial->GetAllFontParameterInfo(Parameters, ParameterIds);
+        TArray<UMaterialInterface*> PageMaterials;
+        for (int32 Page = 0; Page < Font->Textures.Num(); ++Page)
+        {
+            auto* PageMaterial = UMaterialInstanceDynamic::Create(TextDefaults->TextMaterial, VestName);
+            for (const auto& Parameter : Parameters)
+                PageMaterial->SetFontParameterValue(Parameter, Font, Page);
+            PageMaterials.Add(PageMaterial);
+        }
+        VestName->ConfigureMaterialSet(PageMaterials);
+    }
+
+    const FLinearColor Ink = ERRecon::TeamColor(State->Team);
+    if (Name != DisplayedVestName || Ink != DisplayedVestNameColor)
+    {
+        DisplayedVestName = Name;
+        DisplayedVestNameColor = Ink;
+        VestName->SetMesh(BuildVestNameMesh(Name.ToUpper(), *Font, Ink));
+    }
+    if (!VestName->IsRegistered()) VestName->RegisterComponent();
+    if (!VestName->GetVisibleFlag()) VestName->SetVisibility(true);
+}
+
+UDynamicMeshComponent* AERCharacter::CreateVestDecoration(const FTransform& InMesh)
+{
+    static const FName UpperSpine(TEXT("spine_05"));
+    const FReferenceSkeleton& RefSkeleton = GetMesh()->GetSkeletalMeshAsset()->GetRefSkeleton();
+    const int32 BoneIndex = RefSkeleton.FindBoneIndex(UpperSpine);
+    if (BoneIndex == INDEX_NONE) return nullptr;
+
+    const FTransform BoneInMesh = FAnimationRuntime::GetComponentSpaceTransformRefPose(RefSkeleton, BoneIndex);
+    auto* Decoration = NewObject<UDynamicMeshComponent>(this);
+    Decoration->SetupAttachment(GetMesh(), UpperSpine);
+    Decoration->SetRelativeTransform(InMesh.GetRelativeTransform(BoneInMesh));
+    Decoration->SetOwnerNoSee(true);
+    Decoration->SetCastShadow(false);
+    Decoration->SetReceivesDecals(false);
+    Decoration->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    return Decoration;
+}
+
+void AERCharacter::UpdateChestEmblem(UMaterialInterface* EmblemMaterial)
+{
+    if (!EmblemMaterial)
+    {
+        if (ChestEmblem && ChestEmblem->GetVisibleFlag()) ChestEmblem->SetVisibility(false);
+        return;
+    }
+
+    if (!ChestEmblem)
+    {
+        // Match the slope of the front plate at the upper chest.
+        ChestEmblem = CreateVestDecoration(FTransform(FRotator(24, 90, 0), FVector(0, 13.6, 143.5)));
+        if (!ChestEmblem) return;
+        ChestEmblem->ComponentTags.Add(TEXT("ChestEmblem"));
+
+        UE::Geometry::FDynamicMesh3 Badge;
+        Badge.EnableAttributes();
+        auto* UV = Badge.Attributes()->PrimaryUV();
+        auto* Normals = Badge.Attributes()->PrimaryNormals();
+        constexpr double HalfWidth = 2.8;
+        for (int32 Corner = 0; Corner < 4; ++Corner)
+        {
+            const bool bRight = (Corner & 1) != 0;
+            const bool bBottom = (Corner & 2) != 0;
+            Badge.AppendVertex(FVector(0, bRight ? -HalfWidth : HalfWidth, bBottom ? -HalfWidth : HalfWidth));
+            UV->AppendElement(FVector2f(bRight ? 1.f : 0.f, bBottom ? 1.f : 0.f));
+            Normals->AppendElement(FVector3f::ForwardVector);
+        }
+        const UE::Geometry::FIndex3i Faces[] = {{0, 3, 1}, {0, 2, 3}};
+        for (const auto& Face : Faces)
+        {
+            const int32 Triangle = Badge.AppendTriangle(Face);
+            UV->SetTriangle(Triangle, Face);
+            Normals->SetTriangle(Triangle, Face);
+        }
+        ChestEmblem->SetMesh(MoveTemp(Badge));
+    }
+    if (ChestEmblem->GetMaterial(0) != EmblemMaterial) ChestEmblem->SetMaterial(0, EmblemMaterial);
+    if (!ChestEmblem->IsRegistered()) ChestEmblem->RegisterComponent();
+    if (!ChestEmblem->GetVisibleFlag()) ChestEmblem->SetVisibility(true);
+}
+
 UMaterialInterface* AERCharacter::GetUnprotectedMaterial(UMeshComponent* SurfaceMesh, int32 Slot) const
 {
     for (const auto& State : ProtectionSurfaces)

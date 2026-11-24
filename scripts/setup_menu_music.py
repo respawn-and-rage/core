@@ -1,37 +1,93 @@
-"""Import the original menu WAV into private maps content and bind the controller."""
+"""Import the menu playlist through Unreal Python.
+
+Set ER_MENU_MUSIC_SOURCE_DIR to the directory holding the three supplied MP3s.
+Existing SoundWaves are reused, so a rerun needs sources only for missing tracks.
+"""
+from hashlib import sha256
+import os
 from pathlib import Path
-import hashlib
-import json
+import shutil
+import subprocess
+import tempfile
+
 import unreal as ue
 
-project = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
-source = project / 'Assets/maps/SourceAssets/MenuMusic/RR-Menu-Loop.wav'
-folder = '/Game/EclipseRecoil/Art/Menu/Audio'
-task = ue.AssetImportTask()
-for key, value in dict(filename=str(source), destination_path=folder,
-                       destination_name='S_RR_MenuLoop', automated=True,
-                       replace_existing=True, save=True).items():
-    task.set_editor_property(key, value)
-ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-sound = ue.load_asset(folder + '/S_RR_MenuLoop')
-assert sound, 'Menu WAV import failed'
-sound.set_editor_property('looping', True)
-sound.set_editor_property('sound_group', ue.SoundGroup.SOUNDGROUP_MUSIC)
-sound.set_editor_property('compression_quality', 80)
-sound.set_sound_asset_compression_type(ue.SoundAssetCompressionType.BINK_AUDIO)
-sound.set_editor_property('loading_behavior', ue.SoundWaveLoadingBehavior.PRIME_ON_LOAD)
-bp = ue.load_asset('/Game/EclipseRecoil/Core/BP_ERPlayerController')
-assert bp, 'Missing player controller Blueprint'
-ue.get_default_object(bp.generated_class()).set_editor_property('menu_music', sound)
-ue.get_default_object(bp.generated_class()).set_editor_property('menu_music_volume', .35)
-ue.BlueprintEditorLibrary.compile_blueprint(bp)
-for asset in [sound, bp]:
-    assert ue.EditorAssetLibrary.save_loaded_asset(asset, only_if_is_dirty=False)
-assert sound.get_editor_property('num_channels') == 2
-assert 149 < sound.get_editor_property('duration') < 151
-assert ue.get_default_object(bp.generated_class()).get_editor_property('menu_music') == sound
-report = dict(source=source.name, sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
-              asset=sound.get_path_name(), duration=sound.get_editor_property('duration'),
-              channels=2, codec='BinkAudio', quality=80, looping=True, volume=.35)
-(source.parent / 'import-receipt.json').write_text(json.dumps(report, indent=2) + '\n')
-ue.log('ER_MENU_MUSIC_IMPORT_PASS ' + json.dumps(report))
+audio = 'EclipseRecoil/Art/Menu/Audio'
+controller = 'EclipseRecoil/Core/BP_ERPlayerController'
+original = 'S_RR_MenuLoop'
+tracks = {
+    'Strike Zone Alpha': 'Strike_Zone_Alpha',
+    'Iron Perimeter': 'Iron_Perimeter',
+    'Deployment Protocol': 'Deployment_Protocol',
+}
+assets = ue.EditorAssetLibrary
+content = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_content_dir()))
+owned = {content / (controller + '.uasset'), content / audio / (original + '.uasset')}
+owned.update(content / audio / f'S_RR_{stem}.uasset' for stem in tracks.values())
+protected = {path: sha256(path.read_bytes()).digest()
+             for folder in (audio, str(Path(controller).parent))
+             for path in (content / folder).glob('*.uasset') if path not in owned}
+
+blueprint = assets.load_asset(f'/Game/{controller}')
+original_wave = assets.load_asset(f'/Game/{audio}/{original}')
+assert blueprint and original_wave
+defaults = ue.get_default_object(blueprint.generated_class())
+assert defaults.get_editor_property('menu_music') == original_wave
+
+backup_root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_saved_dir())) / 'AssetBackups'
+backup_root.mkdir(parents=True, exist_ok=True)
+backup = Path(tempfile.mkdtemp(prefix='MenuMusic-', dir=backup_root))
+for path in sorted(owned):
+    if path.exists():
+        shutil.copy2(path, backup / path.name)
+ue.log(f'ER_MENU_MUSIC_BACKUP {backup}')
+
+playlist = {}
+with tempfile.TemporaryDirectory(prefix='rr-menu-import-') as scratch:
+    imports = []
+    for title, stem in tracks.items():
+        name = f'S_RR_{stem}'
+        package = f'/Game/{audio}/{name}'
+        if assets.does_asset_exist(package):
+            playlist[title] = assets.load_asset(package)
+            continue
+
+        source = Path(os.environ['ER_MENU_MUSIC_SOURCE_DIR']) / (stem + '.mp3')
+        wav = Path(scratch) / (stem + '.wav')
+        subprocess.run(['/usr/bin/afconvert', '-f', 'WAVE', '-d', 'LEI16',
+                        str(source), str(wav)], check=True)
+        task = ue.AssetImportTask()
+        for key, value in dict(filename=str(wav), destination_path=f'/Game/{audio}',
+                               destination_name=name, automated=True, save=False).items():
+            task.set_editor_property(key, value)
+        imports.append((title, package, task))
+
+    if imports:
+        ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task for _, _, task in imports])
+    for title, package, task in imports:
+        sound, = task.get_objects()
+        assert sound.get_path_name() == f'{package}.{Path(package).name}'
+        sound.set_editor_property('sound_group', ue.SoundGroup.SOUNDGROUP_MUSIC)
+        sound.set_editor_property('compression_quality', 80)
+        sound.set_sound_asset_compression_type(ue.SoundAssetCompressionType.BINK_AUDIO)
+        sound.set_editor_property('loading_behavior', ue.SoundWaveLoadingBehavior.PRIME_ON_LOAD)
+        playlist[title] = sound
+
+for sound in [original_wave, *playlist.values()]:
+    assert sound.get_editor_property('num_channels') == 2
+    assert sound.get_editor_property('duration') > 0
+    if sound.get_editor_property('looping'):
+        sound.set_editor_property('looping', False)
+    assert assets.save_loaded_asset(sound)
+
+playlist = {ue.Name(title): sound for title, sound in playlist.items()}
+if dict(defaults.get_editor_property('additional_menu_tracks')) != playlist:
+    defaults.set_editor_property('additional_menu_tracks', playlist)
+    ue.BlueprintEditorLibrary.compile_blueprint(blueprint)
+    assert assets.save_loaded_asset(blueprint)
+
+defaults = ue.get_default_object(blueprint.generated_class())
+assert defaults.get_editor_property('menu_music') == original_wave
+assert dict(defaults.get_editor_property('additional_menu_tracks')) == playlist
+assert all(sha256(path.read_bytes()).digest() == digest for path, digest in protected.items())
+ue.log('ER_MENU_MUSIC_PLAYLIST_READY')

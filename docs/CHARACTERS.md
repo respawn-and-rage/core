@@ -18,6 +18,12 @@ The approved world LODs have 28,380, 17,595, 9,081 and 3,973 render triangles.
 Unreal selects them by projected size. Head, hands and fingers receive extra
 weight during mesh reduction.
 
+Live Field Operators show the replicated player name in uppercase across the
+upper back in a shallow arc, blue for Alpha and orange for Omega. The
+depth-tested lettering follows the upper spine, fits long names to the
+available width and is hidden from the pawn's first-person view. The supplied
+Alpha or Omega emblem sits high and centered on the chest plate.
+
 ## Rig and animation
 
 - The world mesh uses the Unreal mannequin skeleton and rifle animation Blueprint.
@@ -56,7 +62,9 @@ weight during mesh reduction.
 Run `scripts/setup_field_operator_rig.py` to build the approved source rig.
 `scripts/setup_field_operator_catalog.py` installs the runtime geometry, team
 materials, grip sockets, grounded feet and catalog defaults. It backs up the
-owned packages before writing them.
+owned packages before writing them. Run `scripts/setup_vest_emblems.py` in
+Unreal Editor to install the chest materials and assign both logos on the
+character Blueprint.
 
 The character bundle uses Field Operator for both teams and for the FPS
 skeleton's editor preview. The FPS palm frame and culling envelope are recorded
@@ -69,3 +77,6 @@ protected packages. Use `test-team-skins.py` for visible teams and corpses,
 `test-target-skins.py` and `test-network.py --skins` for replication,
 `test-character-preview.py` for the menu, and `test-world-poses.py --prone --wall`
 and `test-hit-fidelity.py` for world poses and sole contact.
+On Depot, launch with `-ERTeamGallery -ERCharacterShots -ERVestNamePreview`
+to capture short and long vest names in both team colors under `Saved/Testing`.
+Use `-ERChestEmblemPreview` in place of `-ERVestNamePreview` for front views.

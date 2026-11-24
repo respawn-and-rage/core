@@ -127,6 +127,8 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Team appearance") FERTeamAppearance OmegaAppearance;
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Team appearance") TArray<FERTeamAppearance> AlphaSkins;
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Team appearance") TArray<FERTeamAppearance> OmegaSkins;
+    UPROPERTY(EditDefaultsOnly, Category="Team appearance") TObjectPtr<class UMaterialInterface> AlphaChestEmblem;
+    UPROPERTY(EditDefaultsOnly, Category="Team appearance") TObjectPtr<class UMaterialInterface> OmegaChestEmblem;
     const FERTeamAppearance& GetTeamAppearance() const;
     // Existing engine surface; only a transient tint instance, no skin asset copies.
     UPROPERTY() TObjectPtr<class UMaterialInterface> ProtectionBaseMaterial;
@@ -226,6 +228,14 @@ public:
     void ApplyDeathVisuals();
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 private:
+    void UpdateVestName(const class AERPlayerState* State);
+    void UpdateChestEmblem(UMaterialInterface* EmblemMaterial);
+    class UDynamicMeshComponent* CreateVestDecoration(const FTransform& InMesh);
+    UPROPERTY(Transient) TObjectPtr<class UDynamicMeshComponent> ChestEmblem;
+    UPROPERTY(Transient) TObjectPtr<class UDynamicMeshComponent> VestName;
+    FString DisplayedVestName;
+    FLinearColor DisplayedVestNameColor = FLinearColor::Transparent;
+
     void UpdateDrowning();
     UFUNCTION(Client, Reliable) void ClientDrowningFeedback(float Amount, bool bLethal);
     void AddDamageVisual(float Amount, const FVector& ToAttacker, bool bShowAfterDeath = false);
