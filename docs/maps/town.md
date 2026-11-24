@@ -14,20 +14,18 @@ spawn pockets sit at opposite ends of the ring. Each primary bank reserves two d
 its screen. The perimeter bypass is 2.4m wide, leaving space for opposing standing player traffic;
 the other bypass reaches the transverse street independently. Initial spawn occlusion remains mandatory.
 
-In 3v3 each aligned seed pair contains one Chinatown and one Inferno layout. Chinatown has
+At every team size from 1v1 to 16v16, each aligned seed pair contains one Chinatown and one Inferno layout. Chinatown has
 a roofed central arcade, through-shops and paired open markets with staggered counters.
 Inferno has open mid, residential through-rooms and a bent outdoor lane through a masonry
 arch. The courtyard wall cuts the sightline between the lane mouths. Markets and bent
 lanes can sit on either side of the through-shops. Geometry and area
 retries keep the family of the match seed. Both layouts retain the two base exits and
-the Town net playable-area budget. The inner spawn exit turns 2.2 m before the
+the Town net playable-area budget. In 3v3 the inner spawn exit turns 2.2 m before the
 front screen so an equipped player can approach head-on from the nearest slot. The
 side wall ends 2.9 m short of the front screen to leave room for the diagonal exit.
 The outer approach turns 2 m from the boundary before angling into the perimeter bypass.
 
-Other compact layouts draw one of three plans from the seed: one broad block, two blocks split by an
-alley, or a block beside an open market square of stalls (`MarketSquare`). Larger layouts
-can also give a front-row parcel to the market. Street fronts are
+Compact layouts place the market or bent lane beside the through-building. Larger arenas add rows and parcels. Street fronts are
 glazed beside their door or across a doorless recess, in panes of at most 180cm (`Storefront`).
 Each shop declares its sales floor, back rooms and court to the
 [interior kit](../MAPS.md#shared-rules): groceries with gondola rows, bars, boutiques, agencies

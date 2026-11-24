@@ -112,16 +112,13 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     const bool Compact=T->SizingTeamSize<=3;
     const float LeftMargin=Compact ? 200.f:0.f,RightMargin=Compact ? 850.f:0.f;
     const float CoreWidth=Arena.X-2*Street-LeftMargin-RightMargin,CoreHalfDepth=HY-1050;
-    // Compact plans draw one broad block, two blocks split by an alley, or a block beside an open market.
     const uint32 Variant=HashCombineFast(uint32(C.Seed),0x544f5756u);
     const bool Three=T->SizingTeamSize==3;
-    const uint32 Match=uint32(T->CompositionSeed);
-    const bool Chinatown=Three && ((Match^HashCombine(Match/2u,0x544f574eu))&1u)==0;
-    const bool Inferno=Three && !Chinatown;
-    if(Three)L.FeatureNames.Add(Chinatown ? TEXT("Chinatown"):TEXT("Inferno"));
-    const bool Split=Three || (Compact && CoreWidth>=Gap+1900 && Variant%3u!=0);
-    const bool Market=Chinatown || (!Three && (Split || !Compact) && (Variant>>3)%2u==0);
-    const int32 Columns=Compact ? (Split ? 2:1):FMath::Max(2,2*FMath::FloorToInt32((CoreWidth+Gap)/3200));
+    const uint32 Match=uint32(T->SizingTeamSize>0 ? T->CompositionSeed:C.Seed);
+    const bool Chinatown=((Match^HashCombine(Match/2u,0x544f574eu))&1u)==0;
+    const bool Inferno=!Chinatown;
+    L.FeatureNames.Add(Chinatown ? TEXT("Chinatown"):TEXT("Inferno"));
+    const int32 Columns=Compact ? 2:FMath::Max(2,2*FMath::FloorToInt32((CoreWidth+Gap)/3200));
     // Place the public lane or market on either side of the through-shops.
     const int32 PublicColumn=(Variant>>8)%2u==0 ? 1:0;
     const int32 Rows=FMath::Max(1,FMath::FloorToInt32((CoreHalfDepth+Gap*.5)/2400));
@@ -166,7 +163,8 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
             const TArray<FVector> Outline{{0,0,0},{ShoulderX,0,0},{ShoulderX,ShoulderY,0},{Width,ShoulderY,0},
                 {Width,Depth,0},{NotchX,Depth,0},{NotchX,NotchY,0},{0,NotchY,0}};
             const bool Closed=Columns>2 && Col%3==2;
-            if(Inferno && Col==PublicColumn)
+            const bool PublicLot=Row==Rows-1 && Col==PublicColumn;
+            if(Inferno && PublicLot)
             {
                 // A garden wall forces a bend around the courtyard. The two mouths
                 // share an axis; a player at one cannot look down the whole lane.
@@ -174,30 +172,26 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
                 const float WallEnd=Elbow-145;
                 Fixed({WallEnd*.5f,Depth*.5f,170},{WallEnd,Depth*.22f,340},EERBlockMaterial::Stone,true);
                 Fixed({(Elbow+145+Width)*.5f,Depth*.5f,140},{Width-Elbow-145,Depth*.48f,280},EERBlockMaterial::Brick,true);
-                const float GateX=(Mouth+Elbow)*.5f;
+                const float GateX=Elbow;
                 for(float Offset:{-147.f,147.f})Fixed({GateX+Offset,GateY,150},{44,68,300},EERBlockMaterial::Stone,true);
                 Fixed({GateX,GateY,317},{338,68,34},EERBlockMaterial::Brick,true);
-                FamilyRoute({{Mouth,-160,112},{Mouth,Depth*.17f,112},{Elbow,Depth*.35f,112},
-                    {Elbow,Depth*.65f,112},{GateX,GateY,112},{Mouth,Depth*.85f,112},{Mouth,Depth+160,112}},L.TownStreetRoutes);
+                FamilyRoute({{Mouth,-160,112},{Mouth,Depth*.20f,112},{Elbow,Depth*.20f,112},
+                    {GateX,GateY,112},{Elbow,Depth*.92f,112},{Mouth,Depth*.92f,112},{Mouth,Depth+160,112}},L.TownStreetRoutes);
             }
-            else if(Market && Col==PublicColumn && (Three || Row==0))
+            else if(Chinatown && PublicLot)
             {
                 // An open square of stalls: the route crosses it between the two streets.
                 LotDoors.Reset();
-                if(Chinatown)
+                // Stagger the two counters on opposite sides of a walkable aisle.
+                for(int32 I=0;I<2;++I)
                 {
-                    // Stagger the two counters on opposite sides of a walkable aisle.
-                    for(int32 I=0;I<2;++I)
-                    {
-                        const float StallX=Width*(I ? .77f:.23f),StallY=Depth*(I ? .66f:.34f);
-                        Fixed({StallX,StallY,55},{Width*.30f,165,110},EERBlockMaterial::Wood,true);
-                        for(float Side:{-1.f,1.f})Fixed({StallX+Side*Width*.13f,StallY,190},{14,14,160},EERBlockMaterial::Wood,true);
-                        Fixed({StallX,StallY,278},{Width*.36f,210,16},EERBlockMaterial::Metal,true,true);
-                    }
-                    FamilyRoute({{Width*.5f,-160,112},{Width*.59f,Depth*.34f,112},
-                        {Width*.41f,Depth*.66f,112},{Width*.5f,Depth+160,112}},L.TownStreetRoutes);
+                    const float StallX=Width*(I ? .77f:.23f),StallY=Depth*(I ? .66f:.34f);
+                    Fixed({StallX,StallY,55},{Width*.30f,165,110},EERBlockMaterial::Wood,true);
+                    for(float Side:{-1.f,1.f})Fixed({StallX+Side*Width*.13f,StallY,190},{14,14,160},EERBlockMaterial::Wood,true);
+                    Fixed({StallX,StallY,278},{Width*.36f,210,16},EERBlockMaterial::Metal,true,true);
                 }
-                else Route({{Width*.5f,-160,112},{Width*.5f,Depth+160,112}});
+                FamilyRoute({{Width*.5f,-160,112},{Width*.59f,Depth*.34f,112},
+                    {Width*.41f,Depth*.66f,112},{Width*.5f,Depth+160,112}},L.TownStreetRoutes);
                 Interior({0,0},{Width,Depth},EERInteriorKind::Court,0,400);
                 L.FeatureNames.AddUnique(TEXT("MarketSquare"));
             }
@@ -258,7 +252,7 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
                         {OffsetDoor,Departure,112},{ExitX,Departure,112}});
                 }
                 Through.Add({ExitX,Depth+160,112});
-                if(Three)FamilyRoute(Through,L.TownInteriorRoutes);else Route(Through);
+                FamilyRoute(Through,L.TownInteriorRoutes);
                 // Sales floor behind the front, back rooms past each partition, and the open court.
                 const float Headroom=R.StoreyHeight-10,BackEnd=Depth>=1300 && Width>=1000 ? (NotchY+Depth)*.5f:Depth;
                 LotDoors={{DoorX,0,0},{ExitX,PartitionY,0},{ExitX,Depth,0}};

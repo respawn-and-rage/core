@@ -29,7 +29,7 @@ bool FERUrbanTownLayoutTest::RunTest(const FString&)
         TestTrue(TEXT("urban footprint meets team area"),FMath::Abs(ERProcedural::PlayableAreaM2(L)-ERProcedural::TargetAreaM2(2,EERMapArchetype::UrbanTown))<=ERProcedural::TargetAreaM2(2,EERMapArchetype::UrbanTown)*.1);
         TestTrue(TEXT("closed lots are excluded from gross area"),!L.InaccessibleGround.IsEmpty() && ERProcedural::PlayableAreaM2(L)<L.ArenaSize.X*L.ArenaSize.Y/10000.);
         TestTrue(TEXT("oblique inaccessible corners"),L.InaccessibleGroundPolygons.Num()>=2);
-        TestTrue(TEXT("central galleries join the room wings"),L.TownFootprints.Num()>L.TownBuildings.Num());
+        if(L.FeatureNames.Contains(TEXT("Chinatown")))TestTrue(TEXT("central galleries join the room wings"),L.TownFootprints.Num()>L.TownBuildings.Num());
         for(const auto& Outline:L.TownFootprints)TestTrue(TEXT("room wings and galleries have polygon plans"),Outline.Num()>=4);
         TestTrue(TEXT("paired central through-buildings"),L.TownBuildings.Num()>=2 && L.TownBuildings.Num()%2==0);
         TestTrue(TEXT("the builder keeps its own circulation on the ground"),L.GroundLadderStart==0 && L.StairRoutes.IsEmpty() && L.RooftopRoutes.IsEmpty());
@@ -53,6 +53,7 @@ bool FERUrbanTownLayoutTest::RunTest(const FString&)
     {
         C.ExpectedTeamSize=Team;C.Seed=Seed;FERProceduralLayout L;
         if(!TestTrue(TEXT("Town supports every team size"),ERProcedural::Build(C,B,L)))return false;
+        if(Seed==0 || Seed==1)TestTrue(TEXT("Town family stays fixed across team sizes"),L.FeatureNames.Contains(Seed==0 ? TEXT("Inferno"):TEXT("Chinatown")));
         TestTrue(TEXT("sized area"),FMath::Abs(ERProcedural::PlayableAreaM2(L)-ERProcedural::TargetAreaM2(Team,EERMapArchetype::UrbanTown))<=ERProcedural::TargetAreaM2(Team,EERMapArchetype::UrbanTown)*.1);
         FERCellWorld World;FString Error;
         const bool Built=World.Build(L.Panels,FERCellSettings(),GetDefault<UERBlockMaterialCatalog>(),Error);
