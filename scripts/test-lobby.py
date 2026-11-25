@@ -77,7 +77,7 @@ try:
     elif args.gallery:
         gallery = launch('gallery', ['-ERMenuGallery', '-windowed', '-ResX=1280', '-ResY=720', '-port=17949', '-ERDiscoveryPort=17950'])
         gallery.wait(timeout=150)
-        assert gallery.returncode == 0 and 'ER_MENU_GALLERY_COMPLETE' in log('gallery')
+        assert gallery.returncode == 0 and 'ER_MENU_GALLERY_COMPLETE result=PASS' in log('gallery')
         print('Metal menu gallery:', out / 'user-gallery/Saved/Screenshots/Menu')
     else:
         ports = ['-port=17941', '-ERDiscoveryPort=17942', '-nullrhi']

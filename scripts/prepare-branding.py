@@ -40,15 +40,10 @@ def mac_asset_catalog(icon):
 
 if __name__ == "__main__":
     save(resized("logo.png", (1024, 1024)), "Branding/logo.png", optimize=True)
-    save(resized("splash.png", (2560, 1441)).convert("RGB"),
-         "Branding/background.jpg", quality=92, optimize=True)
     icon = resized("icon.png", (1024, 1024))
     save(icon, "Branding/icon.png", optimize=True)
     save(icon, "Build/Mac/Application.icns")
     mac_asset_catalog(icon)
     save(icon, "Build/Windows/Application.ico",
          sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
-    splash = resized("splash.png", (1600, 900)).convert("RGB")
-    save(splash, "Content/Splash/Splash.png", optimize=True)
-    save(splash, "Content/Splash/EdSplash.png", optimize=True)
     save(resized("icon.png", (256, 256)), "Content/Splash/Icon.png", optimize=True)

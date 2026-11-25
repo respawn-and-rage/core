@@ -6,6 +6,7 @@
 #include "ERMatchGraph.h"
 #include "ERCharacter.h"
 #include "ERMenuPreview.h"
+#include "ERMenuScene.h"
 #include "ERInterfaceStyle.h"
 #include "ERMapCatalog.h"
 #include "ERProceduralMap.h"
@@ -179,7 +180,7 @@ TSharedRef<SWidget> Button(const FString& Label, TFunction<FReply()> Action, boo
 {
     if (!Main)
         return SNew(SButton).ContentPadding(FMargin(18, 10)).OnClicked_Lambda(MoveTemp(Action))[Text(Label, 25)];
-    // Keep the background artwork visible in every state. Text inherits the
+    // Keep the scene visible in every state. Text inherits the
     // button foreground, so hover/press no longer get masked by fixed white.
     static const FButtonStyle MainStyle = FButtonStyle(FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
         .SetNormalForeground(FLinearColor::White)
@@ -263,6 +264,14 @@ void AERPlayerController::ShowMenu(bool bShow)
     bPendingWindowInput = true;
     if (!bShow) { ApplyWindowInputMode(); return; }
     auto* GI = GetGameInstance<UERGameInstance>(); if (!GI) return;
+    const bool Main = IsMenuLevel();
+    const auto* Catalog = SkinCatalog ? SkinCatalog->GetDefaultObject<AERCharacter>() : nullptr;
+    if (Main && Catalog && !IsValid(MenuScene))
+    {
+        MenuScene = GetWorld()->SpawnActor<AERMenuScene>(FVector(0, 0, 10000), FRotator::ZeroRotator);
+        if (MenuScene) MenuScene->Build(*Catalog);
+    }
+    if (Main && IsValid(MenuScene) && GetViewTarget() != MenuScene) SetViewTarget(MenuScene);
     if (MenuPage == ERMatchGraph::MenuPage)
     {
         const auto BackButton = SNew(SButton).ContentPadding(FMargin(14, 3))
@@ -291,7 +300,6 @@ void AERPlayerController::ShowMenu(bool bShow)
         ApplyWindowInputMode();
         return;
     }
-    const bool Main = IsMenuLevel();
     const bool Lobby = bShowingLobby;
     if (Lobby) GI->LastError.Empty();
     const bool Home = MenuPage == 0 && !Lobby;
@@ -308,7 +316,6 @@ void AERPlayerController::ShowMenu(bool bShow)
     auto IntChoice = [&Field](const FString& Label, TArray<FString> Labels, int32* Value)
     { Choice(Field(), Label, Labels, [Value]() { return *Value; }, [Value](int32 I) { *Value = I; }); };
     TArray<FString> Counts; for (int32 I = 0; I <= 20; ++I) Counts.Add(FString::FromInt(I));
-    const auto* Catalog = SkinCatalog ? SkinCatalog->GetDefaultObject<AERCharacter>() : nullptr;
     if (Home)
     {
         if (Main)
@@ -921,9 +928,17 @@ void AERPlayerController::ShowMenu(bool bShow)
             }
         }
     }
-    static const FSlateDynamicImageBrush Background(FName(*FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Branding/background.jpg"))), FVector2D(2560,1441));
     auto Overlay = SNew(SOverlay);
-    if (Main) Overlay->AddSlot()[SNew(SScaleBox).Stretch(EStretch::ScaleToFill).Clipping(EWidgetClipping::ClipToBounds).Visibility(EVisibility::HitTestInvisible)[SNew(SImage).Image(&Background)]];
+    if (Main && Home)
+    {
+        static const FSlateDynamicImageBrush Logo(FName(*FPaths::ConvertRelativePathToFull(
+            FPaths::ProjectDir() / TEXT("Branding/logo.png"))), FVector2D(1024, 414));
+        Overlay->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(48, 28)
+        [
+            SNew(SBox).WidthOverride(380).HeightOverride(154).Visibility(EVisibility::HitTestInvisible)
+            [SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SImage).Image(&Logo)]]
+        ];
+    }
     if (Home)
         Overlay->AddSlot().Padding(24, 30, 70, 56)
         [

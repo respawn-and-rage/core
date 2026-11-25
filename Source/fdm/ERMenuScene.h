@@ -1,0 +1,30 @@
+#pragma once
+
+#include "Camera/CameraActor.h"
+#include "ERMenuScene.generated.h"
+
+// The menu owns this local camera and its set for the lifetime of L_MainMenu.
+UCLASS(Transient, NotBlueprintable)
+class AERMenuScene : public ACameraActor
+{
+    GENERATED_BODY()
+
+public:
+    AERMenuScene();
+    void Build(const class AERCharacter& Catalog);
+
+private:
+    enum class EStance { Standing, KneelingScoped, Prone, Kneeling };
+    void AddOperator(const struct FERTeamAppearance& Appearance, class UERWeaponData* Weapon,
+        FVector Position, EStance Stance, float BreathPhase, float BreathPeriod);
+    void AddProp(UStaticMesh* Geometry, UMaterialInterface* Material, FVector Position,
+        FVector Scale, float Yaw = 0);
+    void AddLight(FVector Position, FVector Aim, FLinearColor Color, float Lumens, float Cone, bool bShadows);
+
+    UPROPERTY() TObjectPtr<UStaticMesh> Cube;
+    UPROPERTY() TObjectPtr<UStaticMesh> Fence;
+    UPROPERTY() TObjectPtr<UMaterialInterface> FloorFinish;
+    UPROPERTY() TObjectPtr<UMaterialInterface> CoverFinish;
+    UPROPERTY() TObjectPtr<UMaterialInterface> WallFinish;
+    UPROPERTY() TObjectPtr<UMaterialInterface> LampLens;
+};

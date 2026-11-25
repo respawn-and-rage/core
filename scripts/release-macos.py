@@ -154,7 +154,7 @@ def check_build(args, test):
         run([runtimes[0], '--info'])
 
     def branding():
-        for relative in ('Branding/background.jpg', 'Branding/icon.png', 'Branding/Credits.txt',
+        for relative in ('Branding/logo.png', 'Branding/icon.png', 'Branding/Credits.txt',
                          'Branding/Fonts/Teko/Fonts/Teko-SemiBold.ttf',
                          'Branding/Fonts/Teko/ThirdPartyLicenses/Teko-OFL.txt', 'Branding/Fonts/Teko/CREDITS.txt',
                          'Build/Mac/Resources/Info.Template.plist', 'Build/Mac/Application.icns'):

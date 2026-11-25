@@ -4,7 +4,10 @@
 #include "ERPlayerController.h"
 #include "ERCharacter.h"
 #include "ERMatch.h"
+#include "ERMenuScene.h"
+#include "ERPostureMesh.h"
 #include "ERSkull.h"
+#include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "ERMapCatalog.h"
@@ -29,6 +32,54 @@ void AERLobbyProbe::Check(bool Value, const TCHAR* Label)
     Failed |= !Value;
     UE_LOG(LogTemp, Display, TEXT("ER_LOBBY_%s %s"), Value ? TEXT("PASS") : TEXT("FAIL"), Label);
 }
+void AERLobbyProbe::SampleMenuScene(const AERPlayerController& PC)
+{
+    auto* Scene = Cast<AERMenuScene>(PC.GetViewTarget());
+    Check(Scene && (!GalleryScene.IsValid() || GalleryScene.Get() == Scene), TEXT("menu_scene_persists_across_pages"));
+    GalleryStillOperators.Reset();
+    if (!Scene) return;
+    GalleryScene = Scene;
+    TInlineComponentArray<UERPostureMesh*> Operators(Scene);
+    TSet<const USkeletalMesh*> WeaponMeshes;
+    int32 Kneeling = 0, Scoped = 0, Prone = 0, AimingAtCamera = 0;
+    const FVector CameraPosition = Scene->GetCameraComponent()->GetComponentLocation();
+    for (auto* OperatorMesh : Operators)
+    {
+        Kneeling += OperatorMesh->bPreviewKneeling ? 1 : 0;
+        Prone += OperatorMesh->bPreviewProne ? 1 : 0;
+        if (OperatorMesh->bPreviewScoped && OperatorMesh->bPreviewKneeling &&
+            OperatorMesh->PreviewWeapon && OperatorMesh->PreviewWeapon->ScopeMode == 2)
+            ++Scoped;
+        if (OperatorMesh->PreviewBreathPeriod > 0 && OperatorMesh->DoesSocketExist(TEXT("spine_02")))
+            GalleryStillOperators.Add(OperatorMesh,
+                OperatorMesh->GetSocketTransform(TEXT("spine_02"), RTS_Component).GetRotation());
+        for (const auto& Part : OperatorMesh->GetAttachChildren())
+            if (const auto* WeaponPart = Cast<USkeletalMeshComponent>(Part.Get());
+                WeaponPart && WeaponPart->GetAttachSocketName() == TEXT("ER_Palm_R") && WeaponPart->GetSkeletalMeshAsset())
+            {
+                WeaponMeshes.Add(WeaponPart->GetSkeletalMeshAsset());
+                const FVector TowardCamera = (CameraPosition - WeaponPart->GetComponentLocation()).GetSafeNormal();
+                if (FVector::DotProduct(WeaponPart->GetForwardVector(), TowardCamera) > .995)
+                    ++AimingAtCamera;
+            }
+    }
+    Check(GalleryStillOperators.Num() == 4, TEXT("menu_four_breathing_operators"));
+    Check(WeaponMeshes.Num() == 4, TEXT("menu_four_distinct_weapon_meshes"));
+    Check(Kneeling == 2 && Scoped == 1 && Prone == 1, TEXT("menu_standing_kneeling_scoped_and_prone"));
+    Check(AimingAtCamera == 4, TEXT("menu_all_weapons_aim_at_camera"));
+}
+
+void AERLobbyProbe::CheckMenuSceneMotion()
+{
+    for (auto It = GalleryStillOperators.CreateIterator(); It; ++It)
+    {
+        const auto* OperatorMesh = It.Key().Get();
+        if (OperatorMesh && It.Value().AngularDistance(
+            OperatorMesh->GetSocketTransform(TEXT("spine_02"), RTS_Component).GetRotation()) > FMath::DegreesToRadians(.15))
+            It.RemoveCurrent();
+    }
+}
+
 void AERLobbyProbe::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
@@ -145,24 +196,43 @@ void AERLobbyProbe::Tick(float DeltaTime)
         if (GalleryTime < 3) return;
         if (GetNetMode() == NM_ListenServer)
         {
-            if (Phase == 0) { PC->ERMenu(0); Phase = 1; Deadline = GalleryTime + 3; }
-            else if (Phase == 1 && GalleryTime > Deadline)
-            { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Screenshots/Menu/lobby.png"), true, false); Phase = 2; Deadline = GalleryTime + 2; }
-            else if (Phase == 2 && GalleryTime > Deadline) { UE_LOG(LogTemp, Display, TEXT("ER_MENU_GALLERY_COMPLETE")); FPlatformMisc::RequestExit(false); }
+            if (Phase == 0) { PC->ERMenu(0); SampleMenuScene(*PC); Phase = 1; Deadline = GalleryTime + 3; }
+            else if (Phase == 1)
+            {
+                CheckMenuSceneMotion();
+                if (GalleryTime > Deadline)
+                {
+                    Check(GalleryStillOperators.IsEmpty(), TEXT("menu_breathing_during_lobby"));
+                    FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Screenshots/Menu/lobby.png"), true, false);
+                    Phase = 2; Deadline = GalleryTime + 2;
+                }
+            }
+            else if (Phase == 2 && GalleryTime > Deadline)
+            {
+                UE_LOG(LogTemp, Display, TEXT("ER_MENU_GALLERY_COMPLETE result=%s"), Failed ? TEXT("FAIL") : TEXT("PASS"));
+                FPlatformMisc::RequestExitWithStatus(false, Failed ? 1 : 0);
+            }
             return;
         }
         static const int32 Pages[] = {0, 7, 1, 2, 4, 5, 6, 3};
         static const TCHAR* Names[] = {TEXT("home"),TEXT("credits"),TEXT("offline"),TEXT("server"),TEXT("setup"),TEXT("character"),TEXT("equipment"),TEXT("search")};
         const int32 Index = Phase / 2;
-        if (Index >= UE_ARRAY_COUNT(Pages)) { GI->CancelLANSearch(); GI->StartLANServer(); return; }
+        if (Index >= UE_ARRAY_COUNT(Pages))
+        {
+            if (Failed) { FPlatformMisc::RequestExitWithStatus(false, 1); return; }
+            GI->CancelLANSearch(); GI->StartLANServer(); return;
+        }
         if (Phase % 2 == 0 && GalleryTime >= Deadline)
         {
             if (Pages[Index] == 2) GI->AlphaBots = GI->OmegaBots = 0;
             if (Pages[Index] == 3) GI->FindLANServer();
-            PC->ERMenu(Pages[Index]); ++Phase; Deadline = GalleryTime + 3;
+            PC->ERMenu(Pages[Index]); SampleMenuScene(*PC); ++Phase; Deadline = GalleryTime + 3;
         }
-        else if (Phase % 2 == 1 && GalleryTime >= Deadline)
+        else if (Phase % 2 == 1)
         {
+            CheckMenuSceneMotion();
+            if (GalleryTime < Deadline) return;
+            Check(GalleryStillOperators.IsEmpty(), TEXT("menu_breathing_during_page"));
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / (FString(TEXT("Screenshots/Menu/")) + Names[Index] + TEXT(".png")), true, false);
             ++Phase; Deadline = GalleryTime + 1;
         }

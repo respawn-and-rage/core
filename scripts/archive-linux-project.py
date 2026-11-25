@@ -103,7 +103,7 @@ def main():
         commit_date = subprocess.check_output(['git', '-C', str(project), 'show', '-s', '--format=%cI', 'HEAD'], text=True).strip()
         add_bytes('Build/SourceCommitDate.txt', commit_date + '\n')
         add_bytes('Build/ExternalPlugins.json', json.dumps(manifest, indent=2) + '\n')
-        for name in ('background.jpg', 'icon.png', 'Credits.txt'):
+        for name in ('logo.png', 'icon.png', 'Credits.txt'):
             archive.add(project / 'Branding' / name, arcname='Branding/' + name)
         archive.add(project / 'Branding/Fonts', arcname='Branding/Fonts', filter=source_only)
         for plugin in plugins:

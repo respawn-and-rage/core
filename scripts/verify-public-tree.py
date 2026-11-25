@@ -65,20 +65,20 @@ PUBLIC_BRANDING = {
     'Branding/Fonts/Teko/Fonts/Teko-Variable.ttf': 'd1321889f262bbbff632e7976349853399cd097b6f382d4b19790c915c13c1ae',
     'Branding/Originals/icon.png': '02af44bd47fd2183c5a48135377c0fb912d8ccdc012b5dfcc8b5bd1aca5736d5',
     'Branding/Originals/logo.png': 'c59c323dd69b356a575331386155e3e597e8174d2a3b630246cb49047012ebdf',
-    'Branding/Originals/splash.png': '205a1e94c9be875585c24494a968e2bafb5753d419f487392a45bc8f9dca6828',
-    'Branding/background.jpg': 'b08ac4f5e52748f2a22f53cf28dfcdeee63fb1efef3704ce9cb6f4c192d047b3',
     'Branding/icon.png': '10320d04e40b2685e42e012586f23189a729a9dc34c425fd590492d58c2126d5',
     'Branding/logo.png': '1abb569b4498bad262d43523c638d1d2355e8e847b2af1fea15ed577088446a2',
     'Build/Mac/Application.icns': '2b24c5fc260ecb241ec2c4a67c3ac0779f77110f3db6ca7aa2573853bdf079c7',
     'Build/Windows/Application.ico': '2629e2aa33d8408b7bcdbe154a6dd76bab2bfd2b97b8899fd52456590eb6e3a3',
-    'Content/Splash/EdSplash.png': '2ee026ee51b2a4fd771e31f9440c4051c5240521fab56a316553a7d5733d1d06',
     'Content/Splash/Icon.png': '1a6386df237dfebda6c7ca6daf0a9cf7b4d925e2f4e7a8e3231d7f10eea618a8',
-    'Content/Splash/Splash.png': '2ee026ee51b2a4fd771e31f9440c4051c5240521fab56a316553a7d5733d1d06',
 }
 
-# The verifier audits all history. Keep reviewed older bytes accepted as well
-# as the current plist, which adds the local-network usage description.
+# The verifier audits all history. Keep reviewed bytes for retired branding
+# and earlier versions of current files.
 PUBLIC_BRANDING_HISTORY = {
+    'Content/Splash/Splash.png': {'2ee026ee51b2a4fd771e31f9440c4051c5240521fab56a316553a7d5733d1d06'},
+    'Content/Splash/EdSplash.png': {'2ee026ee51b2a4fd771e31f9440c4051c5240521fab56a316553a7d5733d1d06'},
+    'Branding/background.jpg': {'b08ac4f5e52748f2a22f53cf28dfcdeee63fb1efef3704ce9cb6f4c192d047b3'},
+    'Branding/Originals/splash.png': {'205a1e94c9be875585c24494a968e2bafb5753d419f487392a45bc8f9dca6828'},
     'Build/Mac/Resources/Info.Template.plist': {
         '62d6341c5d79a25e70b46413ecffeed4b4aa457869129adbaaeda01c43f4798a',
     },
@@ -129,11 +129,13 @@ def verify(root):
                     path = Path(name)
                     if mode == '160000' and name in SUBMODULES:
                         continue
-                    if name in PUBLIC_BRANDING and kind == 'blob' and mode == '100644':
+                    if (name in PUBLIC_BRANDING or name in PUBLIC_BRANDING_HISTORY) and kind == 'blob' and mode == '100644':
                         if oid not in facts:
                             facts[oid] = read_blob_facts(batch, oid)
                         digest, is_binary = facts[oid]
-                        approved_hashes = {PUBLIC_BRANDING[name]} | PUBLIC_BRANDING_HISTORY.get(name, set())
+                        approved_hashes = PUBLIC_BRANDING_HISTORY.get(name, set())
+                        if name in PUBLIC_BRANDING:
+                            approved_hashes = approved_hashes | {PUBLIC_BRANDING[name]}
                         if digest not in approved_hashes:
                             failures.append(revision[:8] + ': unapproved branding content ' + name)
                         count += 1

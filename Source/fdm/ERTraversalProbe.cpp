@@ -112,7 +112,12 @@ void AERTraversalProbe::Tick(float Delta)
         if(Phase==4)
         {
             if(Previous<.3f && Time>=.3f)Input(PC,EKeys::W,IE_Pressed);
-            if(M->IsOnLadder() && !Sent){Input(PC,EKeys::W,IE_Released);Input(PC,EKeys::S,IE_Pressed);Sent=true;}
+            if (M->IsOnLadder() && !Sent)
+            {
+                PC->SetControlRotation(FRotator(-45, 0, 0));
+                Sent = true;
+            }
+            if (Sent && !M->IsOnLadder()) Input(PC, EKeys::W, IE_Released);
         }
         if(Phase==5 && Previous<.5f && Time>=.5f){Input(PC,EKeys::SpaceBar,IE_Pressed);Input(PC,EKeys::SpaceBar,IE_Released);}
         if(Phase==2 || Phase==3)
@@ -220,7 +225,7 @@ void AERTraversalProbe::Tick(float Delta)
     {
         Check(SawLadder && FMath::IsNearlyEqual(PeakSpeed,ERServer::Get(GetWorld(),Phase==2?FName("Move.LadderLight"):FName("Move.LadderHeavy"))/.036f,3) && Client->GetActorLocation().Z>4400 && !Client->IsWeaponStowed(),TEXT("server validated climb, speed and roof exit"));Next();
     }
-    else if(Phase==4 && Time>4){Check(SawLadder && Client->GetActorLocation().Z<4110,TEXT("descend from roof to ground"));Next();}
+    else if(Phase==4 && Time>4){Check(SawLadder && Client->GetActorLocation().Z<4110,TEXT("look down and move forward to descend from roof to ground"));Next();}
     else if(Phase==5 && Time>2){Check(SawFall && !M->IsOnLadder() && !Client->IsWeaponStowed(),TEXT("Space detaches and restores weapon"));Next();}
     else if(Phase==6)
     {

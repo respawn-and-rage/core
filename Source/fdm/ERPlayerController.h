@@ -248,6 +248,7 @@ private:
     bool bShowingLobby = false;
     void OpenMenuPage(int32 Page);
     bool IsInLobby() const;
+    UPROPERTY(Transient) TObjectPtr<class AERMenuScene> MenuScene;
     UPROPERTY(Transient) TObjectPtr<class AERMenuPreview> MenuPreview;
     TSharedPtr<struct FSlateBrush> PreviewBrush;
     UPROPERTY(Transient) TObjectPtr<class UAudioComponent> MenuMusicComponent;

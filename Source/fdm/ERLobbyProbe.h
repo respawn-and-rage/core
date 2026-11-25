@@ -13,6 +13,10 @@ private:
     int32 Phase = 0;
     double Deadline = 0;
     bool Failed = false;
+    TWeakObjectPtr<class AERMenuScene> GalleryScene;
+    TMap<TWeakObjectPtr<class UERPostureMesh>, FQuat> GalleryStillOperators;
+    void SampleMenuScene(const class AERPlayerController& PC);
+    void CheckMenuSceneMotion();
     void Check(bool Value, const TCHAR* Label);
     bool TickSkullHunt(class AERPlayerController& PC, const class AERGameState& State, double Now);
 };

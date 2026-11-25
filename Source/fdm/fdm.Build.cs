@@ -4,7 +4,7 @@ public class fdm : ModuleRules
     public fdm(ReadOnlyTargetRules Target) : base(Target)
     {
         // Slate and the native Dock icon read these loose files at runtime.
-        RuntimeDependencies.Add("$(ProjectDir)/Branding/background.jpg", StagedFileType.NonUFS);
+        RuntimeDependencies.Add("$(ProjectDir)/Branding/logo.png", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/Branding/icon.png", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/Branding/Credits.txt", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/Build/GameVersion.txt", StagedFileType.NonUFS);

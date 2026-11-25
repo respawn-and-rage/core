@@ -31,7 +31,7 @@ class DesktopWorkspaceTests(unittest.TestCase):
         for name in ('RespawnAndRage.uproject', 'Source/game.cpp', 'Config/DefaultGame.ini',
                      'Build/GameVersion.txt', 'scripts/stamp-build-version.py', 'scripts/export-match-stats.py',
                      'Content/map.uasset',
-                     'Branding/icon.png', 'Branding/background.jpg', 'Branding/Credits.txt',
+                     'Branding/icon.png', 'Branding/logo.png', 'Branding/Credits.txt',
                      'Branding/Fonts/Teko/Fonts/Teko-SemiBold.ttf'):
             path = project / name
             path.parent.mkdir(parents=True, exist_ok=True)

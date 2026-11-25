@@ -20,6 +20,7 @@
 #include "Slate/SlateViewportProvider.h"
 #include "Widgets/SViewport.h"
 #include "ERMenuPreview.h"
+#include "ERMenuScene.h"
 #include "Containers/Ticker.h"
 #include "ERMapCatalog.h"
 #include "EROutdoorBackdrop.h"
@@ -506,6 +507,7 @@ void AERPlayerController::EndPlay(const EEndPlayReason::Type Reason)
     if (MenuWidget.IsValid() && GetWorld() && GetWorld()->GetGameViewport()) GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(MenuWidget.ToSharedRef());
     if (FrameRateWidget.IsValid() && GetWorld() && GetWorld()->GetGameViewport()) GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(FrameRateWidget.ToSharedRef());
     FrameRateWidget.Reset(); DisplaySizeSelector.Reset();
+    if (MenuScene) { MenuScene->Destroy(); MenuScene = nullptr; }
     if (MenuPreview) { MenuPreview->Destroy(); MenuPreview = nullptr; }
     PreviewBrush.Reset();
     if (ULocalPlayer* LP = GetLocalPlayer())
@@ -865,9 +867,14 @@ void AERPlayerController::Move(const FInputActionValue& Value)
         PlayerCharacter->AddMovementInput(Movement->RockClimbInward,Axis.Y);
         return;
     }
-    if(auto* M=Cast<UERMovement>(PlayerCharacter->GetCharacterMovement());M->IsOnLadder())
+    if (Movement->IsOnLadder())
     {
-        if(auto* L=M->FindLadder())PlayerCharacter->AddMovementInput(-L->GetActorForwardVector(),Axis.Y);
+        if (const auto* Ladder = Movement->FindLadder())
+        {
+            const bool bForwardWhileLookingDown = Axis.Y > 0 && FRotator::NormalizeAxis(GetControlRotation().Pitch) < 0;
+            const float ClimbInput = bForwardWhileLookingDown ? -Axis.Y : Axis.Y;
+            PlayerCharacter->AddMovementInput(-Ladder->GetActorForwardVector(), ClimbInput);
+        }
         return;
     }
     PlayerCharacter->AddMovementInput(Rotation.Vector(), Axis.Y);

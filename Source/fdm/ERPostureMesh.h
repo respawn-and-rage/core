@@ -39,6 +39,14 @@ public:
     // Optional local dressing-room inputs; gameplay characters always use their own state.
     UPROPERTY(Transient) TObjectPtr<class UERWeaponData> PreviewWeapon;
     UPROPERTY(Transient) FERTeamAppearance PreviewAppearance;
+    bool bPreviewKneeling = false;
+    bool bPreviewProne = false;
+    bool bPreviewScoped = false;
+    TOptional<FVector> PreviewAimTarget;
+    double PreviewFloorZ = 0;
+    FRotator PreviewAimRotation = FRotator::ZeroRotator;
+    float PreviewBreathPhase = 0;
+    float PreviewBreathPeriod = 0;
     FERShotHistory ShotHistory;
     float GetWorldAimBlend() const {return WorldAimBlend;}
 private:

@@ -28,6 +28,11 @@ Alpha or Omega emblem sits high and centered on the chest plate.
 
 - The world mesh uses the Unreal mannequin skeleton and rifle animation Blueprint.
   The loadout preview references its Manny walk directly.
+- A stationary, grounded operator with a firearm has a subtle breathing motion in the world
+  mesh. It fades as the player moves and is reduced while aiming with optics.
+  During sprint recovery, the breathing is faster and deeper, including
+  while walking, and returns to normal as stamina recovers.
+  Weapon grips and hit bodies follow the resulting pose.
 - First person uses a separate 6,344-triangle mesh with the fitted FPS skeleton,
   the existing camera frame and the glove grip post-process. Its mesh socket
   `ER_Palm_R` uses the hand-local frame authored for the knife and pistol.
@@ -57,6 +62,14 @@ Alpha or Omega emblem sits high and centered on the chest plate.
   above the floor and the live idle stands about .85cm taller than the clip. Standing
   and crouching have no terrain IK; prone has foot and elbow ground contact.
 
+## Main menu
+
+`ERMenuScene` stages four local Field Operators on `L_MainMenu`. They aim at the
+camera from standing, scoped kneeling, prone and unscoped kneeling poses. Each
+scene draws four distinct primary weapons. The scene plays
+the rifle idle in a loop and adds a separate upper-body breathing cycle to each
+operator. Navigating the menu keeps the scene and its animation running.
+
 ## Rebuild and verify
 
 Run `scripts/setup_field_operator_rig.py` to build the approved source rig.
@@ -75,7 +88,8 @@ in `scripts/field_operator_fps_frame.json`.
 `verify_runtime_characters.py` checks the saved catalogs, model bindings and
 protected packages. Use `test-team-skins.py` for visible teams and corpses,
 `test-target-skins.py` and `test-network.py --skins` for replication,
-`test-character-preview.py` for the menu, and `test-world-poses.py --prone --wall`
+`test-character-preview.py` for the loadout preview,
+`test-lobby.py --gallery` for the main menu scene and its breathing loops, and `test-world-poses.py --prone --wall`
 and `test-hit-fidelity.py` for world poses and sole contact.
 On Depot, launch with `-ERTeamGallery -ERCharacterShots -ERVestNamePreview`
 to capture short and long vest names in both team colors under `Saved/Testing`.

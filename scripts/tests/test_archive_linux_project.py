@@ -42,7 +42,7 @@ class LinuxPluginSnapshot(unittest.TestCase):
             descriptor = plugin / 'PCGEx.uplugin'
             descriptor.write_text(json.dumps({'Installed': True, 'VersionName': 'fixture'}))
             for name in ('scripts/stamp-build-version.py', 'scripts/export-match-stats.py',
-                         'scripts/stage-match-stats.py', 'Branding/icon.png', 'Branding/background.jpg',
+                         'scripts/stage-match-stats.py', 'Branding/icon.png', 'Branding/logo.png',
                          'Branding/Credits.txt', 'Branding/Fonts/Teko/ThirdPartyLicenses/Teko-OFL.txt',
                          'Branding/Fonts/Teko/Fonts/Teko-SemiBold.ttf'):
                 path = project / name

@@ -85,7 +85,7 @@ cannot hold the body up after its centre moves past the edge. The prone camera a
 viewpoint share the eye at the head end of the footprint. Weapon presentation checks are in [WEAPONS](WEAPONS.md).
 
 Ladders use custom movement mode 2 (1 is mantle, 3 is the ladder-to-roof transition).
-W/S climbs, Space detaches. Pistols, knives and hand grenades stay usable; other
+W climbs or descends when looking down. S descends, and Space detaches. Pistols, knives and hand grenades stay usable; other
 weapons stow when their forward reach meets a nearby usable ladder, allowing
 the approach before attachment, and return once clear of the ladder. Walls in front of
 the ladder prevent this approach stow. Rungs must physically survive. On entry,

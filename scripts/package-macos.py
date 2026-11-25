@@ -122,7 +122,7 @@ else:
         descriptor.write_text(json.dumps(data, indent=2) + '\n')
     branding = snapshot / 'Branding'
     branding.mkdir(exist_ok=True)
-    for name in ('background.jpg', 'icon.png', 'Credits.txt'):
+    for name in ('logo.png', 'icon.png', 'Credits.txt'):
         (copy_file if use_clones else shutil.copy2)(project / 'Branding' / name, branding / name)
     shutil.copytree(project / 'Branding/Fonts', branding / 'Fonts',
                     copy_function=copy_file if use_clones else shutil.copy2)

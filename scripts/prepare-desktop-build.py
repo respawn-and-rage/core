@@ -38,7 +38,7 @@ def prepare(project, engine, destination):
             shutil.copytree(project / folder, destination / folder, ignore=ignore)
     branding = destination / 'Branding'
     branding.mkdir()
-    for name in ('background.jpg', 'icon.png', 'Credits.txt'):
+    for name in ('logo.png', 'icon.png', 'Credits.txt'):
         shutil.copy2(project / 'Branding' / name, branding / name)
     shutil.copytree(project / 'Branding/Fonts', branding / 'Fonts', ignore=ignore)
     (destination / 'scripts').mkdir()
