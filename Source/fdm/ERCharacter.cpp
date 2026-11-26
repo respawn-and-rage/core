@@ -1549,6 +1549,15 @@ void AERCharacter::ServerStopFire_Implementation()
     if (bQueuedFireStart) bQueuedFireStop = true;
     else if (Weapon) Weapon->StopFire();
 }
+void AERCharacter::ServerStartOverheadThrow_Implementation()
+{
+    if (bNetworkReady && !Health->bDead && Weapon && !Cast<UERMovement>(GetCharacterMovement())->bHighClimb)
+        Weapon->StartOverheadThrow();
+}
+void AERCharacter::ServerStopOverheadThrow_Implementation()
+{
+    if (Weapon) Weapon->StopOverheadThrow();
+}
 void AERCharacter::ServerReload_Implementation() { if (!Health->bDead && Weapon && !Weapon->bPlacingClaymore && !Cast<UERMovement>(GetCharacterMovement())->bHighClimb) Weapon->Reload(); }
 bool AERCharacter::UsesReferenceArsenal() const
 {

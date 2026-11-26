@@ -14,7 +14,15 @@ identifiers. A corpse keeps the team and role worn at death.
 
 The runtime assets live under `/Game/EclipseRecoil/Characters/Teams/FieldOperator`.
 Only the camouflage and helmet cover receive the blue Alpha or orange Omega tint.
-The approved world LODs have 28,380, 17,595, 9,081 and 3,973 render triangles.
+The field jacket and both sleeves are one welded garment with a rounded, sloping
+shoulder and fitted upper sleeves. Along the upper arm, each shoulder cap hands over
+from the clavicle and spine to the upper arm: the underside early, at the armpit, the
+top late, so a raised arm does not lift the sleeve head above the shoulder line. The plate
+carrier, its straps and keepers take the torso and clavicle weights of the garment
+beneath them, so the layers deform together; carrier panels that nearly coincided
+with the jacket sit just above it, and the straps lie on the shoulder. Jacket faces hidden on every side by the carrier,
+collar, belt or trousers are removed.
+The approved world LODs have 29,321, 18,179, 9,382 and 4,104 render triangles.
 Unreal selects them by projected size. Head, hands and fingers receive extra
 weight during mesh reduction.
 
@@ -72,10 +80,14 @@ operator. Navigating the menu keeps the scene and its animation running.
 
 ## Rebuild and verify
 
-Run `scripts/setup_field_operator_rig.py` to build the approved source rig.
+`merge_upper_garment.py`, beside the private rig sources in
+`SourceAssets/FieldOperatorRig`, builds `MannySkinMerged_LOD0.json.gz` from the
+approved `MannySkinArms_LOD0.json.gz` in Blender 3.6 (background, arguments after `--`).
+Run `scripts/setup_field_operator_rig.py` to build the approved source rig from it.
 `scripts/setup_field_operator_catalog.py` installs the runtime geometry, team
-materials, grip sockets, grounded feet and catalog defaults. It backs up the
-owned packages before writing them. Run `scripts/setup_vest_emblems.py` in
+materials, grip sockets, grounded feet and catalog defaults. When the source rig
+changes it updates `SK_FieldOperator` in place, then rebuilds its LODs, ragdoll and
+palm sockets. It backs up the owned packages before writing them. Run `scripts/setup_vest_emblems.py` in
 Unreal Editor to install the chest materials and assign both logos on the
 character Blueprint.
 

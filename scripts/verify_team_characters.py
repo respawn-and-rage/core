@@ -8,7 +8,7 @@ arms = A.load_asset(root+'SK_FieldOperator_Forearms')
 assert body.physics_asset == A.load_asset(root+'PA_FieldOperator')
 assert all(body.find_socket(n) for n in ('HandGrip_R','HandGrip_L','ER_Palm_R','ER_Palm_L'))
 assert u.SkeletalMeshEditorSubsystem.get_lod_count(body)==4
-for i,n in enumerate((28380,17595,9081,3973)):
+for i,n in enumerate((29321,18179,9382,4104)):
     mesh = u.DynamicMesh()
     _,result = u.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(body,mesh,
         u.GeometryScriptCopyMeshFromAssetOptions(),u.GeometryScriptMeshReadLOD(lod_type=u.GeometryScriptLODType.RENDER_DATA,lod_index=i))

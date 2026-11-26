@@ -123,7 +123,8 @@ Scales: Pistol .92, SMG .92, Shotgun .90, Assault 1.0, Carbine .95, Sniper .78, 
 
 Long guns: stock passes under the upper arm at half shoulder span minus 1cm; chest 30°
 neutral / 15° ADS plus clavicles 25° / 30°, neck counterturned; two-hand bounded IK on all
-20 skins. Left palm on the guard underside, wrist yaw 60° toward the muzzle, palm normal +Z.
+20 skins, with the elbows bending low and close to the body. Left palm on the guard underside,
+wrist yaw 60° toward the muzzle, palm normal +Z.
 The Launcher instead seats the left palm on the left flank of its vertical foregrip, facing it,
 with the fingers leading across the front. The left forearm must align with the palm's long axis. `FERTeamAppearance.
 WorldSupportPalmOffsetCm` is a per-skin correction.

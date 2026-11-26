@@ -64,6 +64,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERHandThrowTest,"EclipseRecoil.Weapons.HandThr
 bool FERHandThrowTest::RunTest(const FString&)
 {
     const FVector Standing=ERGrenadeBallistics::Throw(FRotator::ZeroRotator,880,1.2,FVector::ZeroVector);
+    const FVector Underhand=ERGrenadeBallistics::Throw(FRotator::ZeroRotator,880,1.2,FVector::ZeroVector,false);
+    TestTrue(TEXT("underhand throw uses half of the overarm speed"),Underhand.Equals(Standing*.5f,.01));
     auto Original=[](float Pitch)
     {
         FVector V=(FRotator(Pitch,0,0).Vector()+FVector(0,0,.35f)).GetSafeNormal()*880.f;

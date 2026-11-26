@@ -84,7 +84,8 @@ make_materials()
 manny=A.load_asset(donor_path)
 skeleton=manny.skeleton
 body=existing(body_path)
-skin_file=source/'MannySkinArms_LOD0.json.gz'
+# Jacket and sleeves are one welded garment; see merge_upper_garment.py beside the source files.
+skin_file=source/'MannySkinMerged_LOD0.json.gz'
 skin_revision=sha(skin_file)
 def read_skin(path,bind_skeleton,glove_target=()):
     dm,names,weights=build_geometry(path,glove_target)
@@ -292,17 +293,18 @@ if rebuild_body_lods:
     body.set_editor_property('lod_settings',settings)
     assert u.SkeletalMeshEditorSubsystem.regenerate_lod(body,len(lod_profile),True,False)
 
+body_triangles=29321
 def count(mesh,lod=0):
     dm=u.DynamicMesh()
     res=u.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(mesh,dm,u.GeometryScriptCopyMeshFromAssetOptions(),u.GeometryScriptMeshReadLOD(lod_type=u.GeometryScriptLODType.RENDER_DATA,lod_index=lod))
     assert res[-1]==u.GeometryScriptOutcomePins.SUCCESS
     return dm.get_triangle_count()
 stats={m.get_name():count(m) for m in [body,arms]}
-assert stats[body.get_name()]==28380 and stats[arms.get_name()]==6344,stats
+assert stats[body.get_name()]==body_triangles and stats[arms.get_name()]==6344,stats
 assert u.SkeletalMeshEditorSubsystem.get_lod_count(body)==len(lod_profile)
 assert u.SkeletalMeshEditorSubsystem.get_lod_count(arms)==1
 lod_counts=[count(body,i) for i in range(len(lod_profile))]
-assert all(abs(n-28380*ratio)<40 for n,(ratio,_,_) in zip(lod_counts,lod_profile)),lod_counts
+assert all(abs(n-body_triangles*ratio)<40 for n,(ratio,_,_) in zip(lod_counts,lod_profile)),lod_counts
 if rebuild_body_lods:
     A.set_metadata_tag(body,'FieldOperatorLODHash',lod_revision)
     save(body)

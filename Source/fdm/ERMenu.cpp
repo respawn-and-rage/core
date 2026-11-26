@@ -251,7 +251,7 @@ void AERPlayerController::ShowMenu(bool bShow)
     if(bShow)if(auto* C=Cast<AERCharacter>(GetPawn()))C->SetFireInputHeld(false);
     if (!IsLocalController() || !GetWorld()->GetGameViewport()) return;
     ResetSprintInput(); LastCrouchTap = -1;
-    FireReleased(); WalkReleased(); CrouchReleased(); JumpReleased(); bShowScoreboard = false;
+    FireReleased(); ZoomReleased(); WalkReleased(); CrouchReleased(); JumpReleased(); bShowScoreboard = false;
     if (auto* C = Cast<AERCharacter>(GetPawn()); C && C->Weapon) C->Weapon->ServerClearScope();
     bShowingLobby = IsInLobby();
     bMenuOpen = bShow; bShowMouseCursor = bShow;

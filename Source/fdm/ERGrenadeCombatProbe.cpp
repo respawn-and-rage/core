@@ -26,22 +26,22 @@ void AERGrenadeProbe::TickCombat(float DeltaSeconds)
     const double Now=GetWorld()->GetTimeSeconds();
     auto* PC=Cast<AERPlayerController>(GetWorld()->GetFirstPlayerController());
     auto* Local=PC?Cast<AERCharacter>(PC->GetPawn()):nullptr;
-    auto Input=[PC](bool Down)
+    auto Input=[PC](bool Down,FKey Key=EKeys::LeftMouseButton)
     {
-        FInputKeyEventArgs Args;Args.Key=EKeys::LeftMouseButton;Args.Event=Down?IE_Pressed:IE_Released;
+        FInputKeyEventArgs Args;Args.Key=Key;Args.Event=Down?IE_Pressed:IE_Released;
         Args.AmountDepressed=Down?1:0;Args.EventTimestamp=FPlatformTime::Cycles64();PC->InputKey(Args);
     };
     if(!HasAuthority())
     {
         if(!Local || !Local->Weapon || Local->Inventory.Num()!=10) return;
         if(Phase==5 && SeenPhase!=5 && Local->Weapon==Local->Inventory[8])
-        { Input(true);SeenPhase=5; }
+        { Input(true,EKeys::RightMouseButton);SeenPhase=5; }
         if(Phase>=6 && Phase<=7 && Local->Weapon->bCookingGrenade && !bRemoteHeldLogged)
         {
             bRemoteHeldLogged=true;
             UE_LOG(LogTemp,Display,TEXT("ER_COOK_REMOTE_HELD hidden=%d bone=%d"),!Local->FirstPersonRifle->IsVisible(),Local->FirstPersonBody->IsBoneHiddenByName(TEXT("upperarm_r")));
         }
-        if(Phase==7 && SeenPhase!=7) { Input(false);SeenPhase=7; }
+        if(Phase==7 && SeenPhase!=7) { Input(false,EKeys::RightMouseButton);SeenPhase=7; }
         if(Phase>=8 && !Local->Weapon->bCookingGrenade && bRemoteHeldLogged && !bRemoteReleaseLogged)
         { bRemoteReleaseLogged=true;UE_LOG(LogTemp,Display,TEXT("ER_COOK_REMOTE_RELEASE")); }
         return;
@@ -101,11 +101,10 @@ void AERGrenadeProbe::TickCombat(float DeltaSeconds)
         {
             Check(FMath::IsNearlyEqual(OriginalFuseEnd,CookProjectile->FuseEndServerTime,.001),TEXT("release_does_not_restart_fuse"));
             const FVector Offset=CookProjectile->ReleasedFrom-Local->Camera->GetComponentLocation();
-            Check(FVector::DotProduct(Offset,FRotator(0,90,0).Vector())<0 && Offset.Z>=-5 && Offset.Z<=0,TEXT("throw_starts_just_above_shoulder_below_eye"));
-            Check(CookProjectile->ReleasedVelocity.Z>200,TEXT("overarm_throw_has_upward_ballistic_arc"));
+            Check(Offset.Z<=-30 && Offset.Z>=-40,TEXT("lmb_underhand_throw_starts_below_eye"));
             const FVector StandardThrow=FVector(0,1,.35f).GetSafeNormal()*1200.f;
-            Check(FMath::IsNearlyEqual(CookProjectile->ReleasedVelocity.Size2D(),StandardThrow.Size2D()*1.2f,1.f) &&
-                FMath::IsNearlyEqual(CookProjectile->ReleasedVelocity.Z,StandardThrow.Z,1.f),TEXT("level_aim_uses_standard_hand_throw_speed_and_arc"));
+            Check(FMath::IsNearlyEqual(CookProjectile->ReleasedVelocity.Size2D(),StandardThrow.Size2D()*1.2f*.5f,1.f) &&
+                FMath::IsNearlyEqual(CookProjectile->ReleasedVelocity.Z,StandardThrow.Z*.5f,1.f),TEXT("lmb_underhand_uses_half_hand_throw_speed"));
         }
         Capture(TEXT("Cook02_Released.png"));
         Advance(4,FMath::Max(.1,OriginalFuseEnd-Now+.5));
@@ -159,6 +158,11 @@ void AERGrenadeProbe::TickCombat(float DeltaSeconds)
     {
         Check(CookProjectile.IsValid() && !CookProjectile->bHeld && !CookWeapon->bCookingGrenade,TEXT("remote_release_launches_on_server"));
         Check(CookProjectile.IsValid() && FMath::IsNearlyEqual(OriginalFuseEnd,CookProjectile->FuseEndServerTime,.001),TEXT("remote_cook_preserves_deadline"));
+        if(CookProjectile.IsValid())
+        {
+            const FVector Offset=CookProjectile->ReleasedFrom-C->Camera->GetComponentLocation();
+            Check(Offset.Z>=-5 && Offset.Z<=0 && CookProjectile->ReleasedVelocity.Z>200,TEXT("rmb_overarm_throw_launches_overhead_at_full_speed"));
+        }
         Advance(8,FMath::Max(.1,OriginalFuseEnd-Now+.5));
     }
     else if(Phase==8)
@@ -231,7 +235,7 @@ void AERGrenadeProbe::TickCombat(float DeltaSeconds)
     {
         C->ServerSelectWeapon(4);Place(C,FVector(-250,0,11922.5));C->Health->ProtectionEndServerTime=0;
         auto* Data=DuplicateObject<UERWeaponData>(C->Weapon->Data,this);
-        Data->bUseWorksheetAccuracy=false; // This fixture deliberately requires an exact zero-spread ray.
+        Data->bUseWorksheetAccuracy=false;Data->bUseWorksheetRecoil=false; // This fixture deliberately requires an exact zero-spread ray.
         Data->StandingSpreadDegrees=Data->RunningSpreadDegrees=Data->AirborneSpreadDegrees=Data->MaxBloomDegrees=Data->BloomPerShotDegrees=0;
         Data->Damage=1;C->Weapon->Data=Data;C->Weapon->MagazineAmmo=20;
         const FTransform T(FRotator::ZeroRotator,FVector(0,0,12000));
@@ -253,9 +257,11 @@ void AERGrenadeProbe::TickCombat(float DeltaSeconds)
         auto* Holder=GetWorld()->SpawnActor<AERCharacter>(Local->GetClass(),FVector(0,500,12000),FRotator::ZeroRotator);
         ShotGrenadeHolder=Holder;Holder->InitializeLoadout(4);Place(Holder,FVector(0,500,12000));Holder->Health->ProtectionEndServerTime=0;
         Holder->ServerSelectWeapon(8);Holder->Weapon->Data=DuplicateObject<UERWeaponData>(Holder->Weapon->Data,this);Holder->Weapon->Data->Damage=0;
-        Holder->Weapon->StartFire();ShotGrenade=Holder->Weapon->CookedGrenade;
+        Holder->Weapon->StartOverheadThrow();ShotGrenade=Holder->Weapon->CookedGrenade;
         Check(ShotGrenade.IsValid() && ShotGrenade->bHeld,TEXT("armed_grenade_in_hand_has_query_target"));
-        Place(C,FVector(0,750,12000));Advance(15,.25f);
+        // Overarm, the raised forearm sits between the grenade and the holder's right side:
+        // shoot from behind, where the held grenade is the first thing on the muzzle line.
+        Place(C,FVector(-250,524,12000));Advance(15,.25f);
     }
     else if(Phase==15)
     {

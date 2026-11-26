@@ -213,8 +213,11 @@ public:
     void ApplyQueuedFire();
     bool bQueuedFireStart = false, bQueuedFireStop = false;
     void SetGrenadeInputHeld(bool bHeld);
+    bool IsGrenadeInputHeld() const { return bLocalGrenadeInputHeld; }
     float GrenadeThrowPoseBlend = 0;
     UFUNCTION(Server, Reliable) void ServerStopFire();
+    UFUNCTION(Server, Reliable) void ServerStartOverheadThrow();
+    UFUNCTION(Server, Reliable) void ServerStopOverheadThrow();
     UFUNCTION(Server, Reliable) void ServerReload();
     UFUNCTION(Server, Reliable) void ServerToggleWeaponLight();
     UFUNCTION(Server, Reliable) void ServerSelectWeapon(int32 Slot);

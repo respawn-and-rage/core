@@ -132,6 +132,7 @@ public:
     UPROPERTY(Replicated, BlueprintReadOnly) int32 ReserveAmmo = 90;
     UPROPERTY(Replicated, BlueprintReadOnly) bool bReloading = false;
     UPROPERTY(Replicated, BlueprintReadOnly) bool bCookingGrenade = false;
+    UPROPERTY(Replicated, BlueprintReadOnly) bool bThrowOverhead = true;
     UPROPERTY(Replicated) double GrenadeRecoveryEndServerTime = 0;
     UPROPERTY() TObjectPtr<class AERProjectile> CookedGrenade;
     static bool IsHandGrenade(EERPayload Kind);
@@ -197,6 +198,8 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     void StartFire();
     void StopFire();
+    void StartOverheadThrow();
+    void StopOverheadThrow();
     bool IsFiring() const {return bWantsFire;}
     void Reload();
     void Cancel();
@@ -219,7 +222,7 @@ private:
     void EndClaymorePlacement();
     void TryFire();
     void FinishReload();
-    void ArmGrenade();
+    void ArmGrenade(bool bOverhead = true);
     void ReleaseGrenade(bool bThrow);
 };
 
@@ -253,9 +256,12 @@ public:
     float BlastArmorRatio = 1.6f;
     float FuseDuration = 3.5f;
     UPROPERTY(ReplicatedUsing=OnRep_Held) bool bHeld = false;
+    UPROPERTY(Replicated) bool bHeldOverhead = true;
     UPROPERTY(Replicated) double FuseEndServerTime = 0;
     UFUNCTION() void OnRep_Held();
     void ReleaseHeld(const FVector& Position, const FVector& Velocity);
+    // Yaw-relative hand offset from the eye: overarm above the shoulder, underhand low at the hip.
+    static FVector ThrowHandOffset(bool bOverhead) { return bOverhead ? FVector(-14,24,-4) : FVector(12,22,-35); }
     static FVector SafeHandPosition(class AERCharacter* Character, bool bOverhead, const AActor* Ignore = nullptr);
     virtual float TakeDamage(float Amount, const FDamageEvent& Event, AController* DamageInstigator, AActor* Causer) override;
     bool HasDetonated() const { return bImpacted; }

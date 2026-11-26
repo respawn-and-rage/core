@@ -49,10 +49,33 @@ with ZipFile(backup,'w',ZIP_DEFLATED) as z:
             z.write(f, f.relative_to(root))
 A.make_directory(runtime)
 
-def owned_copy(source, target):
+def refresh_body(source, target):
+    """Carry a revised source mesh into the runtime copy in place, so its references hold."""
+    mesh = u.DynamicMesh()
+    read = u.GeometryScriptMeshReadLOD(lod_type=u.GeometryScriptLODType.SOURCE_MODEL, lod_index=0)
+    _,outcome = u.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(
+        source, mesh, u.GeometryScriptCopyMeshFromAssetOptions(), read)
+    assert outcome == u.GeometryScriptOutcomePins.SUCCESS, 'read '+source.get_path_name()
+    write = u.GeometryScriptCopyMeshToAssetOptions(replace_materials=False)
+    _,outcome = u.GeometryScript_AssetUtils.copy_mesh_to_skeletal_mesh(
+        mesh, target, write, u.GeometryScriptMeshWriteLOD(lod_index=0))
+    assert outcome == u.GeometryScriptOutcomePins.SUCCESS, 'write '+target.get_path_name()
+    lods = u.SkeletalMeshEditorSubsystem.get_lod_count(source)
+    assert target.get_editor_property('lod_settings') == source.get_editor_property('lod_settings')
+    assert u.SkeletalMeshEditorSubsystem.regenerate_lod(target, lods, True, False)
+    for bone in ('spine_04','upperarm_l','lowerarm_r','hand_l'):
+        assert u.ERCharacter.get_presentation_vertices(target, bone), bone+' lost its skin'
+    # Rebuild the ragdoll and palm sockets from the new geometry.
+    A.set_metadata_tag(target,'FieldOperatorPresentation','0')
+
+def owned_copy(source, target, refresh=None):
     if A.does_asset_exist(target):
         obj = load(target)
-        assert A.get_metadata_tag(obj,'FieldOperatorSource') == digest(source), target+' source revision differs'
+        if A.get_metadata_tag(obj,'FieldOperatorSource') != digest(source):
+            assert refresh, target+' source revision differs'
+            refresh(load(source), obj)
+            A.set_metadata_tag(obj,'FieldOperatorSource',digest(source))
+            save(obj)
         return obj
     obj = A.duplicate_asset(source, target)
     assert obj, target
@@ -60,7 +83,7 @@ def owned_copy(source, target):
     save(obj)
     return obj
 
-body = owned_copy(source_body, body_path)
+body = owned_copy(source_body, body_path, refresh_body)
 arms = owned_copy(source_arms, arms_path)
 # The authored knife and pistol grip transforms use this hand-local frame.
 frame = json.loads(Path(__file__).with_name('field_operator_fps_frame.json').read_text())

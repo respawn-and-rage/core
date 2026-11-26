@@ -38,7 +38,12 @@ catalog, and Apply affects the next spawn only. `?ERLegacyArsenal=1` and
   position; flight, collisions and fuse timing are simulated on the server.
 - Hand throw (`ERGrenadeBallistics`): `normalize(aim+Z*.35)*ProjectileSpeed`
   with horizontal ×1.2, scaled by `1+.2*clamp(pitch/45,-1,1)`, then character velocity
-  added. Origin is yaw-relative `(-14,24,-4)` from the eye, swept against cover.
+  added. Left mouse button cooks and throws underhand at 50% speed; right mouse button
+  cooks and throws overarm at full speed. The client sends only the mode; the server picks
+  speed and origin. Origins are yaw-relative from the eye (`AERProjectile::ThrowHandOffset`:
+  overarm `(-14,24,-4)`, underhand `(12,22,-35)`), swept against cover; the held grenade and
+  the world-mesh throwing arm follow the same point. The first-person right arm stays hidden
+  while cooking. Bots never select hand grenades.
   Set the base speed in m/s for HE and smoke under their respective categories in
   **Gameplay settings → Show advanced settings → Launch speed**, or use the
   [server rules](GAMEPLAY.md#server-settings).

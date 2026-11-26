@@ -882,7 +882,25 @@ void AERPlayerController::Move(const FInputActionValue& Value)
 }
 void AERPlayerController::ZoomPressed()
 {
-    if (!bMenuOpen) if (auto* C = Cast<AERCharacter>(GetPawn()); C && C->Weapon) C->Weapon->ServerCycleScope();
+    if (bMenuOpen || bBlockMapLoading) return;
+    if (auto* C = Cast<AERCharacter>(GetPawn()); C && C->Weapon)
+    {
+        if (C->Weapon->Data && AERWeapon::IsHandGrenade(C->Weapon->Data->Payload))
+        {
+            if (!C->IsGrenadeInputHeld()) C->SetGrenadeInputHeld(true);
+            C->ServerStartOverheadThrow();
+        }
+        else C->Weapon->ServerCycleScope();
+    }
+}
+void AERPlayerController::ZoomReleased()
+{
+    if (auto* C = Cast<AERCharacter>(GetPawn()); C && C->Weapon &&
+        C->Weapon->Data && AERWeapon::IsHandGrenade(C->Weapon->Data->Payload))
+    {
+        if (!(C->Weapon->bCookingGrenade && !C->Weapon->bThrowOverhead)) C->SetGrenadeInputHeld(false);
+        C->ServerStopOverheadThrow();
+    }
 }
 void AERPlayerController::Look(const FInputActionValue& Value)
 {
@@ -915,7 +933,15 @@ void AERPlayerController::FirePressed()
         PlayerCharacter->SetFireInputHeld(true);
     }
 }
-void AERPlayerController::FireReleased() { if (auto* PlayerCharacter = Cast<AERCharacter>(GetPawn())) { PlayerCharacter->SetGrenadeInputHeld(false);PlayerCharacter->SetFireInputHeld(false); } }
+void AERPlayerController::FireReleased()
+{
+    if (auto* PlayerCharacter = Cast<AERCharacter>(GetPawn()))
+    {
+        if (!(PlayerCharacter->Weapon && PlayerCharacter->Weapon->bCookingGrenade && PlayerCharacter->Weapon->bThrowOverhead))
+            PlayerCharacter->SetGrenadeInputHeld(false);
+        PlayerCharacter->SetFireInputHeld(false);
+    }
+}
 void AERPlayerController::JumpPressed()
 {
     if (bMenuOpen) return;

@@ -113,7 +113,8 @@ forward and crouch keys. The countdown guide, inventory and prone hint show the 
 Mouse smoothing is disabled in the project input settings. Mouse acceleration defaults
 to zero and can be adjusted in the menu. Saved mouse preferences are preserved.
 
-Defaults: WASD, mouse, left click fire, right click scope, Space jump/climb/respawn, Shift walk,
+Defaults: WASD, mouse, left click fire, right click scope (with a hand grenade: left click
+underhand throw at half speed, right click overarm throw; see [EQUIPMENT](EQUIPMENT.md)), Space jump/climb/respawn, Shift walk,
 double-tap W or hold E sprint, Ctrl/C crouch and prone, R reload, 1–8 / F / G / H or
 wheel select (the wheel has a 250ms quiet period), Tab scoreboard, Esc menu, P screenshots,
 X weapon flashlight. It starts on when a player spawns in a night match. The narrow

@@ -620,8 +620,9 @@ void UERPostureMesh::FinalizeBoneTransform()
                 const FQuat Rotation=Gun.GetRotation()*PalmRotation*Socket->GetSocketLocalTransform().GetRotation().Inverse();
                 const FVector Wrist=Gun.TransformPosition(Contact)-Rotation.RotateVector(Socket->RelativeLocation*Pose[Hand].GetScale3D());
                 const int32 Upper=Ref.FindBoneIndex(LeftHand ? TEXT("upperarm_l"):TEXT("upperarm_r")),Lower=Ref.FindBoneIndex(LeftHand ? TEXT("lowerarm_l"):TEXT("lowerarm_r"));
-                const float ElbowWidth=FMath::Lerp(.65f,LeftHand ? .23f : .48f,OpticalPose);
-                FVector Bend=(LeftHand ? -Right:Right)*ElbowWidth-Up*.8f;
+                // Elbows hang low and close in, as in a modern shooting stance, rather than winging out.
+                const float ElbowWidth=FMath::Lerp(.48f,LeftHand ? .18f : .32f,OpticalPose);
+                FVector Bend=(LeftHand ? -Right:Right)*ElbowWidth-Up;
                 if (SourcePistolPose)
                 {
                     const FVector SourceBend=LeftHand ? Data->WorldPistolLeftElbowPole : Data->WorldPistolRightElbowPole;
@@ -730,7 +731,8 @@ void UERPostureMesh::FinalizeBoneTransform()
         {
             const FTransform OldUpper=Pose[Upper],OldLower=Pose[Lower],OldHand=Pose[Hand];
             const FRotator Yaw(0,C->GetBaseAimRotation().Yaw,0);
-            const FVector TargetWorld=C->Camera->GetComponentLocation()+Yaw.RotateVector(FVector(-14,24,-4));
+            const FVector TargetWorld=C->Camera->GetComponentLocation()+
+                Yaw.RotateVector(AERProjectile::ThrowHandOffset(C->Weapon->bThrowOverhead));
             const FVector Target=GetComponentTransform().InverseTransformPosition(TargetWorld);
             const FVector Shoulder=Pose[Upper].GetLocation(),Elbow=Pose[Lower].GetLocation(),Wrist=Pose[Hand].GetLocation();
             const float A=FVector::Distance(Shoulder,Elbow),B=FVector::Distance(Elbow,Wrist);

@@ -336,8 +336,8 @@ void AERWeapon::StartFire()
     }
     if(IsHandGrenade(Tuned()->Payload))
     {
-        if(GetWorld()->GetTimeSeconds()<NextAllowedShotTime) return;
-        bWantsFire=true;ArmGrenade();return;
+        if(bCookingGrenade || GetWorld()->GetTimeSeconds()<NextAllowedShotTime) return;
+        bWantsFire=true;ArmGrenade(false);return;
     }
     bNewAccuracyBurst=true;
     bWantsFire = true; TryFire();
@@ -385,13 +385,24 @@ void AERWeapon::ClientEmptyTrigger_Implementation(USoundBase* Sound)
 void AERWeapon::StopFire()
 {
     bWantsFire=false;GetWorldTimerManager().ClearTimer(FireTimer);
-    if(bCookingGrenade) ReleaseGrenade(CanFight());
+    if(bCookingGrenade && !bThrowOverhead) ReleaseGrenade(CanFight());
 }
-void AERWeapon::ArmGrenade()
+void AERWeapon::StartOverheadThrow()
+{
+    if(!CanFight() || bReloading || bPlacingClaymore || bCookingGrenade || MagazineAmmo<=0 ||
+        !Data || !IsHandGrenade(Tuned()->Payload) || GetWorld()->GetTimeSeconds()<NextAllowedShotTime) return;
+    ArmGrenade(true);
+}
+void AERWeapon::StopOverheadThrow()
+{
+    if(bCookingGrenade && bThrowOverhead) ReleaseGrenade(CanFight());
+}
+void AERWeapon::ArmGrenade(bool bOverhead)
 {
     auto* Character=Cast<AERCharacter>(GetOwner());
     if(!Character || !ProjectileClass) { bWantsFire=false;return; }
-    const FTransform Transform(FRotator::ZeroRotator,AERProjectile::SafeHandPosition(Character,true));
+    bThrowOverhead=bOverhead;
+    const FTransform Transform(FRotator::ZeroRotator,AERProjectile::SafeHandPosition(Character,bOverhead));
     auto* P=GetWorld()->SpawnActorDeferred<AERProjectile>(ProjectileClass,Transform,this,Character,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
     if(!P) { bWantsFire=false;return; }
     P->DamageWeapon = Data->GetFName();
@@ -400,13 +411,13 @@ void AERWeapon::ArmGrenade()
     P->Payload=Tuned()->Payload;P->ThrownMesh=Tuned()->ProjectileMesh?Tuned()->ProjectileMesh:Tuned()->Mesh;
     P->Damage=Tuned()->Damage;P->ExplosionRadius=Tuned()->ExplosionRadius;P->ExplosionInnerRadius=Tuned()->ExplosionInnerRadius;P->BlockExplosion=Tuned()->BlockExplosion;
     P->BlastArmorRatio=ERWeaponBallistics::GrenadeArmorRatio(Tuned()->ArmorRatio);
-    P->FuseDuration=Tuned()->FuseDuration;P->bHeld=true;
+    P->FuseDuration=Tuned()->FuseDuration;P->bHeld=true;P->bHeldOverhead=bOverhead;
     P->Movement->InitialSpeed=0;P->Movement->MaxSpeed=10000.f;P->Movement->Velocity=FVector::ZeroVector;
     CookedGrenade=P;bCookingGrenade=true;--MagazineAmmo;++AuthorizedShotCount;
     const double Now=GetWorld()->GetTimeSeconds();
     NextAllowedShotTime=Now+Tuned()->ShotInterval;Character->Health->ProtectionEndServerTime=0;
     UGameplayStatics::FinishSpawningActor(P,Transform);ForceNetUpdate();Character->ForceNetUpdate();
-    UE_LOG(LogTemp,Display,TEXT("ER_GRENADE_ARM kind=%d fuse=%.2f ammo=%d"),int32(P->Payload),P->FuseDuration,MagazineAmmo);
+    UE_LOG(LogTemp,Display,TEXT("ER_GRENADE_ARM kind=%d overhead=%d fuse=%.2f ammo=%d"),int32(P->Payload),bOverhead,P->FuseDuration,MagazineAmmo);
 }
 void AERWeapon::ReleaseGrenade(bool bThrow)
 {
@@ -419,12 +430,13 @@ void AERWeapon::ReleaseGrenade(bool bThrow)
         FVector Position=P->GetActorLocation();
         if(Character)
         {
-            Position=AERProjectile::SafeHandPosition(Character,bThrow,P);
+            const bool bOverhead=bThrow && bThrowOverhead;
+            Position=AERProjectile::SafeHandPosition(Character,bOverhead,P);
             if(bThrow)
             {
                 // Aim pitch adjusts throw effort; inherit running and jumping momentum afterwards.
                 Velocity=ERGrenadeBallistics::Throw(Character->GetEffectiveAimRotation(),
-                    Tuned()->ProjectileSpeed,Tuned()->LaunchRangeMultiplier,Character->GetVelocity());
+                    Tuned()->ProjectileSpeed,Tuned()->LaunchRangeMultiplier,Character->GetVelocity(),bOverhead);
             }
             else Velocity=Character->GetVelocity()*.5f;
         }
@@ -707,7 +719,7 @@ void AERWeapon::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
     DOREPLIFETIME(AERWeapon, ScopeLevel);
     DOREPLIFETIME_CONDITION(AERWeapon, ScopeChangedServerTime, COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AERWeapon, LastScopeMotionServerTime, COND_OwnerOnly);
-    DOREPLIFETIME(AERWeapon,bCookingGrenade);DOREPLIFETIME(AERWeapon,GrenadeRecoveryEndServerTime);
+    DOREPLIFETIME(AERWeapon,bCookingGrenade);DOREPLIFETIME(AERWeapon,bThrowOverhead);DOREPLIFETIME(AERWeapon,GrenadeRecoveryEndServerTime);
 }
 AERProjectile::AERProjectile()
 {
@@ -828,7 +840,7 @@ FVector AERProjectile::SafeHandPosition(AERCharacter* Character,bool bOverhead,c
 {
     const FVector Eye=Character->Camera->GetComponentLocation();
     const FRotator Yaw(0,Character->GetBaseAimRotation().Yaw,0);
-    const FVector Wanted=Eye+(bOverhead?Yaw.RotateVector(FVector(-14,24,-4)):FVector(0,0,-35));
+    const FVector Wanted=Eye+Yaw.RotateVector(ThrowHandOffset(bOverhead));
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ERGrenadeHand),false,Character);
     if(Ignore) Query.AddIgnoredActor(Ignore);
     for(const auto& Item:Character->Inventory) if(Item) Query.AddIgnoredActor(Item);
@@ -894,7 +906,7 @@ void AERProjectile::Tick(float DeltaSeconds)
     {
         auto* Character=Cast<AERCharacter>(GetInstigator());
         if(!Character || Character->Health->bDead) ReleaseHeld(GetActorLocation(),FVector::ZeroVector);
-        else SetActorLocation(SafeHandPosition(Character,true,this),false,nullptr,ETeleportType::TeleportPhysics);
+        else SetActorLocation(SafeHandPosition(Character,bHeldOverhead,this),false,nullptr,ETeleportType::TeleportPhysics);
         PreviousSmokePosition=GetActorLocation();
         return;
     }
@@ -936,7 +948,7 @@ void AERProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AERProjectile, Payload); DOREPLIFETIME(AERProjectile, ThrownMesh);
-    DOREPLIFETIME(AERProjectile,bHeld);DOREPLIFETIME(AERProjectile,FuseEndServerTime);
+    DOREPLIFETIME(AERProjectile,bHeld);DOREPLIFETIME(AERProjectile,bHeldOverhead);DOREPLIFETIME(AERProjectile,FuseEndServerTime);
 }
 float AERProjectile::TakeDamage(float Amount,const FDamageEvent& Event,AController* DamageInstigator,AActor* Causer)
 {

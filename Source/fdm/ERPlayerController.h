@@ -355,7 +355,7 @@ private:
     void NextWeapon();
     void PreviousWeapon();
     void ZoomPressed();
-    void ZoomReleased() {}
+    void ZoomReleased();
 };
 
 UCLASS()
