@@ -606,6 +606,27 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                             TestTrue(TEXT("each canal reach is wet"),Map->WaterDepthAt(FMath::Lerp(A,B,Fraction)-FVector(0,0,100))>20);
                     }
                 }
+                for(const FVector& Mouth:{Channel[0],Channel.Last()})
+                {
+                    const auto* Reach=L.PoolWater.FindByPredicate([&](const FBox& Box)
+                    {
+                        return Box.IsInsideXY(Mouth);
+                    });
+                    if(!TestNotNull(TEXT("terminal canal reach"),Reach))continue;
+                    const double Side=FMath::Sign(Mouth.X),EndX=Side<0 ? Reach->Min.X:Reach->Max.X;
+                    for(double Fraction:{.04,.5,.96})
+                    {
+                        const double AtY=FMath::Lerp(Reach->Min.Y,Reach->Max.Y,Fraction);
+                        const FVector Start(Mouth.X,AtY,55),Beyond(EndX+Side*40,AtY,55);
+                        if(TestTrue(TEXT("wet reach ends against solid masonry"),World->LineTraceSingleByChannel(Hit,Start,Beyond,ECC_Visibility,Q)))
+                        {
+                            TestTrue(TEXT("water reaches the back wall across the full mouth"),
+                                FMath::Abs(EndX-Hit.ImpactPoint.X)<50 && Map->WaterDepthAt({Hit.ImpactPoint.X-Side*2,AtY,0})>20);
+                        }
+                        const FVector Under(EndX-Side*80,AtY,40);
+                        TestTrue(TEXT("water extends under a physical stone ceiling"),World->LineTraceTestByChannel(Under,Under+FVector(0,0,200),ECC_WorldStatic,Q));
+                    }
+                }
                 for(const auto& Flight:L.StairRoutes)
                     TestTrue(TEXT("gatehouse interrupts the straight approach to each stair"),
                         World->LineTraceTestByChannel(Flight[0]-FVector(0,275,0),Flight[0],ECC_Visibility,Q));

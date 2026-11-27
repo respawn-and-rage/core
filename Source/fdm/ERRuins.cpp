@@ -99,6 +99,9 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
     const double TurnHalf=FMath::Clamp((BankEnd-BankStart)*.16,85.,285.);
     const double WetHalf=Span*.5-50;
     const double BridgeShoulder=Width*.5+165;
+    constexpr double DrainDepth=150,DrainClearance=145;
+    const double MouthWall=FMath::Min(Flank+365,X-DrainDepth-35);
+    const double DrainBack=MouthWall+DrainDepth;
     // Tight envelopes put the canal elbow beside the approach to the stairs.
     // Keep the water and its coping beyond that landing's standing clearance.
     const double ClearOfLanding=Elbow-TurnHalf-50-(Offset+BridgeShoulder);
@@ -134,7 +137,24 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
     {
         const double Shift=Side*CanalShift;
         Water(Side*(Elbow-TurnHalf),Side*(Elbow+TurnHalf),FMath::Min(0.,Shift)-WetHalf,FMath::Max(0.,Shift)+WetHalf);
-        Water(Side*(Elbow+TurnHalf),Side*(Flank+125),Shift-WetHalf,Shift+WetHalf);
+        Water(Side*(Elbow+TurnHalf),Side*DrainBack,Shift-WetHalf,Shift+WetHalf);
+        // A roof, stone bed, returns and blind back enclose the wet recess.
+        // Water ends inside the back stone, even at the corners of the opening.
+        const double DrainX=Side*(MouthWall+DrainDepth*.5);
+        Block({DrainX,Shift,-15},{DrainDepth+55,WetHalf*2+70,30},EERBlockMaterial::Stone);
+        Block({DrainX,Shift,(510+DrainClearance)*.5},{DrainDepth+55,WetHalf*2+70,510-DrainClearance},EERBlockMaterial::Stone);
+        Block({Side*DrainBack,Shift,DrainClearance*.5},{55,WetHalf*2+70,DrainClearance},EERBlockMaterial::Stone);
+        L.FixedPieces.Last().WetMasonry=true;
+        for(double Edge:{-1.,1.})
+        {
+            const double ReturnY=Shift+Edge*(WetHalf+17.5);
+            Block({DrainX,ReturnY,DrainClearance*.5},{DrainDepth+55,35,DrainClearance},EERBlockMaterial::Stone);
+            L.FixedPieces.Last().WetMasonry=true;
+        }
+        // Projecting lintel and stepped springers frame the dark mouth.
+        Block({Side*(MouthWall-24),Shift,DrainClearance+17},{45,WetHalf*2+95,34},EERBlockMaterial::Stone);
+        for(double Edge:{-1.,1.})
+            Block({Side*MouthWall,Shift+Edge*(WetHalf-12),DrainClearance-12},{75,48,24},EERBlockMaterial::Stone);
         for(double Edge:{-1.,1.})
         {
             const double OuterY=Edge*Span*.5;
@@ -218,15 +238,24 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         // other side wraps a single deep court; which side splits is seeded.
         TArray<FVector> Rim{{Side*SpawnHalf,-Y,0},{Side*SpawnHalf,Rear-235,0}};
         for(const auto& R:Rows)Rim.Add(R.Edge);
-        Rim.Append({{Side*FMath::Min(MaxSide,Flank+380),-Approach+40,0},
-                    {Side*FMath::Min(MaxSide,Flank+710),-Span*.5,0},
-                    {Side*FMath::Min(MaxSide,Flank+440),0,0}});
+        // Both mirrored halves meet on the same wall plane across the whole
+        // water width. Split its foot exactly where the drain roof takes over.
+        const double WallStartY=-FMath::Abs(CanalShift)-WetHalf-80;
+        Rim.Append({{Side*MouthWall,WallStartY,0},{Side*MouthWall,0,0}});
         TArray<FVector> Outside=Rim;
         Outside.Append({{Side*X,0,0},{Side*X,-Y,0}});
         Exclude(Outside);
         for(int32 I=1;I<Rim.Num();++I)
         {
-            Wall(Rim[I-1],Rim[I],I%3==1 ? 620:510);
+            if(I==Rim.Num()-1)
+            {
+                const double MouthY=Side*CanalShift;
+                const double Lower=FMath::Clamp(MouthY-WetHalf,WallStartY,0.);
+                const double Upper=FMath::Clamp(MouthY+WetHalf,WallStartY,0.);
+                Wall(Rim[I-1],{Side*MouthWall,Lower,0},510);
+                Wall({Side*MouthWall,Upper,0},Rim[I],510);
+            }
+            else Wall(Rim[I-1],Rim[I],I%3==1 ? 620:510);
             if(I>=3 && I<=10)continue; // These rows contain the inner islands.
             Floor({0,Rim[I-1].Y,0},Rim[I-1],Rim[I],{0,Rim[I].Y,0});
         }
@@ -286,7 +315,8 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
             Pair({Side*Flank+Edge*190,GateY,370},{145,155,40});
         }
         Pair({Side*Flank,GateY,415},{525,150,50});
-        const FVector Center(Side*(Flank+290),GateY+205,95),Half(25,170,95);
+        const double PanelY=FMath::Min(GateY+205,Side*CanalShift-WetHalf-250);
+        const FVector Center(Side*(Flank+290),PanelY,95),Half(25,170,95);
         for(const FVector& P:{Center,Mate(Center)})
             AddPieceCells(PanelId++,EERBlockMaterial::Brick,FBox(P-Half,P+Half),true,Cells,L.Panels);
         L.GroundRoutes.Add(LanePath);L.GroundRoutes.Add(MatePath(LanePath));

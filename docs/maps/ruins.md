@@ -13,7 +13,7 @@ base is visible over the enclosure.
 
 Even match seeds place a single wide timber bridge on the axis. Odd seeds place two
 narrower bridges on either side of a water court. A broken gatehouse at each stair forces a turn around either shoulder before reaching the first tread. Both deck types stand 2.6 m above
-the bed and leave 2.3 m of headroom. Four right-angle bends carry the canal around the retaining walls beyond the bridges. The two canal mouths open at different depths. Players can traverse the canal underneath
+the bed and leave 2.3 m of headroom. Four right-angle bends carry the canal around the retaining walls beyond the bridges. At each end the water runs beneath a stone lintel into a blind drain in the perimeter wall. The water meets the back stone across its full width. Players can traverse the canal underneath
 or climb the masonry stairs from either bank. Production plans use half-turn symmetry.
 
 The palette uses StoneWall02 on masonry, weathered CinderblockBare02 on breakable
