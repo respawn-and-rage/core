@@ -373,6 +373,7 @@ namespace ERProcedural
     float AlleyGroundHeight(const FERProceduralLayout& Layout,FVector2D Position);
     float AlleyDistrictBaseHeight(const FERProceduralLayout& L,FVector2D P);
     float AlleyBaseHeight(FVector Arena,FVector2D Position,bool Balanced=false);
+    double RuinsGroundHeight(const FERProceduralLayout& Layout,FVector2D Point);
     bool OnFlatGround(const FERProceduralLayout& Layout,FVector2D Point);
     void BuildFlatGround(class UDynamicMeshComponent* Component,const FERProceduralLayout& Layout);
     void BuildAlleyTerrain(class UDynamicMeshComponent* Component,const FERProceduralLayout& Layout);

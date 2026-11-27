@@ -411,9 +411,9 @@ void AERMapTemplateProbe::TickRuins(AERProceduralMap* Map)
             Pawn->SetActorHiddenInGame(true);
             const double X=Layout.ArenaSize.X*.5;
             const auto& Canal=Layout.CrossingRoutes[0];
-            const FVector Target=GalleryIndex==2 ? Canal[0]-FVector(500,0,15):FVector(Path[0].X,0,160);
+            const FVector Target=GalleryIndex==2 ? FVector(Canal[0].X-500,Canal[0].Y,85):FVector(Path[0].X,0,160);
             const FVector Eye=GalleryIndex==0 ? FVector(-X*.72,-Layout.ArenaSize.Y*.42,X*.86):
-                GalleryIndex==1 ? Path[0]+FVector(-180,-180,66):FMath::Lerp(Canal[0],Canal[1],.27)+FVector(0,100,10);
+                GalleryIndex==1 ? Path[0]+FVector(-180,-180,66):FVector(FMath::Lerp(Canal[0].X,Canal[1].X,.27),Canal[0].Y+100,110);
             auto* Camera=GetWorld()->SpawnActor<ACameraActor>(Eye,(Target-Eye).Rotation());
             PC->SetViewTarget(Camera);Phase=10;RuinsStage=Elapsed;
         }

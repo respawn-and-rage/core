@@ -35,6 +35,7 @@ float TerrainFieldHeight(const FERProceduralLayout& L,FVector2D P)
 
 float GroundHeight(const FERProceduralLayout& L,FVector2D P)
 {
+    if(!L.FlatGroundQuads.IsEmpty() && !L.PoolWater.IsEmpty())return float(RuinsGroundHeight(L,P));
     if(!L.TerrainHeights.IsEmpty())return TerrainFieldHeight(L,P);
     if(L.CircularArena)return CentralGroundHeight(L,P);
     if(!L.VillageBlocks.IsEmpty())return VillageGroundHeight(L,P);
@@ -95,13 +96,15 @@ void BuildFlatGround(UDynamicMeshComponent* Component,const FERProceduralLayout&
             const FVector& P=L.FlatGroundQuads[I+J];
             Mesh.AppendVertex(P);
             UVs->AppendElement(FVector2f(P.X/250.,P.Y/250.));
-            Normals->AppendElement(FVector3f::UpVector);
         }
         for(int32 J=1;J<=2;++J)
         {
             const FIndex3i Face(I,I+J,I+J+1);
             const int32 Index=Mesh.AppendTriangle(Face);
-            Normals->SetTriangle(Index,Face);
+            const FVector3f Normal(-Mesh.GetTriNormal(Index));
+            FIndex3i Corners;
+            for(int32 K=0;K<3;++K)Corners[K]=Normals->AppendElement(Normal);
+            Normals->SetTriangle(Index,Corners);
             UVs->SetTriangle(Index,Face);
         }
     }

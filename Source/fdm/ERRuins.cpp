@@ -1,6 +1,48 @@
 #include "ERProceduralMap.h"
 #include "ERLayoutSolids.h"
 
+namespace
+{
+constexpr double CanalBedZ=-48.,CanalWaterZ=-24.,ShoreRun=48.;
+}
+
+// PoolWater tiles are adjacent X slices. Only their exposed edges slope:
+// a point on a joint between two wet slices is still in the canal bed.
+double ERProcedural::RuinsGroundHeight(const FERProceduralLayout& L,FVector2D P)
+{
+    double ToWet=ShoreRun,ToDry=ShoreRun;
+    for(const FBox& Reach:L.PoolWater)
+    {
+        const double Across=FMath::Max3(Reach.Min.X-P.X,P.X-Reach.Max.X,0.);
+        const double BeyondBank=FMath::Max(Reach.Min.Y-P.Y,P.Y-Reach.Max.Y);
+        ToWet=FMath::Min(ToWet,FMath::Max(Across,BeyondBank));
+        ToDry=FMath::Min(ToDry,FMath::Max(Across,-BeyondBank));
+    }
+    if(ToWet>0.)return FMath::Lerp(CanalWaterZ,0.,ToWet/ShoreRun);
+    return FMath::Lerp(CanalWaterZ,CanalBedZ,ToDry/ShoreRun);
+}
+
+namespace
+{
+void AddCanalFloor(FERProceduralLayout& L,double HalfX,double HalfY)
+{
+    TArray<double> Xs{-HalfX,HalfX},Ys{-HalfY,HalfY};
+    for(const FBox& Reach:L.PoolWater)
+        for(double Offset:{-ShoreRun,0.,ShoreRun})
+        {
+            for(double X:{Reach.Min.X,Reach.Max.X})Xs.AddUnique(FMath::Clamp(X+Offset,-HalfX,HalfX));
+            for(double Y:{Reach.Min.Y,Reach.Max.Y})Ys.AddUnique(FMath::Clamp(Y+Offset,-HalfY,HalfY));
+        }
+    Xs.Sort();Ys.Sort();
+    auto Vertex=[&](double X,double Y){return FVector(X,Y,ERProcedural::RuinsGroundHeight(L,{X,Y}));};
+    for(int32 I=1;I<Xs.Num();++I)for(int32 J=1;J<Ys.Num();++J)
+    {
+        L.FlatGroundQuads.Append({Vertex(Xs[I-1],Ys[J-1]),Vertex(Xs[I-1],Ys[J]),
+                                  Vertex(Xs[I],Ys[J]),Vertex(Xs[I],Ys[J-1])});
+    }
+}
+}
+
 bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
     const UERMapTemplate& Recipe=*Config.TemplateAsset;
@@ -71,7 +113,7 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         for(double Side:{-1.,1.})
         {
             Block({BX+Side*(Width*.5-12),0,Top+40},{24,Span*.72,80},EERBlockMaterial::Stone);
-            Block({BX,Side*(Span*.5-25),115},{Width,50,230},EERBlockMaterial::Stone);
+            Block({BX,Side*(Span*.5-25),(230+CanalBedZ)*.5},{Width,50,230-CanalBedZ},EERBlockMaterial::Stone);
         }
         // The broken gatehouse screens the foot of the stairs. Both shoulders
         // open onto the landing, avoiding a straight run from mid onto the deck.
@@ -99,7 +141,7 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
     const double TurnHalf=FMath::Clamp((BankEnd-BankStart)*.16,85.,285.);
     const double WetHalf=Span*.5-50;
     const double BridgeShoulder=Width*.5+165;
-    constexpr double DrainDepth=150,DrainClearance=145;
+    constexpr double DrainDepth=150,DrainSoffit=CanalBedZ+145;
     const double MouthWall=FMath::Min(Flank+365,X-DrainDepth-35);
     const double DrainBack=MouthWall+DrainDepth;
     // Tight envelopes put the canal elbow beside the approach to the stairs.
@@ -110,14 +152,15 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         ((uint32(Config.Seed)&2u)!=0 ? 1.:-1.);
     auto Water=[&](double X0,double X1,double Y0,double Y1)
     {
-        L.PoolWater.Emplace(FVector(FMath::Min(X0,X1),Y0,24),FVector(FMath::Max(X0,X1),Y1,24));
+        L.PoolWater.Emplace(FVector(FMath::Min(X0,X1),Y0,CanalBedZ),FVector(FMath::Max(X0,X1),Y1,CanalWaterZ));
     };
     Water(-Elbow+TurnHalf,Elbow-TurnHalf,-WetHalf,WetHalf);
-    TArray<FVector> Channel{{-Flank,-CanalShift,100},{-Elbow,-CanalShift,100}};
-    if(CanalShift!=0.)Channel.Add({-Elbow,0,100});
-    Channel.Add({Elbow,0,100});
-    if(CanalShift!=0.)Channel.Add({Elbow,CanalShift,100});
-    Channel.Add({Flank,CanalShift,100});
+    constexpr double WadingCentre=CanalBedZ+100;
+    TArray<FVector> Channel{{-Flank,-CanalShift,WadingCentre},{-Elbow,-CanalShift,WadingCentre}};
+    if(CanalShift!=0.)Channel.Add({-Elbow,0,WadingCentre});
+    Channel.Add({Elbow,0,WadingCentre});
+    if(CanalShift!=0.)Channel.Add({Elbow,CanalShift,WadingCentre});
+    Channel.Add({Flank,CanalShift,WadingCentre});
     L.CrossingRoutes.Add(Channel);
 
     auto BankCourse=[&](const FVector& A,const FVector& B)
@@ -128,8 +171,8 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         const FVector Mid=(A+B)*.5;
         for(bool Cap:{false,true})
         {
-            const FVector SizeCm(Delta.Size()+30,Cap ? 110.:95.,Cap ? 30.:100.);
-            L.FixedPieces.Add({FTransform(Rotation,Mid+FVector(0,0,Cap ? 115.:50.),SizeCm/100.),EERBlockMaterial::Stone});
+            const FVector SizeCm(Delta.Size()+30,Cap ? 110.:95.,Cap ? 30.:100.-CanalBedZ);
+            L.FixedPieces.Add({FTransform(Rotation,Mid+FVector(0,0,Cap ? 115.:(100.+CanalBedZ)*.5),SizeCm/100.),EERBlockMaterial::Stone});
             L.FixedPieces.Last().WetMasonry=true;
         }
     };
@@ -141,20 +184,20 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         // A roof, stone bed, returns and blind back enclose the wet recess.
         // Water ends inside the back stone, even at the corners of the opening.
         const double DrainX=Side*(MouthWall+DrainDepth*.5);
-        Block({DrainX,Shift,-15},{DrainDepth+55,WetHalf*2+70,30},EERBlockMaterial::Stone);
-        Block({DrainX,Shift,(510+DrainClearance)*.5},{DrainDepth+55,WetHalf*2+70,510-DrainClearance},EERBlockMaterial::Stone);
-        Block({Side*DrainBack,Shift,DrainClearance*.5},{55,WetHalf*2+70,DrainClearance},EERBlockMaterial::Stone);
+        Block({DrainX,Shift,CanalBedZ-15},{DrainDepth+55,WetHalf*2+70,30},EERBlockMaterial::Stone);
+        Block({DrainX,Shift,(510+DrainSoffit)*.5},{DrainDepth+55,WetHalf*2+70,510-DrainSoffit},EERBlockMaterial::Stone);
+        Block({Side*DrainBack,Shift,(DrainSoffit+CanalBedZ)*.5},{55,WetHalf*2+70,DrainSoffit-CanalBedZ},EERBlockMaterial::Stone);
         L.FixedPieces.Last().WetMasonry=true;
         for(double Edge:{-1.,1.})
         {
             const double ReturnY=Shift+Edge*(WetHalf+17.5);
-            Block({DrainX,ReturnY,DrainClearance*.5},{DrainDepth+55,35,DrainClearance},EERBlockMaterial::Stone);
+            Block({DrainX,ReturnY,(DrainSoffit+CanalBedZ)*.5},{DrainDepth+55,35,DrainSoffit-CanalBedZ},EERBlockMaterial::Stone);
             L.FixedPieces.Last().WetMasonry=true;
         }
         // Projecting lintel and stepped springers frame the dark mouth.
-        Block({Side*(MouthWall-24),Shift,DrainClearance+17},{45,WetHalf*2+95,34},EERBlockMaterial::Stone);
+        Block({Side*(MouthWall-24),Shift,DrainSoffit+17},{45,WetHalf*2+95,34},EERBlockMaterial::Stone);
         for(double Edge:{-1.,1.})
-            Block({Side*MouthWall,Shift+Edge*(WetHalf-12),DrainClearance-12},{75,48,24},EERBlockMaterial::Stone);
+            Block({Side*MouthWall,Shift+Edge*(WetHalf-12),DrainSoffit-12},{75,48,24},EERBlockMaterial::Stone);
         for(double Edge:{-1.,1.})
         {
             const double OuterY=Edge*Span*.5;
@@ -164,12 +207,13 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
             BankCourse({Side*BankStart,OuterY,0},Inside);
             BankCourse(Inside,Outside);
             BankCourse(Outside,End);
-            Block(End+FVector(0,0,125),{130,170,250},EERBlockMaterial::Stone);
+            Block(End+FVector(0,0,(250+CanalBedZ)*.5),{130,170,250-CanalBedZ},EERBlockMaterial::Stone);
             Block(End+FVector(0,0,270),{165,205,40},EERBlockMaterial::Stone);
         }
     }
     const uint32 Shape=Random.GetUnsignedInt();
-    const FVector Rock(Twin ? 0.:Elbow*.55,-Span*.5+40,15);
+    const double RockX=Twin ? 0.:Elbow*.55,RockY=-Span*.5+40;
+    const FVector Rock(RockX,RockY,RuinsGroundHeight(L,{RockX,RockY})+15);
     L.Boulders.Add({Rock,{110,65,65},0,Shape});
     L.Boulders.Add({Mate(Rock),{110,65,65},Mirror ? 0.f:180.f,Shape,Mirror});
 
@@ -183,12 +227,12 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
     const double SpawnHalf=FMath::Clamp(X*.33,1050.,1800.);
     const double MaxSide=X-65;
     const bool ArcadeLeft=Random.RandRange(0,1)==0;
-    auto Wall=[&](FVector A,FVector B,double Height)
+    auto Wall=[&](FVector A,FVector B,double Height,double Base=0.)
     {
         const FVector Delta=B-A;
         if(Delta.Size2D()<1)return;
-        FTransform Placement(Delta.Rotation(),(A+B)*.5+FVector(0,0,Height*.5),
-                             FVector(Delta.Size2D()+28,55,Height)/100.);
+        FTransform Placement(Delta.Rotation(),(A+B)*.5+FVector(0,0,(Height+Base)*.5),
+                             FVector(Delta.Size2D()+28,55,Height-Base)/100.);
         L.FixedPieces.Add({Placement,EERBlockMaterial::Stone});
         Placement.SetRotation((Mate(B)-Mate(A)).Rotation().Quaternion());
         Placement.SetLocation(Mate(Placement.GetLocation()));
@@ -214,6 +258,7 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
     // The same junction meets mid and each outside lane at different depths.
     // Fade the stagger at spawn and canal so those entrances stay connected.
     const double Stagger[]={0.,.30,.62,.88,.82,.52,.14,-.12,0.};
+    const double WallStartY=-FMath::Abs(CanalShift)-WetHalf-80;
     int32 PanelId=0;
     for(double Side:{-1.,1.})
     {
@@ -240,7 +285,6 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         for(const auto& R:Rows)Rim.Add(R.Edge);
         // Both mirrored halves meet on the same wall plane across the whole
         // water width. Split its foot exactly where the drain roof takes over.
-        const double WallStartY=-FMath::Abs(CanalShift)-WetHalf-80;
         Rim.Append({{Side*MouthWall,WallStartY,0},{Side*MouthWall,0,0}});
         TArray<FVector> Outside=Rim;
         Outside.Append({{Side*X,0,0},{Side*X,-Y,0}});
@@ -252,8 +296,9 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
                 const double MouthY=Side*CanalShift;
                 const double Lower=FMath::Clamp(MouthY-WetHalf,WallStartY,0.);
                 const double Upper=FMath::Clamp(MouthY+WetHalf,WallStartY,0.);
-                Wall(Rim[I-1],{Side*MouthWall,Lower,0},510);
-                Wall({Side*MouthWall,Upper,0},Rim[I],510);
+                Wall(Rim[I-1],{Side*MouthWall,Lower,0},510,CanalBedZ);
+                Wall({Side*MouthWall,Upper,0},Rim[I],510,CanalBedZ);
+                continue; // The recessed canal mesh covers this band.
             }
             else Wall(Rim[I-1],Rim[I],I%3==1 ? 620:510);
             if(I>=3 && I<=10)continue; // These rows contain the inner islands.
@@ -285,7 +330,9 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         L.RoomAccessRoutes.Add(Exit);L.RoomAccessRoutes.Add(MatePath(Exit));
         TArray<FVector> LanePath,MidPath;
         for(const auto& R:Rows){LanePath.Add(R.Lane+Up);MidPath.Add(R.Mid+Up);}
-        LanePath.Add({Side*Flank,Side*CanalShift,100});
+        const double ShoreY=Side*CanalShift-WetHalf;
+        LanePath.Append({{Side*Flank,ShoreY-ShoreRun,100},{Side*Flank,ShoreY,CanalWaterZ+100},
+                         {Side*Flank,ShoreY+ShoreRun,WadingCentre},{Side*Flank,Side*CanalShift,WadingCentre}});
         L.RoomAccessRoutes.Add(LanePath);L.RoomAccessRoutes.Add(MatePath(LanePath));
         if(Side<0){L.RoomAccessRoutes.Add(MidPath);L.RoomAccessRoutes.Add(MatePath(MidPath));}
         for(int32 I:{0,3,7})
@@ -330,6 +377,7 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
             AddInteriorPair(L,Court,Mirror);
         }
     }
+    AddCanalFloor(L,MouthWall,-WallStartY);
     L.DistrictRoutes=L.GroundRoutes;
     L.Routes={L.SpawnExitRoutes[0],L.CrossingRoutes[0],L.SpawnExitRoutes[1]};
     const ERLayoutQueries::FLayoutSolids Solids(L);

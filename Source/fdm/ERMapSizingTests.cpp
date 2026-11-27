@@ -614,6 +614,24 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                     });
                     if(!TestNotNull(TEXT("terminal canal reach"),Reach))continue;
                     const double Side=FMath::Sign(Mouth.X),EndX=Side<0 ? Reach->Min.X:Reach->Max.X;
+                    auto TraceGrade=[&](double Y,double Expected)
+                    {
+                        const FVector Sample(Mouth.X,Y,0);
+                        if(TestTrue(TEXT("canal approach has physical ground"),World->LineTraceSingleByChannel(Hit,Sample+FVector(0,0,45),Sample-FVector(0,0,90),ECC_WorldStatic,Q)))
+                            TestTrue(TEXT("physical bank and channel heights match the layout"),FMath::IsNearlyEqual(Hit.ImpactPoint.Z,Expected,1.));
+                    };
+                    for(double Edge:{-1.,1.})
+                    {
+                        const double Shore=Edge<0 ? Reach->Min.Y:Reach->Max.Y;
+                        TraceGrade(Shore+Edge*60,0.);
+                        TraceGrade(Shore,Reach->Max.Z);
+                    }
+                    TraceGrade(Mouth.Y,Reach->Min.Z);
+                    FVector Surface;
+                    TestTrue(TEXT("water surface is below the dry grass and above the bed"),
+                        Map->WaterSurfaceAt({Mouth.X,Mouth.Y,Reach->Min.Z},Surface) && Surface.Z<0 && Surface.Z>Reach->Min.Z &&
+                        FMath::IsNearlyEqual(Surface.Z,Reach->Max.Z,.1) && Map->WaterDepthAt({Mouth.X,Mouth.Y,0})==0.);
+
                     for(double Fraction:{.04,.5,.96})
                     {
                         const double AtY=FMath::Lerp(Reach->Min.Y,Reach->Max.Y,Fraction);
@@ -621,7 +639,7 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                         if(TestTrue(TEXT("wet reach ends against solid masonry"),World->LineTraceSingleByChannel(Hit,Start,Beyond,ECC_Visibility,Q)))
                         {
                             TestTrue(TEXT("water reaches the back wall across the full mouth"),
-                                FMath::Abs(EndX-Hit.ImpactPoint.X)<50 && Map->WaterDepthAt({Hit.ImpactPoint.X-Side*2,AtY,0})>20);
+                                FMath::Abs(EndX-Hit.ImpactPoint.X)<50 && Map->WaterDepthAt({Hit.ImpactPoint.X-Side*2,AtY,Reach->Min.Z})>20);
                         }
                         const FVector Under(EndX-Side*80,AtY,40);
                         TestTrue(TEXT("water extends under a physical stone ceiling"),World->LineTraceTestByChannel(Under,Under+FVector(0,0,200),ECC_WorldStatic,Q));
@@ -632,7 +650,7 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                         World->LineTraceTestByChannel(Flight[0]-FVector(0,275,0),Flight[0],ECC_Visibility,Q));
                 for(const auto& Deck:L.RooftopRoutes)
                 {
-                    const FVector Bed(Deck[0].X,0,0);
+                    const FVector Bed(Deck[0].X,0,L.PoolWater[0].Min.Z);
                     TestTrue(TEXT("water below the bridge only"),Map->WaterDepthAt(Bed)>20 && Map->WaterDepthAt(Bed+FVector(0,0,260))==0);
                     TestTrue(TEXT("canal is covered by the visible deck"),World->LineTraceSingleByChannel(Hit,Bed+FVector(0,0,100),Bed+FVector(0,0,400),ECC_Visibility,Q)
                         && FMath::IsNearlyEqual(Hit.ImpactPoint.Z,230.,1.));
