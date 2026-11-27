@@ -31,6 +31,8 @@ struct FERBlockCollapseSettings
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0.1",ClampMax="20")) float DebrisSettleAfter=2;
 };
 
+// Protocol 127: irregular Ruins floor, closed courts and colonnade branches.
+// Protocol 126: Ruins temple crossings and canal.
 // Protocol 94: continuous Central Building courtyard basin and submerged crossing.
 // Protocol 93: authority-selected outdoor lighting in the procedural descriptor.
 // Protocol 92: metre-deep water in Village geography profiles.
@@ -77,7 +79,7 @@ struct FERBlockCollapseSettings
 // Protocol 120: authored solid-cell volumes for Alleys masonry.
 // Protocol 121: connected exits for the destructible houses in Alleys.
 // Protocol 122: upper-level ladder rails align with the grip traces.
-namespace ERCellProtocol { inline constexpr uint32 Version=125; }
+namespace ERCellProtocol { inline constexpr uint32 Version=127; }
 USTRUCT()
 struct FERBlockNetworkDescriptor
 {

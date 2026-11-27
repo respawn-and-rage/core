@@ -17,7 +17,7 @@
 namespace
 {
 constexpr int32 MaxStressThreats=8;
-const TCHAR* const SelectionTemplates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town")};
+const TCHAR* const SelectionTemplates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Ruins")};
 UERMapTemplate* SelectionRecipe(const TCHAR* Id){return LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id));}
 TArray<int32> SelectionList(const TCHAR* Flag,const TCHAR* Default)
 {

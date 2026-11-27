@@ -22,6 +22,9 @@ private:
     bool ParapetJump=false,ParapetTraversal=false,ParapetReported=false;
     void TickParapets(float Delta,class AERProceduralMap* Map);
     void TickTown(class AERProceduralMap* Map);
+    float RuinsStage=0;
+    bool RuinsReachedDeck=false;
+    void TickRuins(class AERProceduralMap* Map);
     void TickRocky(class AERProceduralMap* Map);
     float RockyStage=0;
     int32 RockyWaypoint=1;

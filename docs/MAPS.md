@@ -12,6 +12,7 @@ entries expose rotation toggles; a Town-only pool remains Town-only. All maps co
 | `village` | `L_Village` | `DA_Village` | yes |
 | `town` | `L_Town` | `DA_Town` | yes |
 | `rocky` | `L_Rocky` | `DA_Rocky` | yes |
+| `ruins` | `L_Ruins` | `DA_Ruins` | yes |
 | `depot` | `L_Depot` | fixed reference | offline only |
 
 Recipes live in `Art/MapTemplates`. Reproduce a layout with
@@ -53,6 +54,7 @@ geometry or layout is imported. What each template should tend to:
 | Town | Chinatown and Inferno (1v1–16v16) | A street ring around building masses, passages through them, narrow side alleys, upper rooms and roofs over the street, small courts. |
 | Village | Shoots, St. Marc | Long multi-storey timber blocks facing a central lane, or separate houses and sheds around a yard; side lanes and corner shacks. |
 | Alleys | Dust II, Mirage, Monastery | Three equally weighted families for 3v3 and 4v4: a low street and a raised approach with a longitudinal tunnel, a low middle street with two raised flanks, or a raised cloister with two lower bypasses. |
+| [Ruins](maps/ruins.md) | Aztec, Ancient, Anubis | Winding passages around six enclosed ruins, recessed flanks and one or two raised bridges above a walkable canal. |
 | Rocky | Lunacy | Circular rock field divided by a climbable crest, two tunnels and small lunar outposts. |
 
 ## Shared rules
@@ -155,7 +157,7 @@ geometry or layout is imported. What each template should tend to:
 ## Outdoor backdrop
 
 When an offline, hosted or dedicated match loads Central Building, Alleys, Fire Training, Village, Town,
-Rocky or Depot with a random sky, it chooses standard daylight (58%), sunset (28%) or night (14%),
+Rocky, Ruins or Depot with a random sky, it chooses standard daylight (58%), sunset (28%) or night (14%),
 then picks a panorama from that group. The choice replicates to joining clients
 and persists through arena regeneration. Standard lighting uses the authored lights and the full Atmospheric
 Skybox palette. Sunset picks a FreeStylized panorama, with warm direct light at
@@ -197,12 +199,12 @@ with the Metal galleries for Central Building and Village, and compare the
 `Map.ExpectedTeamSize` (1..16) budgets **1000m² per expected player on open ground**:
 `target area = team size × 2000m² × AreaDensity`, never below 2000m², **±10% of area**, not per
 axis. `ERProcedural::AreaDensity` is 1 for Central Building, Village, Fire Training, Rocky and Alleys, 0.7 for
-Town: closed streets bend every walk, so they shrink until
+Town and Ruins: closed streets bend every walk, so they shrink until
 bases sit a comparable walk apart. Alleys keeps the full budget until a smaller district passes
 real-collision spawn occlusion on every tested seed. `TargetAreaM2` is the only place that knows the budget.
 Upper floors, roofs and
 lower passages do not count. Central Building counts
-the circular or elliptical footprint (`PlayableAreaM2`). Its [three small-team families](maps/central-building.md) set explicit budgets for 3v3 and 4v4. Town subtracts
+the circular or elliptical footprint (`PlayableAreaM2`). Its [three small-team families](maps/central-building.md) set explicit budgets for 3v3 and 4v4. Ruins measures its floor strips around closed courtyards and perimeter recesses. Town subtracts
 the exact union of inaccessible central wings and polygonal perimeter recesses from its envelope.
 Rocky subtracts solid ridge outcrops, spawn screens and tall rock cover from its circular footprint.
 No saturation at 8.
@@ -239,6 +241,7 @@ geometry, physics, calibration or damage, and their identity enters the digest.
 | Fire Training | Warehouse | concrete courts and through-rooms, with open loading yards on Sugarcane 3v3 | dry light concrete |
 | Village | Jungle | timber and corrugated sheet cladding | jungle ground |
 | [Town](maps/town.md) | Town | urban street loop, ground-floor through-shops, closed upper storeys | asphalt or pavers |
+| [Ruins](maps/ruins.md) | Ruins | stepped masonry, weathered blockwork, timber bridges and mossy canal stones | grass or forest litter |
 | [Rocky](maps/rocky.md) | Rocky | offset stone ridges, rock outcrops and matte metal outposts | exposed bedrock |
 
 Roles stay separate so structures read at distance: shell sheets, structural steel, galvanized

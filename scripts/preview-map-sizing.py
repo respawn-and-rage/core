@@ -18,11 +18,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = {'CentralBuilding': 'Central Building', 'MiddleEasternAlleys': 'Vicoli',
-         'FireTraining': 'Fire Training', 'Village': 'Village', 'Town': 'Town', 'Rocky': 'Rocky'}
+         'FireTraining': 'Fire Training', 'Village': 'Village', 'Town': 'Town', 'Rocky': 'Rocky', 'Ruins': 'Ruins'}
 NOTES = {'CentralBuilding': 'Edificio centrale: 1 piano + tetto', 'MiddleEasternAlleys': '2 vie, 1 muro centrale, sottopasso',
          'FireTraining': '1 navata lunga e stretta, passerelle locali',
          'Village': '1 blocco, 2 passaggi a gomito + fianchi', 'Town': 'Anello spezzato, corti rientranti e passaggi a L',
-         'Rocky': 'Creste, cenge e conca centrale'}
+         'Rocky': 'Creste, cenge e conca centrale', 'Ruins': 'Corti del tempio, ponti e canale'}
 BACKGROUND = '#f7f6f1'
 PALETTE = ['#c1b5a3', '#aa8070', '#929b9d', '#ad9065', '#b9aa84', '#717c88', '#b6d8d7']
 FONT = '/System/Library/Fonts/Supplemental/Arial.ttf'
@@ -138,7 +138,7 @@ def card(d, plan, x, y, w, h, scale):
     ident=plan['template']; tw,th,_=plan['dimensions_m']; n=plan['team_size']
     geography = plan.get('village_geography', 0)
     village_names = ('Village', 'Borgo sulle due rive', 'Isola del mulino', 'Canale sinuoso', 'Borgo allagato')
-    name = village_names[geography] if geography else (plan.get('town_family') or plan.get('fire_family') or plan.get('alley_family') or plan.get('central_family') or plan.get('rocky_landform') or NAMES[ident])
+    name = village_names[geography] if geography else (plan.get('town_family') or plan.get('fire_family') or plan.get('alley_family') or plan.get('central_family') or plan.get('rocky_landform') or plan.get('ruins_family') or NAMES[ident])
     d.text(x+24,y+14,name,26,bold=True)
     area=plan['area_m2']
     dw,dh=(f'{tw:.1f}',f'{th:.1f}') if plan.get('central_family') else (f'{tw:g}',f'{th:g}')
@@ -197,7 +197,7 @@ def card(d, plan, x, y, w, h, scale):
         start=math.acos(max(-1,min(1,2*plan['shore_x_m']/tw)))
         arc=[start+(math.tau-2*start)*i/96 for i in range(97)]
         d.polygon([p((tw*.5*math.cos(t),th*.5*math.sin(t))) for t in arc],'#81b6c5')
-    for a,b in plan.get('village_water', []):
+    for a,b in plan.get('village_water', []) + plan.get('canal', []):
         d.polygon([p(a),p((b[0],a[1])),p(b),p((a[0],b[1]))],'#81b6c5')
     for f in plan['floors']:
         d.polygon([p(v) for v in f], '#f5f1e4','#b3ae9d',.7)
@@ -1025,6 +1025,43 @@ body{{background:#f7f6f1;color:#253b42;font:17px/1.5 system-ui;max-width:1450px;
 <h1>Town 3v3</h1><p>{len(plans)} mappe generate in Unreal · obiettivo {plans[0]['target_area_m2']:.0f} m² calpestabili per mappa. In ocra i percorsi esterni caratteristici, in blu gli interni attraversabili. I punti blu e arancio indicano le posizioni di spawn.</p><a href="overview-3v3.svg">Confronto alla stessa scala</a><p>Il controllo fisico percorre le strade e gli interni con la capsula di un giocatore in piedi. Verifica la copertura al centro, la curva di Banana e la schermatura degli spawn.</p>{"".join(sections)}<p>Riferimenti di progetto · <a href="https://store.steampowered.com/app/594970/">Chinatown, Activision</a> · <a href="https://www.counter-strike.net/inferno/">Inferno, Valve</a></p></html>''')
 
 
+def ruins_radar(plans, output):
+    """Draw the two native bridge families at one scale, with the excluded ground cut out."""
+    examples = {}
+    for plan in plans:
+        examples.setdefault(plan['ruins_family'], plan)
+    width, height = 490, 600
+    radar = Drawing(width*len(examples), height)
+    scale = min(min(416/p['dimensions_m'][0], 415/p['dimensions_m'][1]) for p in examples.values())
+    for index, (family, plan) in enumerate(examples.items()):
+        left = index*width
+        ox, oy = left+width/2, 315
+        def point(v):
+            return ox+v[0]*scale, oy-v[1]*scale
+        radar.text(left+20, 17, family, 22, bold=True)
+        excluded = 100*(1-plan['area_m2']/plan['gross_area_m2'])
+        radar.text(left+20, 51, f"Seed {plan['seed']}  ·  {plan['team_size']}v{plan['team_size']}  ·  {excluded:.0f}% escluso", 16)
+        radar.polygon([(left+10,85),(left+width-10,85),(left+width-10,548),(left+10,548)], '#172222')
+        x, y = (v/2 for v in plan['dimensions_m'][:2])
+        radar.polygon([point(v) for v in [(-x,-y),(x,-y),(x,y),(-x,y)]], '#99ad7a')
+        for poly in plan['inaccessible_ground']:
+            radar.polygon([point(v) for v in poly], '#172222')
+        for a, b in plan['canal']:
+            radar.polygon([point(v) for v in [a,(b[0],a[1]),b,(a[0],b[1])]], '#65afc1')
+        for solid in plan['solids']:
+            corners = solid['corners']
+            if min(v[2] for v in corners)>1.8 or max(v[2] for v in corners)<.9:
+                continue
+            radar.polygon([point(v) for v in hull(corners)], '#505d4b')
+        for route in plan['routes']:
+            if route['kind']=='stairs':
+                radar.line([point(v) for v in route['points']], '#d2ac78', max(4,scale*2))
+        for zone in plan['spawns']:
+            radar.circle(*point(zone['point']), 1.7, '#365fa1' if zone['team']==0 else '#b55138')
+        radar.text(left+20, 564, 'Verde · suolo    Azzurro · canale    Ocra · ponti', 15)
+    radar.save(output/'ruins-radar')
+
+
 def render(plans, output):
     output.mkdir(parents=True,exist_ok=True)
     for plan in plans:
@@ -1035,6 +1072,8 @@ def render(plans, output):
         if plan["template"]=="Rocky":
             rocky_elevation_legend(d,25,1093)
         d.save(output/f'{plan["template"]}-seed{plan["seed"]}')
+    if all(p.get('ruins_family') for p in plans):
+        ruins_radar(plans,output)
     if all(p.get('town_family') for p in plans):
         town_report(plans,output)
         return
@@ -1127,8 +1166,8 @@ def main():
         command=[str(editor),str(ROOT/'RespawnAndRage.uproject'),'/Engine/Maps/Entry','-nullrhi','-nosound','-unattended','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput','-ExecCmds=Automation RunTests EclipseRecoil.Maps.TeamSizing','-TestExit=Automation Test Queue Empty',f'-ERMapPlanTeamSize={args.team_size}','-ERMapPlanSeeds='+','.join(map(str,args.seeds)),f'-ERMapPlanVerifySeeds={args.verify_seeds}']
         if templates:
             command.append('-ERMapPlanTemplates='+','.join(templates))
-        town_physics=args.team_size==3 and templates==['Town']
-        if town_physics:
+        verify_physics=(args.team_size==3 and templates==['Town']) or templates==['Ruins']
+        if verify_physics:
             command.append('-ERMapPhysicsSeeds='+','.join(map(str,args.seeds)))
         before=__import__('time').time()
         with log.open('w') as f:
@@ -1137,8 +1176,8 @@ def main():
         print('\n'.join(s for s in lines.splitlines() if 'ER_MAP_' in s or 'Result={' in s or 'LogAutomationController: Error:' in s))
         if result.returncode or 'Result={Fail}' in lines or 'Result={Success} Name={TeamSizing}' not in lines or not export.exists() or export.stat().st_mtime<before:
             raise SystemExit(f'Native generator failed; see {log}')
-        if town_physics and 'Result={Success} Name={TeamSizingPhysics}' not in lines:
-            raise SystemExit(f'Town physical checks missing; see {log}')
+        if verify_physics and 'Result={Success} Name={TeamSizingPhysics}' not in lines:
+            raise SystemExit(f'Physical checks missing; see {log}')
     if not args.reuse:
         receipt.write_text(json.dumps({'policy': 'template-area-density-v32', 'sha256': hashlib.sha256(export.read_bytes()).hexdigest()}))
     elif not receipt.exists() or json.loads(receipt.read_text()).get('policy') != 'template-area-density-v32' or json.loads(receipt.read_text()).get('sha256') != hashlib.sha256(export.read_bytes()).hexdigest():

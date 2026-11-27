@@ -158,6 +158,8 @@ struct FERProceduralLayout
     int32 InteriorPieces=0,InteriorPanelStart=INDEX_NONE,InteriorFixedStart=INDEX_NONE;
     // Structures the open-ground pass built, in pairs, between its start indices and the furniture.
     int32 GroundFeatures=0,GroundPanelStart=INDEX_NONE,GroundFixedStart=INDEX_NONE,GroundLadderStart=INDEX_NONE;
+    // Clockwise quads forming the primary floor of an irregular outdoor plan.
+    TArray<FVector> FlatGroundQuads;
     TArray<FERLayoutRect> Rooms, Corridors;
     TArray<FERLayoutWall> Walls;
     TArray<FERLayoutOpening> Openings;
@@ -328,7 +330,7 @@ namespace ERProcedural
     // bend every walk, so they shrink until bases sit a comparable walk apart, not a comparable area.
     inline float AreaDensity(EERMapArchetype Archetype)
     {
-        return Archetype==EERMapArchetype::UrbanTown ? .7f:1.f;
+        return (Archetype==EERMapArchetype::UrbanTown || Archetype==EERMapArchetype::Ruins) ? .7f:1.f;
     }
     // Never below the 1v1 budget: every template keeps its smallest valid plan.
     inline float TargetAreaM2(int32 ExpectedTeamSize,EERMapArchetype Archetype) { return FMath::Max(2000.f,ExpectedTeamSize*2000.f*AreaDensity(Archetype)); }
@@ -371,6 +373,8 @@ namespace ERProcedural
     float AlleyGroundHeight(const FERProceduralLayout& Layout,FVector2D Position);
     float AlleyDistrictBaseHeight(const FERProceduralLayout& L,FVector2D P);
     float AlleyBaseHeight(FVector Arena,FVector2D Position,bool Balanced=false);
+    bool OnFlatGround(const FERProceduralLayout& Layout,FVector2D Point);
+    void BuildFlatGround(class UDynamicMeshComponent* Component,const FERProceduralLayout& Layout);
     void BuildAlleyTerrain(class UDynamicMeshComponent* Component,const FERProceduralLayout& Layout);
     constexpr float BoulderTop=.78f;
     // Flat-shaded triangles of one boulder in map space, three vertices each, identical on every machine.
@@ -389,6 +393,7 @@ namespace ERProcedural
     bool BuildVillage(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildUrbanTown(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     constexpr double RockyTunnelMouth=570;
+    bool BuildRuins(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildRocky(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     // Attempts 0..FireTrainingAttempts-1 sample the seed; the last is the verified reference layout.
     constexpr int32 FireTrainingAttempts=8;

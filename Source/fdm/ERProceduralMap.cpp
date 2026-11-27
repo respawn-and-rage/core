@@ -129,7 +129,7 @@ static bool BuildLevel(const FERProceduralConfig& C, const FERBlockRoomConfig& B
 bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
     if(C.TemplateAsset && C.TemplateAsset->Symmetry==EERTemplateSymmetry::Mirror &&
-       C.TemplateAsset->Archetype!=EERMapArchetype::LegacyAssembly && C.TemplateAsset->Archetype!=EERMapArchetype::Rocky &&
+       C.TemplateAsset->Archetype!=EERMapArchetype::LegacyAssembly && C.TemplateAsset->Archetype!=EERMapArchetype::Rocky && C.TemplateAsset->Archetype!=EERMapArchetype::Ruins &&
        (C.TemplateAsset->Archetype!=EERMapArchetype::CentralBuilding || !C.TemplateAsset->CentralBuilding.CircularTerrain))
     {
         TStrongObjectPtr<UERMapTemplate> Canonical(DuplicateObject<UERMapTemplate>(C.TemplateAsset,GetTransientPackage()));
@@ -147,6 +147,7 @@ bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoom
             PlanVillageWatercourses(Next,C.Seed,true);
         Out=MoveTemp(Next);return true;
     }
+    if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Ruins) return BuildRuins(C,Out,Cells);
     if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::UrbanTown) return BuildUrbanTown(C,B,Out,Cells);
     if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Rocky) return BuildRocky(C,B,Out,Cells);
     if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Village)
@@ -253,7 +254,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
             if(!ConfigureTeamSize(*Recipe,C.ExpectedTeamSize,Sized.Seed,C.Seed,C.CrossingOverride))return false;
             Sized.TemplateAsset=Recipe.Get();FERProceduralLayout Next;
             if(!BuildGeometry(Sized,B,Next,Cells)){++GeometryRejected;continue;}
-            if(Recipe->Archetype==EERMapArchetype::UrbanTown || Recipe->Archetype==EERMapArchetype::Rocky)
+            if(Recipe->Archetype==EERMapArchetype::UrbanTown || Recipe->Archetype==EERMapArchetype::Rocky || Recipe->Archetype==EERMapArchetype::Ruins)
             {
                 // Fit NET ground area after sampling closed lots and boundary
                 // recesses, or closed rock. Physical door, street and cell widths stay fixed.
@@ -423,6 +424,13 @@ bool ERProcedural::ApplyMapTheme(const FERProceduralConfig& C,FERProceduralLayou
         Piece.Surface=Piece.Roof ? P.Ceiling.Get():P.Materials[uint8(Piece.Material)].Get();
         if(!TownBricks.IsEmpty() && Piece.TownConstruction && Piece.Material==EERBlockMaterial::Brick)Piece.Surface=BrickFinish(Piece.Transform.GetLocation());
         const FVector FixedSize=Piece.Transform.GetScale3D()*100;
+        if(C.TemplateAsset->Archetype==EERMapArchetype::Ruins && Piece.Material==EERBlockMaterial::Stone && !L.PoolWater.IsEmpty())
+        {
+            const FVector At=Piece.Transform.GetLocation();
+            const FBox& Canal=L.PoolWater[0];
+            if(At.Z<=115 && FixedSize.X>FixedSize.Y*2 && FMath::Abs(At.X)<Canal.Max.X &&
+                FMath::IsNearlyEqual(FMath::Abs(At.Y),Canal.Max.Y+50,15.))Piece.Surface=P.Wall.Get();
+        }
         const bool ProceduralShell=C.TemplateAsset->Archetype==EERMapArchetype::FireTraining && !Piece.Mesh && !Piece.Roof && FixedSize.Z>=700 && (FixedSize.X>=L.WarehouseWidth-50 || FixedSize.Y>=L.WarehouseLength-1);
         // Fixed instanced ladder rails and rungs take the same finish as cell ladders.
         bool LadderPart=false;
@@ -761,7 +769,7 @@ SIZE_T AERProceduralMap::GetLayoutBytes() const
     Bytes+=Layout.VillageClosedGround.GetAllocatedSize()+Layout.VillagePassages.GetAllocatedSize();
     for(const auto& Polygon:Layout.VillageClosedGround)Bytes+=Polygon.GetAllocatedSize();
     for(const auto& Route:Layout.VillagePassages)Bytes+=Route.GetAllocatedSize();
-    Bytes+=Layout.RoomNodes.GetAllocatedSize()+Layout.RoomLinks.GetAllocatedSize()+Layout.RoomShell.GetAllocatedSize()+Layout.RoomLightPoints.GetAllocatedSize();
+    Bytes+=Layout.FlatGroundQuads.GetAllocatedSize()+Layout.RoomNodes.GetAllocatedSize()+Layout.RoomLinks.GetAllocatedSize()+Layout.RoomShell.GetAllocatedSize()+Layout.RoomLightPoints.GetAllocatedSize();
     for(const auto& Node:Layout.RoomNodes)Bytes+=Node.Polygon.GetAllocatedSize();
     Bytes+=Layout.Bases.GetAllocatedSize()+Layout.ModuleKinds.GetAllocatedSize()+Layout.RoomAccessRoutes.GetAllocatedSize();
     for(const auto* Set:{&Layout.InaccessibleGroundPolygons,&Layout.TownFootprints})
@@ -801,6 +809,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
     case EERMapArchetype::CentralBuilding:
     case EERMapArchetype::Village:
     case EERMapArchetype::UrbanTown:
+    case EERMapArchetype::Ruins:
     case EERMapArchetype::Rocky:
     case EERMapArchetype::MiddleEasternAlleys:
     case EERMapArchetype::FireTraining:
@@ -821,17 +830,20 @@ void AERProceduralMap::ConfigureTemplateFloors()
     }
     default: break;
     }
-    Floor->SetStaticMesh(Layout.GradedTerrain ? nullptr:BlockMesh.Get());Floor->SetRelativeLocation(FVector(0,0,-10));Floor->SetRelativeScale3D(FVector(Size.X+40,Size.Y+40,20)/100);
+    const bool GeneratedGround=Layout.GradedTerrain || !Layout.FlatGroundQuads.IsEmpty();
+    Floor->SetStaticMesh(GeneratedGround ? nullptr:BlockMesh.Get());Floor->SetRelativeLocation(FVector(0,0,-10));Floor->SetRelativeScale3D(FVector(Size.X+40,Size.Y+40,20)/100);
     Floor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);Floor->SetVisibility(true);
     if(auto* Surface=Layout.GroundSurface ? Layout.GroundSurface:FloorSurface.Get())Floor->SetMaterial(0,Surface);
-    if(Layout.GradedTerrain)
+    if(GeneratedGround)
     {
         AlleyTerrain=NewObject<UDynamicMeshComponent>(this,TEXT("AlleyTerrain"));AddInstanceComponent(AlleyTerrain);
         AlleyTerrain->SetMobility(EComponentMobility::Movable);AlleyTerrain->SetNetAddressable();AlleyTerrain->SetupAttachment(RootComponent);
         AlleyTerrain->SetCanEverAffectNavigation(false);AlleyTerrain->SetDeferredCollisionUpdatesEnabled(true,false);
         AlleyTerrain->SetComplexAsSimpleCollisionEnabled(true,false);AlleyTerrain->SetCollisionProfileName(TEXT("BlockAll"));
         AlleyTerrain->SetTangentsType(EDynamicMeshComponentTangentsMode::AutoCalculated);
-        AlleyTerrain->SetMaterial(0,Layout.GroundSurface);AlleyTerrain->RegisterComponent();if(!Layout.TerrainHeights.IsEmpty())ERProcedural::BuildTerrainField(AlleyTerrain,Layout);else if(Layout.CircularArena)ERProcedural::BuildCentralTerrain(AlleyTerrain,Layout);else if(Template->Archetype==EERMapArchetype::Village)ERProcedural::BuildVillageTerrain(AlleyTerrain,Layout);else ERProcedural::BuildAlleyTerrain(AlleyTerrain,Layout);
+        AlleyTerrain->SetMaterial(0,Layout.GroundSurface);AlleyTerrain->RegisterComponent();
+        if(!Layout.FlatGroundQuads.IsEmpty())ERProcedural::BuildFlatGround(AlleyTerrain,Layout);
+        else if(!Layout.TerrainHeights.IsEmpty())ERProcedural::BuildTerrainField(AlleyTerrain,Layout);else if(Layout.CircularArena)ERProcedural::BuildCentralTerrain(AlleyTerrain,Layout);else if(Template->Archetype==EERMapArchetype::Village)ERProcedural::BuildVillageTerrain(AlleyTerrain,Layout);else ERProcedural::BuildAlleyTerrain(AlleyTerrain,Layout);
     }
     if(!Layout.TerrainRockBase.IsEmpty())
     {
@@ -990,7 +1002,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
         auto* Ladder=GetWorld()->SpawnActor<AERLadder>(AERLadder::StaticClass(),Desc.Frame*GetActorTransform(),Params);
         if(Ladder){Ladder->Height=Desc.Height;Ladder->DeckHeight=Desc.DeckHeight;LadderActors.Add(Ladder);}
     }
-    if(HasAuthority() && Layout.Routes.Num()>1 && (Template->Archetype==EERMapArchetype::CentralBuilding || Template->Archetype==EERMapArchetype::MiddleEasternAlleys || Template->Archetype==EERMapArchetype::FireTraining || Template->Archetype==EERMapArchetype::Village || Template->Archetype==EERMapArchetype::UrbanTown || Template->Archetype==EERMapArchetype::Rocky))
+    if(HasAuthority() && Layout.Routes.Num()>1 && (Template->Archetype==EERMapArchetype::CentralBuilding || Template->Archetype==EERMapArchetype::MiddleEasternAlleys || Template->Archetype==EERMapArchetype::FireTraining || Template->Archetype==EERMapArchetype::Village || Template->Archetype==EERMapArchetype::UrbanTown || Template->Archetype==EERMapArchetype::Rocky || Template->Archetype==EERMapArchetype::Ruins))
     {
         // Crossing rules have different route lengths. Never leave saved
         // placeholder points at the origin or feed bots obsolete waypoints.
@@ -1053,6 +1065,7 @@ uint32 AERProceduralMap::GetTemplateGeometryDigest() const
     {H=HashCombine(H,GetTypeHash(Set->Num()));for(const auto& Polygon:*Set){H=HashCombine(H,GetTypeHash(Polygon.Num()));for(const auto& Point:Polygon)MixVector(Point);}}
     for(const auto& Entrance:Layout.CentralEntrances){MixVector(Entrance.GetLocation());MixVector(Entrance.GetRotation().GetForwardVector());}
     for(const auto& Cover:Layout.CoverSites)if(Cover.FiringStair!=INDEX_NONE){H=HashCombine(H,GetTypeHash(Cover.FiringStair));MixVector(Cover.FiringPosition);}
+    for(const FVector& Vertex:Layout.FlatGroundQuads)MixVector(Vertex);
     MixVector(Layout.ArenaSize);H=HashCombine(H,GetTypeHash(bCeilings));H=HashCombine(H,GetTypeHash(uint8(LayoutConfig.TemplateAsset->Symmetry)));
     for(const auto& P:Layout.FixedPieces)
     {

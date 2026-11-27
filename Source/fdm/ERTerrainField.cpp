@@ -66,6 +66,49 @@ void DrapeRoute(const FERProceduralLayout& L,TArray<FVector>& Path,float Height)
     Path=MoveTemp(Out);
 }
 
+bool OnFlatGround(const FERProceduralLayout& L,FVector2D Point)
+{
+    for(int32 I=0;I<L.FlatGroundQuads.Num();I+=4)
+    {
+        bool Inside=true;
+        for(int32 J=0;J<4 && Inside;++J)
+        {
+            const FVector2D A(L.FlatGroundQuads[I+J]),B(L.FlatGroundQuads[I+(J+1)%4]);
+            Inside=FVector2D::CrossProduct(B-A,Point-A)<=.01;
+        }
+        if(Inside)return true;
+    }
+    return false;
+}
+
+void BuildFlatGround(UDynamicMeshComponent* Component,const FERProceduralLayout& L)
+{
+    using UE::Geometry::FIndex3i;
+    UE::Geometry::FDynamicMesh3 Mesh;
+    Mesh.EnableAttributes();
+    auto* UVs=Mesh.Attributes()->PrimaryUV();
+    auto* Normals=Mesh.Attributes()->PrimaryNormals();
+    for(int32 I=0;I<L.FlatGroundQuads.Num();I+=4)
+    {
+        for(int32 J=0;J<4;++J)
+        {
+            const FVector& P=L.FlatGroundQuads[I+J];
+            Mesh.AppendVertex(P);
+            UVs->AppendElement(FVector2f(P.X/250.,P.Y/250.));
+            Normals->AppendElement(FVector3f::UpVector);
+        }
+        for(int32 J=1;J<=2;++J)
+        {
+            const FIndex3i Face(I,I+J,I+J+1);
+            const int32 Index=Mesh.AppendTriangle(Face);
+            Normals->SetTriangle(Index,Face);
+            UVs->SetTriangle(Index,Face);
+        }
+    }
+    Component->SetMesh(MoveTemp(Mesh));
+    Component->UpdateCollision(false);
+}
+
 void BuildTerrainField(UDynamicMeshComponent* Component,const FERProceduralLayout& L,bool RockSurface)
 {
     using UE::Geometry::FIndex3i;

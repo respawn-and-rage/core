@@ -37,7 +37,7 @@ bool FERMapAssetUsageTest::RunTest(const FString&)
     };
 
     const TCHAR* const Maps[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),
-        TEXT("Village"),TEXT("Town"),TEXT("Rocky")};
+        TEXT("Village"),TEXT("Town"),TEXT("Rocky"),TEXT("Ruins")};
     for(const TCHAR* Name:Maps)
     {
         const FString PackagePath=FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Name;
@@ -83,7 +83,7 @@ bool FERMapAssetUsageTest::RunTest(const FString&)
     }
 
     const TCHAR* const Levels[]={TEXT("MainMenu"),TEXT("Depot"),TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),
-        TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Rocky")};
+        TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Rocky"),TEXT("Ruins")};
     for(const TCHAR* Name:Levels)
     {
         const FString PackagePath=FString(TEXT("/Game/EclipseRecoil/Maps/L_"))+Name;

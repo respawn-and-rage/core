@@ -10,7 +10,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERInteriorsTest,"EclipseRecoil.Maps.Interiors"
 bool FERInteriorsTest::RunTest(const FString&)
 {
     FERBlockRoomConfig B;
-    for(const TCHAR* Id:{TEXT("Town"),TEXT("CentralBuilding"),TEXT("Village"),TEXT("FireTraining"),TEXT("MiddleEasternAlleys"),TEXT("Rocky")})
+    for(const TCHAR* Id:{TEXT("Town"),TEXT("CentralBuilding"),TEXT("Village"),TEXT("FireTraining"),TEXT("MiddleEasternAlleys"),TEXT("Rocky"),TEXT("Ruins")})
     {
         const bool Declares=FString(Id)==TEXT("Town") || FString(Id)==TEXT("CentralBuilding");
         const bool Slow=FString(Id)==TEXT("MiddleEasternAlleys");

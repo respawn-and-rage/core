@@ -23,7 +23,7 @@ TArray<FString> Templates()
     FString Filter;
     if(FParse::Value(FCommandLine::Get(),TEXT("ERMapPlanTemplates="),Filter,false))
     {TArray<FString> Ids;Filter.ParseIntoArray(Ids,TEXT(","));return Ids;}
-    return {TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Rocky")};
+    return {TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Rocky"),TEXT("Ruins")};
 }
 double RoomFloorAreaM2(const FERProceduralLayout& L)
 {
@@ -101,6 +101,13 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
             L.FeatureNames.Contains(TEXT("RockOffsetHills")) ? TEXT("Colline sfalsate"):
             L.FeatureNames.Contains(TEXT("RockGully")) ? TEXT("Gola a S"):TEXT("Cresta alta");
         O->SetStringField(TEXT("rocky_landform"),Landform);
+    }
+    if(Id==TEXT("Ruins"))
+    {
+        O->SetStringField(TEXT("ruins_family"),L.FeatureNames.Contains(TEXT("TwinCauseway")) ? TEXT("Corte dei due ponti"):TEXT("Ponte del tempio"));
+        TArray<TSharedPtr<FJsonValue>> Canal;
+        for(const auto& B:L.PoolWater)Canal.Add(Points({B.Min,B.Max}));
+        O->SetArrayField(TEXT("canal"),Canal);
     }
     O->SetNumberField(TEXT("target_area_m2"),ERProcedural::TargetAreaM2(TeamSize,*C.TemplateAsset,Seed,C.CrossingOverride));O->SetNumberField(TEXT("area_m2"),ERProcedural::PlayableAreaM2(L));O->SetNumberField(TEXT("area_tolerance_percent"),10);
     O->SetBoolField(TEXT("circular"),L.CircularArena);O->SetBoolField(TEXT("central_hill"),L.CentralHill);
@@ -290,7 +297,7 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     O->SetNumberField(TEXT("gross_area_m2"),L.ArenaSize.X*L.ArenaSize.Y*(L.CircularArena ? PI*.25:1.)/10000.);
     auto Paths=[&](const TArray<TArray<FVector>>& Set,const TCHAR* Kind)
     {for(const auto& Path:Set)if(Path.Num()>1){auto R=MakeShared<FJsonObject>();R->SetStringField(TEXT("kind"),Kind);R->SetField(TEXT("points"),Points(Path));Routes.Add(MakeShared<FJsonValueObject>(R));}};
-    if(Id==TEXT("Town") || Id==TEXT("Rocky") || L.FeatureNames.Contains(TEXT("FlankThroughHouse")) || L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery")))Paths(L.RoomAccessRoutes,TEXT("passage"));
+    if(Id==TEXT("Ruins") || Id==TEXT("Town") || Id==TEXT("Rocky") || L.FeatureNames.Contains(TEXT("FlankThroughHouse")) || L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery")))Paths(L.RoomAccessRoutes,TEXT("passage"));
     Paths(L.TownStreetRoutes,TEXT("town_street"));Paths(L.TownInteriorRoutes,TEXT("town_interior"));
     Paths(L.CrossingRoutes,Id==TEXT("Rocky") ? TEXT("tunnel"):TEXT("crossing"));Paths(L.DistrictRoutes,TEXT("crossing"));Paths(L.VillagePassages,TEXT("passage"));Paths(L.VillageSideBypasses,TEXT("flank"));
     if(O->HasField(TEXT("fire_family")))
@@ -571,6 +578,36 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
             const auto& L=Map->GetLayout();TestTrue(TEXT("valid calibrated cells"),Map->ValidateCells());
             TestTrue(TEXT("all spawn zones and their exits pass real collision"),ERProcedural::SpawnZonesClearInWorld(World,Map->GetActorTransform(),L));
             FCollisionQueryParams Q(SCENE_QUERY_STAT(ERMapSizingPhysics),false);FHitResult Hit;const auto Capsule=FCollisionShape::MakeCapsule(34,92.5);
+            if(Id==TEXT("Ruins"))
+            {
+                const double Gross=L.ArenaSize.X*L.ArenaSize.Y/10000.;
+                TestTrue(TEXT("Ruins excludes the recessed perimeter and six enclosed courtyards"),
+                    L.InaccessibleGroundPolygons.Num()==10 && ERProcedural::PlayableAreaM2(L)<Gross*.72);
+                for(const auto& Polygon:L.InaccessibleGroundPolygons)
+                {
+                    // Probe several points, including concave exclusions whose centroid may be outside.
+                    const FBox Bounds(Polygon);
+                    bool Probed=false;
+                    for(double U:{.25,.5,.75})for(double FractionY:{.25,.5,.75})
+                    {
+                        const FVector P(FMath::Lerp(Bounds.Min.X,Bounds.Max.X,U),FMath::Lerp(Bounds.Min.Y,Bounds.Max.Y,FractionY),0);
+                        if(ERProcedural::OnFlatGround(L,FVector2D(P)) ||
+                            World->OverlapBlockingTestByChannel(P+FVector(0,0,115),FQuat::Identity,ECC_Pawn,Capsule,Q))continue;
+                        TestFalse(TEXT("an excluded court has no hidden supporting floor"),World->LineTraceTestByChannel(P+FVector(0,0,5),P-FVector(0,0,45),ECC_WorldStatic,Q));
+                        Probed=true;break;
+                    }
+                    TestTrue(TEXT("physical sample in each exclusion"),Probed);
+                }
+                TestTrue(TEXT("Ruins intact banks block opposing sight and shots"),ERPlayability::InitialSpawnsOccludedInWorld(World,Map->GetActorTransform(),L));
+                TestEqual(TEXT("seed chooses one or two distinct bridge decks"),L.RooftopRoutes.Num(),(uint32(Seed)&1u) ? 2:1);
+                for(const auto& Deck:L.RooftopRoutes)
+                {
+                    const FVector Bed(Deck[0].X,0,0);
+                    TestTrue(TEXT("water below the bridge only"),Map->WaterDepthAt(Bed)>20 && Map->WaterDepthAt(Bed+FVector(0,0,260))==0);
+                    TestTrue(TEXT("canal is covered by the visible deck"),World->LineTraceSingleByChannel(Hit,Bed+FVector(0,0,100),Bed+FVector(0,0,400),ECC_Visibility,Q)
+                        && FMath::IsNearlyEqual(Hit.ImpactPoint.Z,230.,1.));
+                }
+            }
             if(Id==TEXT("Town") && TeamSize==3)
             {
                 const bool Market=L.FeatureNames.Contains(TEXT("Chinatown"));

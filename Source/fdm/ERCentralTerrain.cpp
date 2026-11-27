@@ -7,6 +7,16 @@ namespace ERProcedural
 {
 double PlayableAreaM2(const FERProceduralLayout& L)
 {
+    if(!L.FlatGroundQuads.IsEmpty())
+    {
+        double TwiceArea=0;
+        for(int32 I=0;I<L.FlatGroundQuads.Num();I+=4)
+        {
+            const FVector* P=&L.FlatGroundQuads[I];
+            TwiceArea+=FMath::Abs(FVector::CrossProduct(P[2]-P[0],P[3]-P[1]).Z);
+        }
+        return TwiceArea/20000.;
+    }
     if(!L.RoomNodes.IsEmpty())
     {
         // Count the primary floor of each sealed room and corridor in plan.

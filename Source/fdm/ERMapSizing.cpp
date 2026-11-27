@@ -52,6 +52,17 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
         T.SizingArena={Width,FMath::Max(5000.,FMath::GridSnap(Gross*10000/Width,50.))};
     }
         break;
+    case EERMapArchetype::Ruins:
+    {
+        const double Gross=Area/.48;
+        // Leave enough length between the canal approach and spawn exit for
+        // full-size turning clearances in the smallest courts.
+        const double Aspect=TeamSize==1 ? Composition.FRandRange(1.94f,2.02f):
+            TeamSize==2 ? Composition.FRandRange(1.50f,1.60f):Composition.FRandRange(1.18f,1.32f);
+        const double Width=FMath::GridSnap(FMath::Sqrt(Gross*10000/Aspect),50.);
+        T.SizingArena={Width,FMath::GridSnap(Width*Aspect,50.)};
+    }
+        break;
     case EERMapArchetype::Rocky:
     {
         // Budget for solid ridges and spawn screens within the disk.
@@ -125,5 +136,5 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
     }
     default:break;
     }
-    return T.Archetype==EERMapArchetype::UrbanTown || T.Archetype==EERMapArchetype::Rocky || T.Archetype==EERMapArchetype::Village || T.Archetype==EERMapArchetype::FireTraining || T.Archetype==EERMapArchetype::LegacyAssembly || (T.Archetype==EERMapArchetype::CentralBuilding && T.CentralBuilding.CircularTerrain ? FMath::Abs(PI*FMath::Square(T.SizingArena.X*.5)/10000-Area)<=Area*.1:ValidTeamArea(FVector(T.SizingArena,0),TeamSize,T.Archetype));
+    return T.Archetype==EERMapArchetype::Ruins || T.Archetype==EERMapArchetype::UrbanTown || T.Archetype==EERMapArchetype::Rocky || T.Archetype==EERMapArchetype::Village || T.Archetype==EERMapArchetype::FireTraining || T.Archetype==EERMapArchetype::LegacyAssembly || (T.Archetype==EERMapArchetype::CentralBuilding && T.CentralBuilding.CircularTerrain ? FMath::Abs(PI*FMath::Square(T.SizingArena.X*.5)/10000-Area)<=Area*.1:ValidTeamArea(FVector(T.SizingArena,0),TeamSize,T.Archetype));
 }

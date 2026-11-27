@@ -57,6 +57,7 @@ struct FSpawnSpace
     bool Floor(FVector P) const
     {
         const FVector2D XY(P);
+        if(!Layout.FlatGroundQuads.IsEmpty() && !ERProcedural::OnFlatGround(Layout,XY))return false;
         if(Layout.CircularArena &&
             FMath::Square(XY.X/(Layout.ArenaSize.X*.5-100))+
             FMath::Square(XY.Y/(Layout.ArenaSize.Y*.5-100))>1)return false;
