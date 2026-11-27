@@ -37,7 +37,7 @@ with log.open('w') as handle:
         common + ['/Engine/Maps/Entry', '-nullrhi', '-ERMapPlanTemplates=Ruins',
                   f'-ERMapPlanTeamSize={args.team_size}', '-ERMapPlanVerifySeeds=512',
                   f'-ERMapPhysicsSeeds={args.seed},73,7919',
-                  '-ExecCmds=Automation RunTests EclipseRecoil.Maps.TeamSizing',
+                  '-ExecCmds=Automation RunTests EclipseRecoil.Maps.TeamSizing+EclipseRecoil.Maps.Interiors+EclipseRecoil.Destruction.SharedMapThemes',
                   '-TestExit=Automation Test Queue Empty'],
         cwd=root, stdout=handle, stderr=subprocess.STDOUT, timeout=1200,
     )
@@ -47,4 +47,4 @@ for line in lines:
         print(line)
 print('Log', log)
 success = {name for line in lines for name in re.findall(r'Result=\{Success\} Name=\{(\w+)\}', line)}
-raise SystemExit(0 if result.returncode == 0 and {'TeamSizing', 'TeamSizingPhysics'} <= success else 1)
+raise SystemExit(0 if result.returncode == 0 and {'TeamSizing', 'TeamSizingPhysics', 'Interiors', 'SharedMapThemes'} <= success else 1)

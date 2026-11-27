@@ -28,6 +28,6 @@ Ancient. Anubis inspired the independent canal route below the bridge.
 
 Generate both floor plans with `python3 scripts/preview-map-sizing.py --team-size 3 --templates Ruins --seeds 42 73 --verify-seeds 512`. The comparison is saved as `ruins-radar.png` beside the dimensioned plans.
 
-**Verify** — `python3 scripts/test-ruins.py` checks layouts and physical collision.
+**Verify** — `python3 scripts/test-ruins.py` checks layouts, physical collision, surface assignments and interior clearance.
 Use `--game` to walk the bridge, damage masonry and regenerate, `--network` for
 initial and late client snapshots, or `--render` for the overview, bridge and canal.

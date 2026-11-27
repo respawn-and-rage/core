@@ -1,3 +1,4 @@
+#include "ERMapTestTemplates.h"
 #include "ERProceduralMap.h"
 #include "ERLayoutSolids.h"
 #include "ERMapPlayability.h"
@@ -10,8 +11,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERInteriorsTest,"EclipseRecoil.Maps.Interiors"
 bool FERInteriorsTest::RunTest(const FString&)
 {
     FERBlockRoomConfig B;
-    for(const TCHAR* Id:{TEXT("Town"),TEXT("CentralBuilding"),TEXT("Village"),TEXT("FireTraining"),TEXT("MiddleEasternAlleys"),TEXT("Rocky"),TEXT("Ruins")})
+    for(const FString& Template:ERMapTestTemplates())
     {
+        const TCHAR* Id=*Template;
         const bool Declares=FString(Id)==TEXT("Town") || FString(Id)==TEXT("CentralBuilding");
         const bool Slow=FString(Id)==TEXT("MiddleEasternAlleys");
         auto* T=LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id));

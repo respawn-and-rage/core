@@ -1,3 +1,4 @@
+#include "ERMapTestTemplates.h"
 #include "ERProceduralMap.h"
 #include "ERMapTheme.h"
 #include "Engine/StaticMesh.h"
@@ -8,9 +9,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERMapThemeTest,"EclipseRecoil.Destruction.Shar
 bool FERMapThemeTest::RunTest(const FString& Parameters)
 {
     TSet<FName> SampleNames;TSet<const UERMapThemeLibrary*> Libraries;
-    const TCHAR* const Templates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Rocky"),TEXT("Ruins")};
-    for(const TCHAR* Name:Templates)
+    const auto Templates=ERMapTestTemplates();
+    for(const FString& Template:Templates)
     {
+        const TCHAR* Name=*Template;
         auto* Saved=LoadObject<UERMapTemplate>(nullptr,*FString::Printf(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_%s"),Name));
         if(!TestNotNull(TEXT("production recipe"),Saved) || !TestNotNull(TEXT("shared library bound"),Saved->ThemeLibrary.Get()))return false;
         Libraries.Add(Saved->ThemeLibrary);
@@ -153,7 +155,7 @@ bool FERMapThemeTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("finish outside catalog rejected atomically"),ERProcedural::Build(C,B,Prior));
         TestEqual(TEXT("invalid catalog preserves caller output"),Prior.ThemeName,FName(TEXT("unchanged")));
     }
-    TestEqual(TEXT("every template owns its palette library"),Libraries.Num(),int32(UE_ARRAY_COUNT(Templates)));
+    TestEqual(TEXT("every template owns its palette library"),Libraries.Num(),Templates.Num());
     AddInfo(FString::Printf(TEXT("ER_MAP_PALETTES templates=%d seeds=32 geometry=unchanged deterministic=PASS"),Libraries.Num()));return true;
 }
 #endif

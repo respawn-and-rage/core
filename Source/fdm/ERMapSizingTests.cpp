@@ -1,4 +1,5 @@
 #include "ERMapPlayability.h"
+#include "ERMapTestTemplates.h"
 #include "ERCharacter.h"
 #include "ERMovement.h"
 #include "ERProceduralMap.h"
@@ -18,13 +19,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 namespace
 {
-TArray<FString> Templates()
-{
-    FString Filter;
-    if(FParse::Value(FCommandLine::Get(),TEXT("ERMapPlanTemplates="),Filter,false))
-    {TArray<FString> Ids;Filter.ParseIntoArray(Ids,TEXT(","));return Ids;}
-    return {TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Rocky"),TEXT("Ruins")};
-}
 double RoomFloorAreaM2(const FERProceduralLayout& L)
 {
     double Area=0;
@@ -390,7 +384,7 @@ bool FERMapSizingTest::RunTest(const FString&)
     FString SeedsString=TEXT("42,73,7919");FParse::Value(FCommandLine::Get(),TEXT("ERMapPlanSeeds="),SeedsString,false);
     TArray<FString> SeedWords;SeedsString.ParseIntoArray(SeedWords,TEXT(","));TArray<int32> Seeds;for(const auto& S:SeedWords)Seeds.Add(FCString::Atoi(*S));
     if(!TestTrue(TEXT("supported design size"),TeamSize>=1 && TeamSize<=16) || !TestTrue(TEXT("bounded seed count"),Count>=0 && Count<=4096))return false;
-    const auto Ids=Templates();
+    const auto Ids=ERMapTestTemplates();
     TArray<TSharedPtr<FJsonValue>> Plans;
     UWorld* PlanWorld=nullptr;
     AERProceduralMap* PlanMap=nullptr;
@@ -560,7 +554,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERMapSizingPhysicsTest,"EclipseRecoil.Maps.Tea
 bool FERMapSizingPhysicsTest::RunTest(const FString&)
 {
     int32 TeamSize=2;FParse::Value(FCommandLine::Get(),TEXT("ERMapPlanTeamSize="),TeamSize);
-    const auto Ids=Templates();
+    const auto Ids=ERMapTestTemplates();
     FString SeedString=TEXT("42,73,7919");FParse::Value(FCommandLine::Get(),TEXT("ERMapPhysicsSeeds="),SeedString,false);
     TArray<FString> SeedWords;SeedString.ParseIntoArray(SeedWords,TEXT(","));TArray<int32> Seeds;for(const auto& S:SeedWords)Seeds.Add(FCString::Atoi(*S));
     for(const auto& Id:Ids)
@@ -1013,7 +1007,7 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERMapDensityBudgetTest,"EclipseRecoil.Maps.DensityBudgets",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERMapDensityBudgetTest::RunTest(const FString&)
 {
-    const auto Ids=Templates();
+    const auto Ids=ERMapTestTemplates();
     for(const auto& Id:Ids)
     {
         auto* T=LoadObject<UERMapTemplate>(nullptr,*(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_")+Id));if(!TestNotNull(*Id,T))return false;

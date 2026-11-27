@@ -9,7 +9,6 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
     if((!Mirror && Recipe.Symmetry!=EERTemplateSymmetry::HalfTurn) || Config.Floors!=1 || Size.ContainsNaN() ||
         Size.X<3800 || Size.Y<4600 || Size.GetMax()>30000)return false;
 
-    using M=EERBlockMaterial;
     FERProceduralLayout L;
     L.LayoutSymmetry=Recipe.Symmetry;
     L.ArenaSize=FVector(Size,1300);
@@ -17,11 +16,11 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
     L.Corridors.Add({-Size*.5,Size*.5});
     FRandomStream Random(Config.Seed);
     auto Mate=[Mirror](FVector P){return FVector(Mirror ? P.X:-P.X,-P.Y,P.Z);};
-    auto Block=[&](FVector Center,FVector Dimensions,M Material)
+    auto Block=[&](FVector Center,FVector Dimensions,EERBlockMaterial Material)
     {
         L.FixedPieces.Add({FTransform(FQuat::Identity,Center,Dimensions/100.),Material});
     };
-    auto Pair=[&](FVector Center,FVector Dimensions,M Material=M::Stone)
+    auto Pair=[&](FVector Center,FVector Dimensions,EERBlockMaterial Material=EERBlockMaterial::Stone)
     {
         Block(Center,Dimensions,Material);
         Block(Mate(Center),Dimensions,Material);
@@ -68,17 +67,17 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
     for(int32 Bridge=0;Bridge<(Twin ? 2:1);++Bridge)
     {
         const double BX=Bridge ? -Offset:Offset;
-        Block({BX,0,Top-15},{Width,Span,30},M::Wood);
+        Block({BX,0,Top-15},{Width,Span,30},EERBlockMaterial::Wood);
         for(double Side:{-1.,1.})
         {
-            Block({BX+Side*(Width*.5-12),0,Top+40},{24,Span*.72,80},M::Stone);
-            Block({BX,Side*(Span*.5-25),115},{Width,50,230},M::Stone);
+            Block({BX+Side*(Width*.5-12),0,Top+40},{24,Span*.72,80},EERBlockMaterial::Stone);
+            Block({BX,Side*(Span*.5-25),115},{Width,50,230},EERBlockMaterial::Stone);
         }
         TArray<FVector> Flight{{BX,-Approach-70,100}};
         for(int32 I=0;I<Treads;++I)
         {
             const double Height=(I+1)*Rise,At=-Approach+(I+.5)*Run;
-            for(double Side:{-1.,1.})Block({BX,At*Side,Height*.5},{Width,Run,Height},M::Stone);
+            for(double Side:{-1.,1.})Block({BX,At*Side,Height*.5},{Width,Run,Height},EERBlockMaterial::Stone);
             Flight.Emplace(BX,At,Height+100);
         }
         Flight.Emplace(BX,-Span*.5+25,Top+100);
@@ -125,10 +124,10 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         if(Delta.Size2D()<1)return;
         FTransform Placement(Delta.Rotation(),(A+B)*.5+FVector(0,0,Height*.5),
                              FVector(Delta.Size2D()+28,55,Height)/100.);
-        L.FixedPieces.Add({Placement,M::Stone});
+        L.FixedPieces.Add({Placement,EERBlockMaterial::Stone});
         Placement.SetRotation((Mate(B)-Mate(A)).Rotation().Quaternion());
         Placement.SetLocation(Mate(Placement.GetLocation()));
-        L.FixedPieces.Add({Placement,M::Stone});
+        L.FixedPieces.Add({Placement,EERBlockMaterial::Stone});
     };
     auto Floor=[&](FVector A,FVector B,FVector C,FVector D)
     {
@@ -238,7 +237,7 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         Pair({Side*Flank,GateY,415},{525,150,50});
         const FVector Center(Side*(Flank+290),GateY+205,95),Half(25,170,95);
         for(const FVector& P:{Center,Mate(Center)})
-            AddPieceCells(PanelId++,M::Brick,FBox(P-Half,P+Half),true,Cells,L.Panels);
+            AddPieceCells(PanelId++,EERBlockMaterial::Brick,FBox(P-Half,P+Half),true,Cells,L.Panels);
         L.GroundRoutes.Add(LanePath);L.GroundRoutes.Add(MatePath(LanePath));
         if(Arcade)
         {
