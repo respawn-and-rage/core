@@ -262,8 +262,17 @@ void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
     }
     // Levelled pads, courts and plazas are still open floor: only what stands on them is blocked.
     const TArray<uint8> Outside=Blocked;
-    for(const auto* Set:{&L.InaccessibleGround,&L.PoolWater,&L.WarehouseBaseCourts,&L.UnderpassBreaches,&L.ElevatedDecks,&L.OverheadClosures,&L.VillageFloorHoles,&L.LowCovers})
+    for(const auto* Set:{&L.InaccessibleGround,&L.WarehouseBaseCourts,&L.UnderpassBreaches,&L.ElevatedDecks,&L.OverheadClosures,&L.VillageFloorHoles,&L.LowCovers})
         for(const auto& Box:*Set)MarkBox(Box);
+    if(L.WaterFrame.IsIdentity())
+    {
+        for(const auto& Box:L.PoolWater)MarkBox(Box);
+    }
+    else for(int32 Y=0;Y<NY;++Y)for(int32 X=0;X<NX;++X)
+    {
+        const FVector P=L.WaterFrame.UnrotateVector(FVector(Center(X,Y),0));
+        for(const auto& Box:L.PoolWater)if(Box.ExpandBy(Cell*.71).IsInsideOrOnXY(P))Blocked[Y*NX+X]=1;
+    }
     for(const auto& Ramp:L.UnderpassRamps)MarkBox(Ramp.Bounds);
     const ERLayoutQueries::FLayoutSolids Known(L);
     for(const auto& S:Known.Solids)
@@ -537,8 +546,10 @@ void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
         const FVector U(-N.Y,N.X,0),At=Edge+N*71,In=Edge-N*84;
         const int32 X=FMath::FloorToInt32((At.X-Origin.X)/Cell),Y=FMath::FloorToInt32((At.Y-Origin.Y)/Cell);
         if(X<4 || Y<4 || X>=NX-4 || Y>=NY-4 || Outside[Y*NX+X])return false;
-        for(const auto* Set:{&L.InaccessibleGround,&L.WarehouseBaseCourts,&L.PoolWater})
+        for(const auto* Set:{&L.InaccessibleGround,&L.WarehouseBaseCourts})
             for(const auto& Box:*Set)if(Box.ExpandBy(FVector(100,100,10000)).IsInsideOrOn(At))return false;
+        for(const auto& Box:L.PoolWater)
+            if(Box.ExpandBy(FVector(100,100,10000)).IsInsideOrOn(L.WaterFrame.UnrotateVector(At)))return false;
         bool Near=false;for(int32 DY=-4;DY<=4;++DY)for(int32 DX=-4;DX<=4;++DX)Near|=Lane[(Y+DY)*NX+X+DX]!=0;
         for(const auto& Start:Starts)Near&=FVector::Dist2D(Start,At)>=1200;
         if(!Near)return false;

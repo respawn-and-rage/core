@@ -195,7 +195,7 @@ for profile in sorted(profiles,key=lambda item:item['key']!='Assault'):
     idle_path=folder+'/'+key+'/A_'+key+'_Hands_Idle'
     pose_options={
         'ER_POSE_SOURCE':'/Game/Characters/Mannequins/Anims/'+('Pistol/MF_Pistol_Idle_ADS' if profile.get('one') else 'Rifle/MF_Rifle_Idle_ADS'),
-        'ER_POSE_MESH':ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms'),
+        'ER_POSE_MESH':ue.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms'),
         'ER_POSE_DESTINATION':idle_path,'ER_POSE_HEIGHT_OFFSET':15,'ER_POSE_HAND_SCALE':hand_scale,
         'ER_POSE_ARM_THICKNESS':.82 if profile.get('one') else .95,'ER_POSE_MANNY_GRIP_ORIENTATION':True,
         'ER_POSE_LEFT_ELBOW_POLE':(0,30,125),

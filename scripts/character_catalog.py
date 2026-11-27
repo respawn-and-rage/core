@@ -11,7 +11,7 @@ LEGACY_IDS = {
 }
 
 NAMES = {
-    team: ['Field Operator · ' + legacy.split(' · ')[1] for legacy in names]
+    team: ['Tactical Operator · ' + legacy.split(' · ')[1] for legacy in names]
     for team, names in LEGACY_IDS.items()
 }
-NAMES['Alpha'][9] = 'Field Operator · Heavy Support'
+NAMES['Alpha'][9] = 'Tactical Operator · Heavy Support'

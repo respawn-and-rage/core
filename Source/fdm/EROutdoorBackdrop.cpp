@@ -134,6 +134,19 @@ UStaticMeshComponent* AddBackdropPart(AActor& Host, FName Name, UStaticMesh* Ass
     Part->RegisterComponent();
     return Part;
 }
+
+UStaticMeshComponent* FindOrAddSky(AActor& Host)
+{
+    static const FName SkyName(TEXT("EROutdoorSky"));
+    if (auto* Existing = FindObjectFast<UStaticMeshComponent>(&Host, SkyName)) return Existing;
+
+    auto* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    auto* Finish = LoadObject<UMaterialInterface>(nullptr, *(FString(BackdropPath) + TEXT("M_OutdoorSky.M_OutdoorSky")));
+    return Sphere && Finish ?
+        AddBackdropPart(Host, SkyName, Sphere, UMaterialInstanceDynamic::Create(Finish, &Host),
+            FVector::ZeroVector, FVector(20000)) : nullptr;
+}
+
 }
 
 bool EROutdoorBackdrop::IsOutdoorMap(const UWorld& World)
@@ -205,19 +218,26 @@ FEROutdoorLighting EROutdoorBackdrop::ChooseLighting(const UWorld& World)
     return Lighting;
 }
 
+bool EROutdoorBackdrop::AddNightSky(AActor& Host, FRandomStream& Random)
+{
+    if (!FApp::CanEverRender()) return false;
+    const FString TextureName = NightTextureName(Random.RandRange(FirstNightChoice, SkyChoiceCount));
+    auto* Panorama = LoadSkyTexture(TextureName);
+    if (!Panorama) return false;
+    auto* Sky = FindOrAddSky(Host);
+    auto* Finish = Sky ? Cast<UMaterialInstanceDynamic>(Sky->GetMaterial(0)) : nullptr;
+    if (!Finish) return false;
+    Finish->SetTextureParameterValue(TEXT("Panorama"), Panorama);
+    UE_LOG(LogTemp, Display, TEXT("ER_MENU_NIGHT_SKY panorama=%s"), *TextureName);
+    return true;
+}
+
 bool EROutdoorBackdrop::Apply(AActor& Host, uint32 Seed, const FLinearColor& GroundTint, UMaterialInterface* GroundSurface, const FEROutdoorLighting& Lighting)
 {
     if(!Host.GetWorld()->IsGameWorld() || Host.GetNetMode()==NM_DedicatedServer || !FApp::CanEverRender())return false;
 
-    static const FName SkyName(TEXT("EROutdoorSky")), GroundName(TEXT("EROutdoorHorizon"));
-    auto* Sky=FindObjectFast<UStaticMeshComponent>(&Host,SkyName);
-    if(!Sky)
-    {
-        auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-        auto* Finish=LoadObject<UMaterialInterface>(nullptr,*(FString(BackdropPath)+TEXT("M_OutdoorSky.M_OutdoorSky")));
-        if(Sphere && Finish)
-            Sky=AddBackdropPart(Host,SkyName,Sphere,UMaterialInstanceDynamic::Create(Finish,&Host),FVector::ZeroVector,FVector(20000));
-    }
+    static const FName GroundName(TEXT("EROutdoorHorizon"));
+    auto* Sky = FindOrAddSky(Host);
 
     auto* Horizon=FindObjectFast<UStaticMeshComponent>(&Host,GroundName);
     if(!Horizon)

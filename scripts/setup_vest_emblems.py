@@ -1,4 +1,4 @@
-"""Install the supplied team logos as Field Operator chest emblems."""
+"""Install the supplied team logos as Tactical Operator chest emblems."""
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
@@ -10,7 +10,7 @@ assets = ue.EditorAssetLibrary
 edit = ue.MaterialEditingLibrary
 tools = ue.AssetToolsHelpers.get_asset_tools()
 root = Path(ue.Paths.project_dir()).resolve()
-folder = '/Game/EclipseRecoil/Characters/Teams/FieldOperator'
+folder = '/Game/EclipseRecoil/Characters/Teams/TacticalOperator/Shared'
 teams = ('Alpha', 'Omega')
 textures = {team: '/Game/EclipseRecoil/Art/TeamGraffiti/T_Graffiti' + team for team in teams}
 materials = {team: folder + '/M_ChestEmblem' + team for team in teams}
@@ -31,7 +31,7 @@ def save(asset):
     assert assets.save_loaded_asset(asset, False), asset.get_path_name()
 
 
-protected = [package_file(path) for path in (*textures.values(), folder + '/SK_FieldOperator')]
+protected = [package_file(path) for path in (*textures.values(), folder.removesuffix('/Shared') + '/SK_TacticalOperator')]
 hashes = {path: sha256(path.read_bytes()).hexdigest() for path in protected}
 backup = root / 'Saved/AssetBackups' / ('VestEmblems-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f') + '.zip')
 backup.parent.mkdir(parents=True, exist_ok=True)

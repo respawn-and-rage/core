@@ -3,17 +3,16 @@
 **Code** — `ERRuins.cpp`, `ERMapSizing.cpp`, `scripts/setup_ruins.py`.
 
 Two switchback outer lanes and an S-shaped central passage run between the spawn courts and
-the canal. On each half one lane skirts a long walled ruin, while the opposite
-arcade has two shorter ruins with a cross-passage between them. The seed chooses
-the arcade side and displaces the central passage. Side doors meet the central passage at different depths, giving the cross-passages diagonal approaches. Courts widen at the bends.
-Six inaccessible inner courts and the deep exterior recesses have no floor at
-play height. The same trapezoids supply ground collision, rendering and net area.
+the canal. From 3v3 upwards the seed selects four long enclosed courts, six mixed courts or eight
+shorter courts with staggered cross-passages. The lane profiles flare or narrow
+at different depths. The match seed selects a continuous river bearing between −45° and +45° from the transverse map axis. Half-turn layouts turn the central crossing and its approaches together. Compact 1v1 and 2v2 maps use the six-court plan. Enclosed courts and exterior recesses have no floor at play height.
+The same trapezoids supply ground collision, rendering and net area.
 Ruins uses the same street-density budget as Town. A stepped temple behind each
 base is visible over the enclosure.
 
-Even match seeds place a single wide timber bridge on the axis. Odd seeds place two
-narrower bridges on either side of a water court. A broken gatehouse at each stair forces a turn around either shoulder before reaching the first tread. Both decks stand 2.6 m above the dry banks. The canal bed lies 48 cm below the grass and holds 24 cm of water. Graded banks connect the wading route to the paths. Four right-angle bends carry the canal around the retaining walls beyond the bridges. At each end the water runs beneath a stone lintel into a blind drain in the perimeter wall. The water meets the back stone across its full width. Players can traverse the canal underneath
-or climb the masonry stairs from either bank. Production plans use half-turn symmetry.
+Even match seeds place a single wide timber bridge on the axis. Odd seeds outside the single-flank family place two
+narrower bridges, with spacing determined by the court plan. In the twin-bridge layout from 3v3 upwards, two shorter canals terminate at graded banks beside the bridges. Between them a ground-level street and stone tunnel link the courts on dry land. A broken gatehouse at each stair forces a turn around either shoulder before reaching the first tread. Both decks stand 2.6 m above the dry banks. The canal bed lies 48 cm below the grass and holds 24 cm of water. Graded banks connect the wading route to the paths. The compact 1v1 and 2v2 canal bends around retaining walls. At each end the water runs beneath a stone lintel into a blind drain in the perimeter wall. The water meets the back stone across its full width. Players can traverse the canal underneath
+or climb the masonry stairs from either bank. Most plans use half-turn symmetry. From 3v3, match seeds congruent to 1 modulo 4 reflect the courts across midfield. Beyond the bridge the short canal follows two mirrored bearings to the perimeter. At low angles the water and drain mouths merge. The plan labels the signed bearing of the first wading route. On the dry flank the paved cross-passages wrap additional walled courts alongside the switchback alley, central tunnel and covered bends.
 
 The palette uses StoneWall02 on masonry, weathered CinderblockBare02 on breakable
 gallery walls, OldPlanks on the bridges, and RocksMossy01 on the low retaining

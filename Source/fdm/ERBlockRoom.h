@@ -31,6 +31,13 @@ struct FERBlockCollapseSettings
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0.1",ClampMax="20")) float DebrisSettleAfter=2;
 };
 
+// Protocol 137: seed-selected river bearings and dry bank courts.
+// Protocol 136: reflected Ruins courts with a single wet flank.
+// Protocol 135: dry Ruins streets between short canals.
+// Protocol 134: Ruins canal alleys and culverts.
+// Protocol 133: diagonal Ruins canal.
+// Protocol 132: canal-facing courtyard spurs.
+// Protocol 131: seeded Ruins court profiles, passages and bridge spacing.
 // Protocol 130: submerged Ruins canal bed and graded shore approaches.
 // Protocol 126: Ruins temple crossings and canal.
 // Protocol 94: continuous Central Building courtyard basin and submerged crossing.
@@ -79,7 +86,7 @@ struct FERBlockCollapseSettings
 // Protocol 120: authored solid-cell volumes for Alleys masonry.
 // Protocol 121: connected exits for the destructible houses in Alleys.
 // Protocol 122: upper-level ladder rails align with the grip traces.
-namespace ERCellProtocol { inline constexpr uint32 Version=130; }
+namespace ERCellProtocol { inline constexpr uint32 Version=137; }
 USTRUCT()
 struct FERBlockNetworkDescriptor
 {

@@ -19,7 +19,7 @@ def apply(settings=None):
     data = ue.load_asset(folder+'/DA_Knife')
     manual = ue.load_asset(editing+'/A_Knife_ManualGrip')
     baseline = ue.load_asset(editing+'/A_Knife_ManualBaseline')
-    skin = ue.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/KnifeGripEditing/SK_ManualGripPreview')
+    skin = ue.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms')
     if not all((data,manual,baseline,skin)):raise RuntimeError('Missing manual editing assets')
     h = runpy.run_path(str(root/'scripts/retarget_weapon_hands.py'))
     xyz,quat = h['xyz'],h['quat']

@@ -52,7 +52,7 @@ def retarget(idle,destination,motion,fps,one_handed=False,right_socket='HandGrip
         motion=[motion[min(len(motion)-1,round(i*fps/output_fps))] for i in range(last+1)]
     asset=ue.load_asset(destination) or ue.EditorAssetLibrary.duplicate_asset(idle.get_path_name(),destination)
     options=ue.AnimPoseEvaluationOptions();options.set_editor_property('should_retarget',False)
-    options.set_editor_property('optional_skeletal_mesh',ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms'))
+    options.set_editor_property('optional_skeletal_mesh',ue.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms'))
     initial=ue.AnimPoseExtensions.get_anim_pose_at_time(idle,0,options)
     bone_names=[str(n) for n in ue.AnimPoseExtensions.get_bone_names(initial)]
     arms={}

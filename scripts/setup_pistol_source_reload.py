@@ -51,7 +51,7 @@ if not archive.exists():
    raise RuntimeError('Invalid backup')
 so=u.AnimPoseEvaluationOptions();so.should_retarget=False;so.evaluation_type=u.AnimDataEvalType.RAW;so.optional_skeletal_mesh=source_mesh
 fo=u.AnimPoseEvaluationOptions();fo.should_retarget=False;fo.evaluation_type=u.AnimDataEvalType.RAW
-fo.optional_skeletal_mesh=u.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
+fo.optional_skeletal_mesh=u.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms')
 go=u.AnimPoseEvaluationOptions();go.should_retarget=False;go.evaluation_type=u.AnimDataEvalType.RAW;go.optional_skeletal_mesh=data.mesh
 world,local=u.AnimPoseSpaces.WORLD,u.AnimPoseSpaces.LOCAL
 def evaluate(a,t=0,options=fo):return u.AnimPoseExtensions.get_anim_pose_at_time(a,t,options)

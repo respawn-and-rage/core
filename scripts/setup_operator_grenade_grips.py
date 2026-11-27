@@ -1,4 +1,4 @@
-"""Bake first-person Field Operator glove poses for the HE and smoke props."""
+"""Bake first-person operator glove poses for the HE and smoke props."""
 from datetime import datetime
 from hashlib import sha256
 import json
@@ -11,7 +11,7 @@ root = Path(u.Paths.project_dir()).resolve()
 fits = json.loads((root / 'scripts/operator_grenade_grip_fit.json').read_text())
 assets = u.EditorAssetLibrary
 pose_api = u.AnimPoseExtensions
-mesh = u.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
+mesh = u.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms')
 runtime = u.AnimPoseEvaluationOptions(optional_skeletal_mesh=mesh, should_retarget=True)
 raw = u.AnimPoseEvaluationOptions(optional_skeletal_mesh=mesh, should_retarget=False,
                                  evaluation_type=u.AnimDataEvalType.RAW)

@@ -285,16 +285,22 @@ FERBlockBatchResult AERBlockRoom::ApplyWorldExplosion(UWorld* World, const FVect
     // Damage accumulated from the snapshot is applied together. Excess damage
     // never propagates to neighbouring cells.
     const double MutationStart=FPlatformTime::Seconds();
+    double MeshMs = 0, CollisionMs = 0;
     for (auto& Event : Pending)
     {
+        if (Event.Value.IsEmpty()) continue;
         const auto Batch = Event.Key->ApplyCellBatch(Event.Value);
+        MeshMs += Event.Key->UpdateProfile.MeshMs;
+        CollisionMs += Event.Key->UpdateProfile.CollisionMs;
         Result.Damaged += Batch.Damaged; Result.Destroyed += Batch.Destroyed; Result.GroupsRebuilt += Batch.GroupsRebuilt;
     }
     Result.MutationMs=(FPlatformTime::Seconds()-MutationStart)*1000;
     Result.TotalMs=(FPlatformTime::Seconds()-Start)*1000;
     for (auto& Event : Pending)
         Event.Key->LastCombat = FString::Printf(TEXT("blast candidates=%d covered=%d attenuated=%d damaged=%d removed=%d rebuilt=%d"), Result.Candidates, Result.Occluded, Result.Attenuated, Result.Damaged, Result.Destroyed, Result.GroupsRebuilt);
-    UE_LOG(LogTemp, Display, TEXT("ER_BLOCK_EXPLOSION candidates=%d covered=%d attenuated=%d damaged=%d removed=%d rebuilt=%d ms=%.2f"), Result.Candidates, Result.Occluded, Result.Attenuated, Result.Damaged, Result.Destroyed, Result.GroupsRebuilt, Result.TotalMs);
+    UE_LOG(LogTemp, Display, TEXT("ER_BLOCK_EXPLOSION candidates=%d covered=%d attenuated=%d damaged=%d removed=%d rebuilt=%d ms=%.2f query_ms=%.2f exposure_ms=%.2f mutation_ms=%.2f mesh_ms=%.2f collision_ms=%.2f"),
+        Result.Candidates, Result.Occluded, Result.Attenuated, Result.Damaged, Result.Destroyed, Result.GroupsRebuilt,
+        Result.TotalMs, Result.QueryMs, Result.ExposureMs, Result.MutationMs, MeshMs, CollisionMs);
     return Result;
 }
 bool AERBlockRoom::CanShowEffects(const FVector& Position) const

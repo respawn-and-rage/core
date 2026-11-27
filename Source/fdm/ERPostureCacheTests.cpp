@@ -68,6 +68,26 @@ bool FERPostureCacheTest::RunTest(const FString&)
         ERPosturePose::FitLimb(Cache,Pose,TEXT("missing"),TEXT("lower"),TEXT("hand"),Target,Palm,FVector::UpVector);
         for(int32 Bone=0;Bone<Pose.Num();++Bone)TestTrue(TEXT("missing joints preserve the pose"),Pose[Bone].Equals(BeforeMissing[Bone],.00001));
     }
+    // lower_twist sits 10 cm along the 25 cm forearm, so it takes 40% of the hand's roll.
+    const FVector Forearm=(Cache.ReferenceComponentPose[3].GetLocation()-Cache.ReferenceComponentPose[2].GetLocation()).GetSafeNormal();
+    for(int32 Trial=0;Trial<32;++Trial)
+    {
+        auto Pose=Cache.ReferenceComponentPose;
+        const FQuat Arm(Random.VRand(),Random.FRandRange(-1.2f,1.2f));
+        ERPosturePose::RotateBranch(Cache,Pose,TEXT("upper"),Arm);
+        const double HandRoll=Random.FRandRange(-2.8f,2.8f);
+        ERPosturePose::RotateBranch(Cache,Pose,TEXT("hand"),FQuat(Arm.RotateVector(Forearm),HandRoll));
+        const auto Before=Pose;
+        ERPosturePose::SpreadTwist(Cache,Pose,TEXT("lower"),TEXT("hand"),{TEXT("lower_twist"),TEXT("missing")});
+        TestTrue(TEXT("twist bone takes its share of the hand roll"),
+            Pose[6].GetRotation().Equals(FQuat(Arm.RotateVector(Forearm),HandRoll*.4)*Before[6].GetRotation(),.0001));
+        TestTrue(TEXT("twist bone keeps its place"),Pose[6].GetLocation().Equals(Before[6].GetLocation(),.0001));
+        for(int32 Bone=0;Bone<Pose.Num();++Bone)
+            if(Bone!=6)TestTrue(TEXT("twist spread leaves the other bones alone"),Pose[Bone].Equals(Before[Bone],.00001));
+        const auto Spread=Pose;
+        ERPosturePose::SpreadTwist(Cache,Pose,TEXT("lower"),TEXT("hand"),{TEXT("lower_twist")});
+        TestTrue(TEXT("twist spread replaces rather than accumulates"),Pose[6].Equals(Spread[6],.0001));
+    }
     FReferenceSkeleton Replacement;
     {
         FReferenceSkeletonModifier Edit(Replacement,nullptr);

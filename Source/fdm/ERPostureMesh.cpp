@@ -106,6 +106,37 @@ void ERPosturePose::FitLimb(const FERPostureRigCache& Ref,TArray<FTransform>& Po
         if(Before)Pose[I]=Pose[I].GetRelativeTransform(*Before)**After;
     }
 }
+void ERPosturePose::SpreadTwist(const FERPostureRigCache& Ref,TArray<FTransform>& Pose,const TCHAR* LowerName,const TCHAR* HandName,std::initializer_list<const TCHAR*> TwistNames)
+{
+    const auto& Bind=Ref.ReferenceComponentPose;
+    const int32 Lower=Ref.FindBoneIndex(LowerName),Hand=Ref.FindBoneIndex(HandName);
+    if(!Pose.IsValidIndex(Lower) || !Pose.IsValidIndex(Hand) || !Bind.IsValidIndex(Lower) || !Bind.IsValidIndex(Hand))return;
+    const FVector Forearm=Bind[Hand].GetLocation()-Bind[Lower].GetLocation();
+    const double Length=Forearm.Size();
+    if(Length<UE_KINDA_SMALL_NUMBER)return;
+    const FVector Axis=Forearm/Length;
+    // Each bone's rotation since the bind pose, taken relative to the forearm's own and read about the bind forearm axis.
+    const FQuat LowerDelta=Pose[Lower].GetRotation()*Bind[Lower].GetRotation().Inverse();
+    auto Roll=[&](int32 Bone)
+    {
+        return (LowerDelta.Inverse()*Pose[Bone].GetRotation()*Bind[Bone].GetRotation().Inverse()).GetTwistAngle(Axis);
+    };
+    const double HandRoll=Roll(Hand);
+    const FVector PosedAxis=LowerDelta.RotateVector(Axis);
+    for(const TCHAR* Name:TwistNames)
+    {
+        const int32 Twist=Ref.FindBoneIndex(Name);
+        if(!Pose.IsValidIndex(Twist) || !Bind.IsValidIndex(Twist) || Ref.InSubtree(Hand,Twist))continue;
+        const double Share=FMath::Clamp(FVector::DotProduct(Bind[Twist].GetLocation()-Bind[Lower].GetLocation(),Axis)/Length,0.,1.);
+        const FQuat Turn(PosedAxis,HandRoll*Share-Roll(Twist));
+        const FVector Pivot=Pose[Twist].GetLocation();
+        for(int32 I=0;I<Pose.Num();++I)if(Ref.InSubtree(I,Twist))
+        {
+            Pose[I].SetLocation(Pivot+Turn.RotateVector(Pose[I].GetLocation()-Pivot));
+            Pose[I].SetRotation(Turn*Pose[I].GetRotation());
+        }
+    }
+}
 namespace
 {
 using ERPosturePose::RotateBranch;
@@ -305,8 +336,11 @@ void UERPostureMesh::FinalizeBoneTransform()
     }
     auto ElbowGround=[&](bool LeftHand)
     {
-        return ProneGround+GetComponentTransform().InverseTransformVector(
-            FVector::UpVector*(LeftHand ? ContactsLeft.Z:ContactsRight.Z));
+        const double Clearance = LeftHand ? ContactsLeft.Z : ContactsRight.Z;
+        // The staged elbows rest directly on the asphalt; the joint still sits inside the sleeve.
+        const double MenuElbowDrop = !C && bPreviewProne ? 6. : 0.;
+        return ProneGround + GetComponentTransform().InverseTransformVector(
+            FVector::UpVector * (Clearance - MenuElbowDrop));
     };
     if(C && M && !M->IsFalling() && Blend>0)
     {
@@ -535,17 +569,18 @@ void UERPostureMesh::FinalizeBoneTransform()
                 RotateBranch(Ref,Pose,TEXT("neck_01"),HeadTilt*ChestTurn.Inverse());
                 // Lift the face to the ocular as the prone body rolls forward.
                 const int32 HeadBone=Ref.FindBoneIndex(TEXT("head"));
-                if (Blend*OpticalPose>0.f && Pose.IsValidIndex(HeadBone))
+                const float HeadAlignment = Blend * OpticalPose;
+                if (HeadAlignment > 0.f && Pose.IsValidIndex(HeadBone))
                 {
                     const FQuat StandingBasis=FRotator(Pitch,BaseAim.Yaw,0.f).Quaternion()*FRotator(0.f,-90.f,0.f).Quaternion();
                     const FQuat LookingForward=GetComponentQuat().Inverse()*StandingBasis*Ref.ReferenceComponentPose[HeadBone].GetRotation();
                     const FQuat NeckTurn=LookingForward*Pose[HeadBone].GetRotation().Inverse();
-                    RotateBranch(Ref,Pose,TEXT("neck_01"),FQuat::Slerp(FQuat::Identity,NeckTurn,Blend*OpticalPose));
+                    RotateBranch(Ref,Pose,TEXT("neck_01"),FQuat::Slerp(FQuat::Identity,NeckTurn,HeadAlignment));
                 }
             }
             const float StandingShoulder=SourcePistolPose ? 0.f : Pistol ? FMath::Lerp(40.f,45.f,AimBlend):FMath::Lerp(14.f,16.f,AimBlend);
             const FQuat ShoulderTurn(Up,FMath::DegreesToRadians(FMath::Lerp(StandingShoulder,Pistol ? 15.f:FMath::Lerp(5.f,7.f,AimBlend),Blend)));
-            const float CrouchWeight=M ? (1.f-Blend)*FMath::Clamp((92.5f-M->Locomotion.HalfHeight)/30.f,0.f,1.f) : 0.f;
+            const float CrouchWeight=M ? (1.f-Blend)*FMath::Clamp((92.5f-M->Locomotion.HalfHeight)/30.f,0.f,1.f) : bPreviewKneeling ? 1.f : 0.f;
             const float RelaxShoulder=Pistol ? 0.f : CrouchWeight;
             const FQuat ShoulderDrop(FVector::CrossProduct(Right,Up),FMath::DegreesToRadians(-14.f*RelaxShoulder));
             RotateBranch(Ref,Pose,TEXT("clavicle_r"),ShoulderDrop*FQuat::Slerp(ShoulderTurn,FQuat::Identity,.75f*RelaxShoulder));
@@ -781,6 +816,13 @@ void UERPostureMesh::FinalizeBoneTransform()
                 Pose[Bone].Blend(Original,Rest,C->GrenadeThrowPoseBlend);
             }
         }
+    }
+    if(Mesh)
+    {
+        // Grip and prone fits turn the hands without the forearms; spread that roll along each forearm.
+        auto& Pose=GetEditableComponentSpaceTransforms();
+        ERPosturePose::SpreadTwist(RigCache,Pose,TEXT("lowerarm_l"),TEXT("hand_l"),{TEXT("lowerarm_twist_01_l"),TEXT("lowerarm_twist_02_l")});
+        ERPosturePose::SpreadTwist(RigCache,Pose,TEXT("lowerarm_r"),TEXT("hand_r"),{TEXT("lowerarm_twist_01_r"),TEXT("lowerarm_twist_02_r")});
     }
     // The engine pushes kinematic bodies before this override. Server hit volumes
     // must take the visible procedural pose, or bullets test an arm and head that moved.

@@ -30,7 +30,7 @@ def apply():
                 raise RuntimeError('Knife clip backup failed')
 
     options = ue.AnimPoseEvaluationOptions()
-    options.optional_skeletal_mesh = ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
+    options.optional_skeletal_mesh = ue.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms')
     options.should_retarget = False
     options.evaluation_type = ue.AnimDataEvalType.RAW
     ext = ue.AnimPoseExtensions

@@ -46,7 +46,7 @@ def file_of(asset):
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 
 options=ue.AnimPoseEvaluationOptions();options.set_editor_property('should_retarget',False)
-options.set_editor_property('optional_skeletal_mesh',ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms'))
+options.set_editor_property('optional_skeletal_mesh',ue.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms'))
 def world(pose,name):return ue.AnimPoseExtensions.get_bone_pose(pose,name,ue.AnimPoseSpaces.WORLD)
 
 receipt=[]

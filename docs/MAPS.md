@@ -54,7 +54,7 @@ geometry or layout is imported. What each template should tend to:
 | Town | Chinatown and Inferno (1v1–16v16) | A street ring around building masses, passages through them, narrow side alleys, upper rooms and roofs over the street, small courts. |
 | Village | Shoots, St. Marc | Long multi-storey timber blocks facing a central lane, or separate houses and sheds around a yard; side lanes and corner shacks. |
 | Alleys | Dust II, Mirage, Monastery | Three equally weighted families for 3v3 and 4v4: a low street and a raised approach with a longitudinal tunnel, a low middle street with two raised flanks, or a raised cloister with two lower bypasses. |
-| [Ruins](maps/ruins.md) | Aztec, Ancient, Anubis | Winding passages around six enclosed ruins, recessed flanks and one or two raised bridges above a walkable canal. |
+| [Ruins](maps/ruins.md) | Aztec, Ancient, Anubis | Winding passages around four to eight enclosed ruins, recessed flanks and one or two raised bridges above a walkable canal. |
 | Rocky | Lunacy | Circular rock field divided by a climbable crest, two tunnels and small lunar outposts. |
 
 ## Shared rules

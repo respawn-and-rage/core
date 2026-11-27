@@ -26,6 +26,9 @@ namespace ERPosturePose
 {
     FDM_API void RotateBranch(const FERPostureRigCache& Ref,TArray<FTransform>& Pose,const TCHAR* RootName,FQuat Rotation);
     FDM_API void FitLimb(const FERPostureRigCache& Ref,TArray<FTransform>& Pose,const TCHAR* UpperName,const TCHAR* LowerName,const TCHAR* HandName,FVector Target,FQuat Rotation,FVector Pole);
+    // Give each twist bone between LowerName and HandName the share of the hand's roll about the
+    // forearm that matches its place along the forearm, so the wrist skin turns instead of pinching.
+    FDM_API void SpreadTwist(const FERPostureRigCache& Ref,TArray<FTransform>& Pose,const TCHAR* LowerName,const TCHAR* HandName,std::initializer_list<const TCHAR*> TwistNames);
 }
 
 // Procedural prone and weapon support-hand fitting over the team locomotion.

@@ -67,7 +67,7 @@ def fit(settings):
     settings['view_offset'] += ue.Vector(12,0,0)
     grip_receipt = runpy.run_path(str(root/'scripts/fit_knife_grip.py'))['fit'](settings)
     options = ue.AnimPoseEvaluationOptions()
-    options.optional_skeletal_mesh = ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
+    options.optional_skeletal_mesh = ue.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms')
     options.evaluation_type = ue.AnimDataEvalType.COMPRESSED
     poses = [ue.AnimPoseExtensions.get_anim_pose_at_time(settings['fire_animation'],t,options)
              for t in (0,2/30,9/30)]

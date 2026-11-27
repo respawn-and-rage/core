@@ -20,6 +20,108 @@ FCellPoly Clip(const FCellPoly& In,int32 Axis,double At,bool Less)
     }
     return Out;
 }
+// Visit cuts in their original order. Contiguous ranges let a fragment skip
+// groups of unrelated cuts, including fragments produced by earlier cuts.
+class FOrderedCuts
+{
+public:
+    explicit FOrderedCuts(const TArray<FBox>& InCuts) : Cuts(InCuts)
+    {
+        if (!Cuts.IsEmpty()) BuildRange(0, Cuts.Num());
+    }
+
+    void ClipTriangle(FCellPoly Triangle, TFunctionRef<void(const FCellPoly&)> Emit) const
+    {
+        if (Ranges.IsEmpty())
+        {
+            Emit(Triangle);
+            return;
+        }
+
+        struct FFragment
+        {
+            FCellPoly Poly;
+            int32 FirstCut;
+        };
+        TArray<FFragment, TInlineAllocator<8>> Pending;
+        Pending.Add({MoveTemp(Triangle), 0});
+        while (!Pending.IsEmpty())
+        {
+            auto Fragment = Pending.Pop(EAllowShrinking::No);
+            FBox Bounds(ForceInit);
+            for (const auto& Corner : Fragment.Poly) Bounds += Corner.Position;
+            const int32 Index = FindCut(0, Bounds, Fragment.FirstCut);
+            if (Index == INDEX_NONE)
+            {
+                Emit(Fragment.Poly);
+                continue;
+            }
+
+            const FBox& Box = Cuts[Index];
+            auto Inside = MoveTemp(Fragment.Poly);
+            TArray<FCellPoly, TInlineAllocator<6>> OutsidePieces;
+            for (int32 Axis = 0; Axis < 3 && Inside.Num() >= 3; ++Axis)
+            {
+                auto Outside = Clip(Inside, Axis, Box.Min[Axis], true);
+                if (Outside.Num() >= 3) OutsidePieces.Add(MoveTemp(Outside));
+                Inside = Clip(Inside, Axis, Box.Min[Axis], false);
+                Outside = Clip(Inside, Axis, Box.Max[Axis], false);
+                if (Outside.Num() >= 3) OutsidePieces.Add(MoveTemp(Outside));
+                Inside = Clip(Inside, Axis, Box.Max[Axis], true);
+            }
+            // Reverse push preserves the reference mesh's fragment and triangle order.
+            for (int32 Piece = OutsidePieces.Num() - 1; Piece >= 0; --Piece)
+                Pending.Add({MoveTemp(OutsidePieces[Piece]), Index + 1});
+        }
+    }
+
+private:
+    struct FRange
+    {
+        FBox Bounds;
+        int32 Begin;
+        int32 End;
+        int32 Left = INDEX_NONE;
+        int32 Right = INDEX_NONE;
+    };
+
+    int32 BuildRange(int32 Begin, int32 End)
+    {
+        const int32 Index = Ranges.Add({FBox(ForceInit), Begin, End});
+        if (End - Begin <= 8)
+        {
+            for (int32 Cut = Begin; Cut < End; ++Cut) Ranges[Index].Bounds += Cuts[Cut];
+        }
+        else
+        {
+            const int32 Middle = Begin + (End - Begin) / 2;
+            const int32 Left = BuildRange(Begin, Middle);
+            const int32 Right = BuildRange(Middle, End);
+            Ranges[Index].Left = Left;
+            Ranges[Index].Right = Right;
+            Ranges[Index].Bounds = Ranges[Left].Bounds + Ranges[Right].Bounds;
+        }
+        return Index;
+    }
+
+    int32 FindCut(int32 Index, const FBox& Bounds, int32 FirstCut) const
+    {
+        const auto& Range = Ranges[Index];
+        if (Range.End <= FirstCut || !Range.Bounds.Intersect(Bounds)) return INDEX_NONE;
+        if (Range.Left != INDEX_NONE)
+        {
+            const int32 Left = FindCut(Range.Left, Bounds, FirstCut);
+            return Left != INDEX_NONE ? Left : FindCut(Range.Right, Bounds, FirstCut);
+        }
+        for (int32 Cut = FMath::Max(Range.Begin, FirstCut); Cut < Range.End; ++Cut)
+            if (Cuts[Cut].Intersect(Bounds)) return Cut;
+        return INDEX_NONE;
+    }
+
+    const TArray<FBox>& Cuts;
+    TArray<FRange> Ranges;
+};
+
 void Append(const FCellPoly& P,UE::Geometry::FDynamicMesh3& Mesh,int32 Material=0)
 {
     if(P.Num()<3)return;
@@ -81,30 +183,11 @@ void ERMeshCells::Build(const FERCellWorld& World,int32 SkinPanelIndex,UE::Geome
     const auto& P=World.GetPanels()[SkinPanelIndex];Mesh.EnableAttributes();Mesh.Attributes()->EnableMaterialID();
     TArray<FBox> Removed;TArray<int32> Changed;
     for(int32 C=P.FirstChunk;C<P.FirstChunk+P.ChunksX*P.ChunksZ;++C)if(World.GetChunks()[C].Revision){Cuts(World,C,Removed);Changed.Add(C);}
-    for(int32 I=0;I<P.Skin.Num();I+=3)
-    {
-        TArray<FCellPoly> Polys;Polys.Add({P.Skin[I],P.Skin[I+1],P.Skin[I+2]});
-        for(const auto& Cut:Removed)
-        {
-            const auto Box=Cut.ExpandBy(.001);
-            TArray<FCellPoly> Next;
-            for(const auto& Poly:Polys)
-            {
-                FBox Bounds(ForceInit);for(const auto& V:Poly)Bounds+=V.Position;
-                if(!Bounds.Intersect(Box)){Next.Add(Poly);continue;}
-                auto Inside=Poly;
-                for(int32 Axis=0;Axis<3 && Inside.Num()>=3;++Axis)
-                {
-                    auto Outside=Clip(Inside,Axis,Box.Min[Axis],true);if(Outside.Num()>=3)Next.Add(MoveTemp(Outside));
-                    Inside=Clip(Inside,Axis,Box.Min[Axis],false);
-                    Outside=Clip(Inside,Axis,Box.Max[Axis],false);if(Outside.Num()>=3)Next.Add(MoveTemp(Outside));
-                    Inside=Clip(Inside,Axis,Box.Max[Axis],true);
-                }
-            }
-            Polys=MoveTemp(Next);if(Polys.IsEmpty())break;
-        }
-        for(const auto& Poly:Polys)Append(Poly,Mesh);
-    }
+    for (auto& Cut : Removed) Cut = Cut.ExpandBy(.001);
+    const FOrderedCuts OrderedCuts(Removed);
+    for (int32 I = 0; I < P.Skin.Num(); I += 3)
+        OrderedCuts.ClipTriangle({P.Skin[I], P.Skin[I+1], P.Skin[I+2]},
+            [&](const FCellPoly& Poly) { Append(Poly, Mesh); });
     TSet<int32> Edges(Changed);
     for(int32 C:Changed)
     {
@@ -200,36 +283,32 @@ void ERMeshCells::BuildCached(const FERCellWorld& World,int32 SkinPanelIndex,UE:
         for(int32 T:Cache.ChunkTriangles[C])DirtyTriangles[T]=true;
         MarkEdges(DirtyFractures,C);
     }
-    for(int32 T=0;T<TriangleCount;++T)if(DirtyTriangles[T])
+    TArray<FBox> Removed;
+    for (int32 T = 0; T < TriangleCount; ++T) if (DirtyTriangles[T])
     {
         ++Cache.LastClippedTriangles;
-        TArray<FCellPoly> Polys;Polys.Add({P.Skin[T*3],P.Skin[T*3+1],P.Skin[T*3+2]});
-        // Both lists are in the original chunk/cut order. Skipping boxes outside
-        // the original triangle does not alter clipping, winding or interpolation.
-        for(int32 C:Cache.TriangleChunks[T])
-        {
-            for(const auto& Cut:Cache.ChunkCuts[C])
+        const FCellPoly Triangle{P.Skin[T*3], P.Skin[T*3+1], P.Skin[T*3+2]};
+        FBox Bounds(ForceInit);
+        for (const auto& Corner : Triangle) Bounds += Corner.Position;
+        Removed.Reset();
+        for (int32 C : Cache.TriangleChunks[T])
+            for (const auto& Cut : Cache.ChunkCuts[C])
             {
-                const FBox Box=Cut.ExpandBy(.001);TArray<FCellPoly> Next;
-                for(const auto& Poly:Polys)
-                {
-                    FBox Bounds(ForceInit);for(const auto& V:Poly)Bounds+=V.Position;
-                    if(!Bounds.Intersect(Box)){Next.Add(Poly);continue;}
-                    auto Inside=Poly;
-                    for(int32 Axis=0;Axis<3 && Inside.Num()>=3;++Axis)
-                    {
-                        auto Outside=Clip(Inside,Axis,Box.Min[Axis],true);if(Outside.Num()>=3)Next.Add(MoveTemp(Outside));
-                        Inside=Clip(Inside,Axis,Box.Min[Axis],false);
-                        Outside=Clip(Inside,Axis,Box.Max[Axis],false);if(Outside.Num()>=3)Next.Add(MoveTemp(Outside));
-                        Inside=Clip(Inside,Axis,Box.Max[Axis],true);
-                    }
-                }
-                Polys=MoveTemp(Next);if(Polys.IsEmpty())break;
+                const FBox Box = Cut.ExpandBy(.001);
+                if (Bounds.Intersect(Box)) Removed.Add(Box);
             }
-            if(Polys.IsEmpty())break;
-        }
-        auto& Corners=Cache.TriangleCorners[T];Corners.Reset();
-        for(const auto& Poly:Polys)for(int32 V=1;V+1<Poly.Num();++V){Corners.Add(Poly[0]);Corners.Add(Poly[V]);Corners.Add(Poly[V+1]);}
+        auto& Corners = Cache.TriangleCorners[T];
+        Corners.Reset();
+        const FOrderedCuts OrderedCuts(Removed);
+        OrderedCuts.ClipTriangle(Triangle, [&](const FCellPoly& Poly)
+        {
+            for (int32 V = 1; V + 1 < Poly.Num(); ++V)
+            {
+                Corners.Add(Poly[0]);
+                Corners.Add(Poly[V]);
+                Corners.Add(Poly[V+1]);
+            }
+        });
     }
     TArray<ERCellMesh::FQuad> Faces;
     for(int32 C=0;C<ChunkCount;++C)if(DirtyFractures[C])

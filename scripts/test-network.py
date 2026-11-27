@@ -114,7 +114,7 @@ try:
             ('corpse_replicated_and_settled', 'ER_CORPSE_CREATED' in remote and 'physics=1' in remote and 'ER_CORPSE_SETTLED' in remote),
             ('team_mesh_animation_sections_replicated', 'ER_TEAM_CLIENT_PASS phase=2' in remote and 'ER_TEAM_CLIENT_FAIL' not in remote),
             ('both_team_corpses_replicated', all(any(f'ER_CORPSE_CREATED team={team} ' in line and
-                '/FieldOperator/SK_FieldOperator.SK_FieldOperator' in line for line in remote.splitlines()) for team in (1,2))),
+                '/TacticalOperator/SK_TacticalOperator.SK_TacticalOperator' in line for line in remote.splitlines()) for team in (1,2))),
         ]:
             print('ER_TEST_' + ('PASS' if passed else 'FAIL'), label)
             success = success and passed

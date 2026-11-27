@@ -56,7 +56,7 @@ def apply():
     options.should_retarget = False
     options.evaluation_type = ue.AnimDataEvalType.RAW
     options.optional_skeletal_mesh = ue.load_asset(
-        '/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
+        '/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms')
     controller = clip.get_editor_property('controller')
     model = controller.get_model_interface()
     rate = model.get_frame_rate()

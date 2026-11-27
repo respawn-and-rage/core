@@ -21,7 +21,7 @@ if not manual:
 preview_path = '/Game/EclipseRecoil/Characters/FirstPerson/KnifeGripEditing/SK_ManualGripPreview'
 preview = ue.load_asset(preview_path)
 if not preview:
-    skin = ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
+    skin = ue.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms')
     preview = assets.duplicate_asset(skin.get_path_name(),preview_path)
 if not preview:raise RuntimeError('Missing isolated preview skin')
 options = ue.AnimPoseEvaluationOptions()

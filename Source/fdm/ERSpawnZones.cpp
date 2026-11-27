@@ -21,7 +21,7 @@ struct FSpawnSpace
 {
     const FERProceduralLayout& Layout;
     FLayoutSolids Solids;
-    TArray<FBox> Excluded,WallFaces,Slopes;
+    TArray<FBox> Excluded,WallFaces,Slopes,WaterColumns;
     explicit FSpawnSpace(const FERProceduralLayout& L):Layout(L),Solids(L)
     {
         for(const auto& P:L.Panels)if(!P.Skin.IsEmpty() && !P.bSolidSkin)
@@ -40,7 +40,7 @@ struct FSpawnSpace
         Excluded.Append(L.VillageFloorHoles);
         if(!L.FlatGroundQuads.IsEmpty() || L.VillageGeography || L.FeatureNames.Contains(TEXT("VillageWatercourses")))
             for(const auto& Water:L.PoolWater)
-                Excluded.Add(FBox(FVector(Water.Min.X,Water.Min.Y,-10000),FVector(Water.Max.X,Water.Max.Y,10000)));
+                WaterColumns.Add(FBox(FVector(Water.Min.X,Water.Min.Y,-10000),FVector(Water.Max.X,Water.Max.Y,10000)));
     }
     bool Clear(FVector A,FVector B) const
     {
@@ -48,6 +48,9 @@ struct FSpawnSpace
         const FVector Margin(35,35,93);
         for(const auto* Set:{&Excluded,&WallFaces})for(const auto& Box:*Set)
             if(FMath::LineBoxIntersection(Box.ExpandBy(Margin),A,B,B-A))return false;
+        const FVector WA=Layout.WaterFrame.UnrotateVector(A),WB=Layout.WaterFrame.UnrotateVector(B);
+        for(const auto& Box:WaterColumns)
+            if(FMath::LineBoxIntersection(Box.ExpandBy(Margin),WA,WB,WB-WA))return false;
         const double Feet=FMath::Min(A.Z,B.Z)-100,Head=FMath::Max(A.Z,B.Z)+Margin.Z;
         const FBox Sweep=(FBox(ForceInit)+A+B).ExpandBy(FVector(Margin.X,Margin.Y,0));
         for(const auto& Box:Slopes)

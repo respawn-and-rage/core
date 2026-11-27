@@ -22,8 +22,9 @@ for name in ('Character','TrainingTarget','Corpse'):
             assert len(a.mesh.materials)==len(a.materials)
             for slot,material in zip(a.mesh.materials,a.materials):
                 slot_name=str(slot.material_slot_name)
-                if slot_name in ('RebuildTextile','RebuildShell'):
-                    assert material.get_name()=='MI_OP_'+team+'_'+slot_name
+                if slot_name in ('Mark_Kitel_1', 'Mark_Pants_1', 'Mark_Helmet1'):
+                    part = {'Mark_Kitel_1': 'Jacket', 'Mark_Pants_1': 'Trousers', 'Mark_Helmet1': 'Helmet'}[slot_name]
+                    assert material.get_name() == f'MI_TO_{team}_{part}'
                 else:
                     assert material==slot.material_interface
 u.log('ER_SKINS_SAVED_COMPLETE')

@@ -2,13 +2,13 @@
 import unreal as u
 
 A = u.EditorAssetLibrary
-root = '/Game/EclipseRecoil/Characters/Teams/FieldOperator/'
-body = A.load_asset(root+'SK_FieldOperator')
-arms = A.load_asset(root+'SK_FieldOperator_Forearms')
-assert body.physics_asset == A.load_asset(root+'PA_FieldOperator')
+root = '/Game/EclipseRecoil/Characters/Teams/TacticalOperator/'
+body = A.load_asset(root+'SK_TacticalOperator')
+arms = A.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms')
+assert body.physics_asset == A.load_asset(root+'PA_TacticalOperator')
 assert all(body.find_socket(n) for n in ('HandGrip_R','HandGrip_L','ER_Palm_R','ER_Palm_L'))
 assert u.SkeletalMeshEditorSubsystem.get_lod_count(body)==4
-for i,n in enumerate((29321,18179,9382,4104)):
+for i,n in enumerate((29031,17998,9288,4063)):
     mesh = u.DynamicMesh()
     _,result = u.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(body,mesh,
         u.GeometryScriptCopyMeshFromAssetOptions(),u.GeometryScriptMeshReadLOD(lod_type=u.GeometryScriptLODType.RENDER_DATA,lod_index=i))

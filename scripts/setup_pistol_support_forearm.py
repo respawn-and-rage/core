@@ -36,7 +36,7 @@ def solve(pose,data):
     defaults=ue.get_default_object(ue.load_asset('/Game/EclipseRecoil/Core/BP_ERCharacter').generated_class())
     base=defaults.first_person_body.get_editor_property('relative_location')
     body=ue.Transform(location=base+data.view_offset,rotation=ue.Rotator(pitch=0,yaw=-90,roll=0))
-    skin=ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
+    skin=ue.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms')
     vertices=[v for v in ue.ERCharacter.get_presentation_vertices(skin,'lowerarm_l') if v.x<=15.]
     if not vertices:raise RuntimeError('Missing support forearm geometry')
     wrist_camera=ue.MathLibrary.transform_location(body,bones[2].translation)

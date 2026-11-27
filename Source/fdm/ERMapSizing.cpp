@@ -57,8 +57,9 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
         const double Gross=Area/.48;
         // Leave enough length between the canal approach and spawn exit for
         // full-size turning clearances in the smallest courts.
-        const double Aspect=TeamSize==1 ? Composition.FRandRange(1.94f,2.02f):
-            TeamSize==2 ? Composition.FRandRange(1.50f,1.60f):Composition.FRandRange(1.18f,1.32f);
+        const double Aspect=TeamSize==1 ? Composition.FRandRange(2.85f,3.00f):
+            TeamSize==2 ? Composition.FRandRange(2.65f,2.80f):
+            FMath::Min(double(Composition.FRandRange(2.10f,2.25f)),FMath::Square(290.)/Gross);
         const double Width=FMath::GridSnap(FMath::Sqrt(Gross*10000/Aspect),50.);
         T.SizingArena={Width,FMath::GridSnap(Width*Aspect,50.)};
     }

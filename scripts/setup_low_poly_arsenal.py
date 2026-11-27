@@ -13,7 +13,7 @@ tools = ue.AssetToolsHelpers.get_asset_tools()
 folder = '/Game/EclipseRecoil/Weapons/LowPoly'
 legacy_names = runpy.run_path(str(Path(__file__).with_name('presentation_labels.py')))['LEGACY_NAMES']
 pose_folder = '/Game/EclipseRecoil/Characters/FirstPerson/Weapons'
-body = ue.load_asset('/Game/EclipseRecoil/Characters/Teams/FieldOperator/SK_FieldOperator_Forearms')
+body = ue.load_asset('/Game/EclipseRecoil/Characters/FirstPerson/SK_ER_OperatorForearms')
 if not body:
     raise RuntimeError('Missing FPS mercenary')
 

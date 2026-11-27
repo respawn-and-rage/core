@@ -28,7 +28,8 @@ update them with `SetMesh` only: fast vertex or index updates are not compatible
   Generated Alleys masonry takes its cell occupancy from the authored solid boxes,
   keeping cell layers outside wall and slab faces empty.
   Intact skins allocate no clipping cache; the first damage creates their index lazily.
-  Only changed chunks and their face neighbours invalidate cached work. Triangle order,
+  Only changed chunks and their face neighbours invalidate cached work. Ordered cut bounds
+  let each fragment skip unrelated cuts. Triangle order,
   UVs and collision remain identical to a full rebuild; cache budgets fall back to that
   full rebuild. Mesh upload and collision commit remain synchronous and atomic.
 - `FDynamicMesh3` conventions: front faces satisfy `GetTriNormal == normal`, one overlay
@@ -71,7 +72,8 @@ centres, × Explosion multiplier × exposure. Rockets use `FERBlockExplosionProf
 Exposure comes from a pre-blast snapshot with 9 traces per candidate chunk. Intact
 material attenuates by path length per 20cm (`TransmissionReferenceCm`, `MaxShieldingCm` 40).
 Damage is one aggregated batch: excess never chains to neighbours. Only Glass breaks as a
-connected pane. Under the preset, one grenade opens drywall, wood or sheet; 20cm brick needs
+connected pane. `ER_BLOCK_EXPLOSION` reports candidate query, exposure and mutation times,
+including mesh and collision time within mutation. Under the preset, one grenade opens drywall, wood or sheet; 20cm brick needs
 several; concrete and stone resist by design. Never claim a fixed grenade count per door.
 
 ## Support and collapse

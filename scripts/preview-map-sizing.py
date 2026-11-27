@@ -197,8 +197,10 @@ def card(d, plan, x, y, w, h, scale):
         start=math.acos(max(-1,min(1,2*plan['shore_x_m']/tw)))
         arc=[start+(math.tau-2*start)*i/96 for i in range(97)]
         d.polygon([p((tw*.5*math.cos(t),th*.5*math.sin(t))) for t in arc],'#81b6c5')
-    for a,b in plan.get('village_water', []) + plan.get('canal', []):
+    for a,b in plan.get('village_water', []):
         d.polygon([p(a),p((b[0],a[1])),p(b),p((a[0],b[1]))],'#81b6c5')
+    for poly in canal_polygons(plan):
+        d.polygon([p(v) for v in poly], '#81b6c5')
     for f in plan['floors']:
         d.polygon([p(v) for v in f], '#f5f1e4','#b3ae9d',.7)
     if ident=='CentralBuilding' and plan.get('circular') and not plan.get('central_hill') and plan['hill_height_m']>0:
@@ -1025,29 +1027,43 @@ body{{background:#f7f6f1;color:#253b42;font:17px/1.5 system-ui;max-width:1450px;
 <h1>Town 3v3</h1><p>{len(plans)} mappe generate in Unreal · obiettivo {plans[0]['target_area_m2']:.0f} m² calpestabili per mappa. In ocra i percorsi esterni caratteristici, in blu gli interni attraversabili. I punti blu e arancio indicano le posizioni di spawn.</p><a href="overview-3v3.svg">Confronto alla stessa scala</a><p>Il controllo fisico percorre le strade e gli interni con la capsula di un giocatore in piedi. Verifica la copertura al centro, la curva di Banana e la schermatura degli spawn.</p>{"".join(sections)}<p>Riferimenti di progetto · <a href="https://store.steampowered.com/app/594970/">Chinatown, Activision</a> · <a href="https://www.counter-strike.net/inferno/">Inferno, Valve</a></p></html>''')
 
 
+def canal_polygons(plan):
+    for vertices in plan.get('canal', []):
+        if len(vertices) == 2:  # Earlier native exports store axis-aligned bounds.
+            a, b = vertices
+            yield [a, (b[0], a[1]), b, (a[0], b[1])]
+        else:
+            yield vertices
+
+
 def ruins_radar(plans, output):
-    """Draw the two native bridge families at one scale, with the excluded ground cut out."""
-    examples = {}
-    for plan in plans:
-        examples.setdefault(plan['ruins_family'], plan)
+    """Compare all requested seeds at one scale."""
+    plans = sorted(plans, key=lambda p: bool(p.get('dry_street')))
     width, height = 490, 600
-    radar = Drawing(width*len(examples), height)
-    scale = min(min(416/p['dimensions_m'][0], 415/p['dimensions_m'][1]) for p in examples.values())
-    for index, (family, plan) in enumerate(examples.items()):
-        left = index*width
-        ox, oy = left+width/2, 315
+    columns = min(3, len(plans))
+    radar = Drawing(width*columns, height*((len(plans)+columns-1)//columns))
+    scale = min(min(416/p['dimensions_m'][0], 415/p['dimensions_m'][1]) for p in plans)
+    for index, plan in enumerate(plans):
+        courts = len(plan['inaccessible_ground'])-4  # Four polygons cut out the perimeter.
+        family = f"{courts} corti · {plan['ruins_family']}"
+        if 'river_angle' in plan:
+            family += f" · {plan['river_angle']:+.1f}°"
+        left, top = index%columns*width, index//columns*height
+        ox, oy = left+width/2, top+315
         def point(v):
             return ox+v[0]*scale, oy-v[1]*scale
-        radar.text(left+20, 17, family, 22, bold=True)
+        radar.text(left+20, top+17, family, 22, bold=True)
         excluded = 100*(1-plan['area_m2']/plan['gross_area_m2'])
-        radar.text(left+20, 51, f"Seed {plan['seed']}  ·  {plan['team_size']}v{plan['team_size']}  ·  {excluded:.0f}% escluso", 16)
-        radar.polygon([(left+10,85),(left+width-10,85),(left+width-10,548),(left+10,548)], '#172222')
+        radar.text(left+20, top+51, f"Seed {plan['seed']}  ·  {plan['team_size']}v{plan['team_size']}  ·  {excluded:.0f}% escluso", 16)
+        radar.polygon([(left+10,top+85),(left+width-10,top+85),(left+width-10,top+548),(left+10,top+548)], '#172222')
         x, y = (v/2 for v in plan['dimensions_m'][:2])
         radar.polygon([point(v) for v in [(-x,-y),(x,-y),(x,y),(-x,y)]], '#99ad7a')
         for poly in plan['inaccessible_ground']:
             radar.polygon([point(v) for v in poly], '#172222')
-        for a, b in plan['canal']:
-            radar.polygon([point(v) for v in [a,(b[0],a[1]),b,(a[0],b[1])]], '#65afc1')
+        for poly in canal_polygons(plan):
+            radar.polygon([point(v) for v in poly], '#65afc1')
+        if plan.get('dry_street'):
+            radar.polygon([point(v) for v in plan['dry_street']], '#d5bba1', '#624c43')
         for solid in plan['solids']:
             corners = solid['corners']
             if min(v[2] for v in corners)>1.8 or max(v[2] for v in corners)<.9:
@@ -1056,10 +1072,54 @@ def ruins_radar(plans, output):
         for route in plan['routes']:
             if route['kind']=='stairs':
                 radar.line([point(v) for v in route['points']], '#d2ac78', max(4,scale*2))
+        if plan.get('canal_tunnel'):
+            for solid in plan['solids']:
+                corners = solid['corners']
+                if abs(min(v[2] for v in corners)-2.45)<.01 and abs(max(v[2] for v in corners)-2.80)<.01:
+                    radar.polygon([point(v) for v in hull(corners)], '#885f75')
+            radar.line([point(v) for v in plan['canal_alley_route']], '#fff5dc', 2)
         for zone in plan['spawns']:
             radar.circle(*point(zone['point']), 1.7, '#365fa1' if zone['team']==0 else '#b55138')
-        radar.text(left+20, 564, 'Verde · suolo    Azzurro · canale    Ocra · ponti', 15)
+        caption = 'Beige · terreno asciutto   Viola · cunicolo   Bianco · percorso' if plan.get('dry_street') else 'Azzurro · canale aperto    Ocra · ponte'
+        if plan.get('canal_tunnel') and not plan.get('dry_street'):
+            caption = 'Azzurro · acqua    Bianco · vicolo    Viola · cunicolo'
+        radar.text(left+20, top+564, caption, 15)
     radar.save(output/'ruins-radar')
+    dry_plans = [p for p in plans if p.get('dry_street')]
+    if dry_plans:
+        ruins_dry_detail(dry_plans, output)
+
+
+def ruins_dry_detail(plans, output):
+    width, height = 420, 190
+    cols = min(3, len(plans))
+    sheet = Drawing(width*cols, height*math.ceil(len(plans)/cols))
+    scale = (width-44)/max(2*max(math.hypot(v[0], v[1]) for poly in p['canal'] for v in poly) for p in plans)
+    for index, plan in enumerate(plans):
+        left, top = index%cols*width, index//cols*height
+        a,b,c,d = plan['dry_street']
+        length, breadth = math.dist(a,b), math.dist(a,d)
+        ux, uy = (b[0]-a[0])/length, (b[1]-a[1])/length
+        def point(v):
+            return (left+width/2+scale*(v[0]*ux+v[1]*uy),
+                    top+114-scale*(-v[0]*uy+v[1]*ux))
+        sheet.text(left+14, top+12, f"Seed {plan['seed']} · {length*breadth:.0f} m² asciutti", 20, bold=True)
+        for poly in canal_polygons(plan):
+            sheet.polygon([point(v) for v in poly], '#65afc1')
+        sheet.polygon([point(v) for v in (a,b,c,d)], '#d5bba1')
+        for solid in plan['solids']:
+            vs = solid['corners']
+            if not all(abs(v[0]*ux+v[1]*uy)<length/2+3.2 and
+                       abs(-v[0]*uy+v[1]*ux)<breadth/2+1.5 for v in vs):
+                continue
+            low, high = min(v[2] for v in vs), max(v[2] for v in vs)
+            if abs(low-2.30)<.01 and abs(high-2.60)<.01:
+                sheet.polygon([point(v) for v in hull(vs)], '#d2ac78')
+            elif low<1.0 and high>1.0:
+                sheet.polygon([point(v) for v in hull(vs)], '#625749')
+        sheet.polygon([point(v) for v in plan['canal_tunnel']], '#885f75')
+        sheet.line([point(v) for v in plan['canal_alley_route']], '#fff5dc', 3)
+    sheet.save(output/'ruins-dry-detail')
 
 
 def render(plans, output):

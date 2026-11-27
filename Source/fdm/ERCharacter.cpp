@@ -842,10 +842,10 @@ void AERCharacter::UpdateVestName(const AERPlayerState* State)
 {
     if (GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender()) return;
 
-    static const FName FieldOperatorMeshName(TEXT("SK_FieldOperator"));
+    static const FName TacticalOperatorMeshName(TEXT("SK_TacticalOperator"));
     const auto* BodyAsset = GetMesh()->GetSkeletalMeshAsset();
-    const bool bShow = !Health->bDead && GetMesh()->IsVisible() &&
-        BodyAsset && BodyAsset->GetFName() == FieldOperatorMeshName;
+    const bool bShow = !Health->bDead && GetMesh()->IsVisible() && BodyAsset &&
+        BodyAsset->GetFName() == TacticalOperatorMeshName;
     UMaterialInterface* EmblemMaterial = nullptr;
     if (bShow && State->Team != EERTeam::None)
         EmblemMaterial = State->Team == EERTeam::Omega ? OmegaChestEmblem.Get() : AlphaChestEmblem.Get();
@@ -864,8 +864,9 @@ void AERCharacter::UpdateVestName(const AERPlayerState* State)
 
     if (!VestName)
     {
-        // The Field Operator faces +Y in mesh space. The plate curves away from its center.
-        VestName = CreateVestDecoration(FTransform(FRotator(8, -90, 0), FVector(0, -18.3, 139)));
+        // The Tactical Operator faces +Y in mesh space. The plate curves away from its center.
+        // On the rear plate bag as build_upper_garment.py seats it over the jacket.
+        VestName = CreateVestDecoration(FTransform(FRotator(8, -90, 0), FVector(0, -19.65, 138.87)));
         if (!VestName) return;
         TArray<FMaterialParameterInfo> Parameters;
         TArray<FGuid> ParameterIds;
@@ -921,7 +922,8 @@ void AERCharacter::UpdateChestEmblem(UMaterialInterface* EmblemMaterial)
     if (!ChestEmblem)
     {
         // Match the slope of the front plate at the upper chest.
-        ChestEmblem = CreateVestDecoration(FTransform(FRotator(24, 90, 0), FVector(0, 13.6, 143.5)));
+        // On the front plate bag as build_upper_garment.py seats it over the jacket.
+        ChestEmblem = CreateVestDecoration(FTransform(FRotator(24, 90, 0), FVector(0, 16.6, 144.04)));
         if (!ChestEmblem) return;
         ChestEmblem->ComponentTags.Add(TEXT("ChestEmblem"));
 

@@ -7,7 +7,7 @@
 #include "ERMenuScene.h"
 #include "ERPostureMesh.h"
 #include "ERSkull.h"
-#include "Camera/CameraComponent.h"
+#include "Animation/AnimInstance.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "ERMapCatalog.h"
@@ -39,12 +39,15 @@ void AERLobbyProbe::SampleMenuScene(const AERPlayerController& PC)
     GalleryStillOperators.Reset();
     if (!Scene) return;
     GalleryScene = Scene;
-    TInlineComponentArray<UERPostureMesh*> Operators(Scene);
+    TInlineComponentArray<UERPostureMesh*> Operators(Scene, true);
     TSet<const USkeletalMesh*> WeaponMeshes;
-    int32 Kneeling = 0, Scoped = 0, Prone = 0, AimingAtCamera = 0;
-    const FVector CameraPosition = Scene->GetCameraComponent()->GetComponentLocation();
+    int32 Kneeling = 0, Scoped = 0, Prone = 0, AimingAtOpponent = 0, BotAimGraphs = 0;
     for (auto* OperatorMesh : Operators)
     {
+        const auto* Pawn = Cast<AERMenuPosePawn>(OperatorMesh->GetOwner());
+        if (const auto* Anim = OperatorMesh->GetAnimInstance();
+            Pawn && Pawn->GetController() && Anim && Anim->IsA(OperatorMesh->PreviewAppearance.AnimationClass))
+            ++BotAimGraphs;
         Kneeling += OperatorMesh->bPreviewKneeling ? 1 : 0;
         Prone += OperatorMesh->bPreviewProne ? 1 : 0;
         if (OperatorMesh->bPreviewScoped && OperatorMesh->bPreviewKneeling &&
@@ -58,15 +61,30 @@ void AERLobbyProbe::SampleMenuScene(const AERPlayerController& PC)
                 WeaponPart && WeaponPart->GetAttachSocketName() == TEXT("ER_Palm_R") && WeaponPart->GetSkeletalMeshAsset())
             {
                 WeaponMeshes.Add(WeaponPart->GetSkeletalMeshAsset());
-                const FVector TowardCamera = (CameraPosition - WeaponPart->GetComponentLocation()).GetSafeNormal();
-                if (FVector::DotProduct(WeaponPart->GetForwardVector(), TowardCamera) > .995)
-                    ++AimingAtCamera;
+                for (const auto* Other : Operators)
+                {
+                    // The two teams can wear different materials on the same skin mesh.
+                    const bool bOtherOmega = Other->bPreviewScoped || Other->bPreviewProne;
+                    const bool bShooterOmega = OperatorMesh->bPreviewScoped || OperatorMesh->bPreviewProne;
+                    if (bOtherOmega == bShooterOmega ||
+                        !OperatorMesh->PreviewAimTarget.IsSet()) continue;
+                    const FVector Target = OperatorMesh->PreviewAimTarget.GetValue();
+                    const FVector Base = Other->GetOwner()->GetActorLocation() - FVector(0, 0, 92.5);
+                    const FVector Direction = (Target - WeaponPart->GetComponentLocation()).GetSafeNormal();
+                    if (FVector::Dist2D(Base, Target) < 1 && Target.Z > Base.Z && Target.Z < Base.Z + 180 &&
+                        FVector::DotProduct(WeaponPart->GetForwardVector(), Direction) > .995)
+                    {
+                        ++AimingAtOpponent;
+                        break;
+                    }
+                }
             }
     }
     Check(GalleryStillOperators.Num() == 4, TEXT("menu_four_breathing_operators"));
     Check(WeaponMeshes.Num() == 4, TEXT("menu_four_distinct_weapon_meshes"));
     Check(Kneeling == 2 && Scoped == 1 && Prone == 1, TEXT("menu_standing_kneeling_scoped_and_prone"));
-    Check(AimingAtCamera == 4, TEXT("menu_all_weapons_aim_at_camera"));
+    Check(AimingAtOpponent == 4, TEXT("menu_all_weapons_aim_at_opponents"));
+    Check(BotAimGraphs == 4, TEXT("menu_all_operators_use_bot_aim_graph"));
 }
 
 void AERLobbyProbe::CheckMenuSceneMotion()

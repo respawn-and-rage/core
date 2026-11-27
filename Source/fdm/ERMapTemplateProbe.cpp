@@ -403,6 +403,8 @@ void AERMapTemplateProbe::TickRuins(AERProceduralMap* Map)
     if(Elapsed>150){FPlatformMisc::RequestExitWithStatus(false,1);return;}
     if(!Pawn || !Map->IsMapReady() || Layout.StairRoutes.IsEmpty() || Layout.PoolWater.IsEmpty() || Elapsed<4)return;
     const auto& Path=Layout.StairRoutes[0];
+    const FVector Forward=(Path.Last()-Path[0]).GetSafeNormal2D();
+    const FVector BridgeCenter=(Path.Last()+Path[0])*.5;
     if(FParse::Param(FCommandLine::Get(),TEXT("ERRuinsGallery")))
     {
         if(Phase==0)
@@ -411,9 +413,9 @@ void AERMapTemplateProbe::TickRuins(AERProceduralMap* Map)
             Pawn->SetActorHiddenInGame(true);
             const double X=Layout.ArenaSize.X*.5;
             const auto& Canal=Layout.CrossingRoutes[0];
-            const FVector Target=GalleryIndex==2 ? FVector(Canal[0].X-500,Canal[0].Y,85):FVector(Path[0].X,0,160);
+            const FVector Target=GalleryIndex==2 ? Canal[0]+Layout.WaterFrame.RotateVector({-500,0,33}):BridgeCenter+FVector(0,0,60);
             const FVector Eye=GalleryIndex==0 ? FVector(-X*.72,-Layout.ArenaSize.Y*.42,X*.86):
-                GalleryIndex==1 ? Path[0]+FVector(-180,-180,66):FVector(FMath::Lerp(Canal[0].X,Canal[1].X,.27),Canal[0].Y+100,110);
+                GalleryIndex==1 ? Path[0]+Layout.WaterFrame.RotateVector({-180,-180,66}):FMath::Lerp(Canal[0],Canal[1],.27)+Layout.WaterFrame.RotateVector({0,100,58});
             auto* Camera=GetWorld()->SpawnActor<ACameraActor>(Eye,(Target-Eye).Rotation());
             PC->SetViewTarget(Camera);Phase=10;RuinsStage=Elapsed;
         }
@@ -434,22 +436,23 @@ void AERMapTemplateProbe::TickRuins(AERProceduralMap* Map)
     if(Phase==0)
     {
         Check(Map->ValidateCells() && ERPlayability::InitialSpawnsOccludedInWorld(GetWorld(),Map->GetActorTransform(),Layout),TEXT("ruins_intact"));
-        Check(Pawn->TeleportTo(Path[0],FRotator(0,90,0)),TEXT("ruins_stair_entry"));
+        Check(Pawn->TeleportTo(Path[0],Forward.Rotation()),TEXT("ruins_stair_entry"));
         Pawn->GetCharacterMovement()->StopMovementImmediately();
         Publish(1,Map);RuinsStage=Elapsed;
     }
     else if(Phase==1)
     {
         const FVector Location=Pawn->GetActorLocation();
-        if(Location.Y<Path.Last().Y-25 && Elapsed-RuinsStage<18)
+        const double Remaining=FVector::DotProduct(Path.Last()-Location,Forward);
+        if(Remaining>25 && Elapsed-RuinsStage<18)
         {
-            RuinsReachedDeck|=FMath::Abs(Location.Y)<140 && Location.Z>335 && Pawn->GetCharacterMovement()->IsMovingOnGround();
-            Pawn->AddMovementInput(FVector::YAxisVector);
+            RuinsReachedDeck|=FMath::Abs(FVector::DotProduct(Location-BridgeCenter,Forward))<140 && Location.Z>335 && Pawn->GetCharacterMovement()->IsMovingOnGround();
+            Pawn->AddMovementInput(Forward);
             return;
         }
         if(Network && Elapsed-RuinsStage<35){Pawn->GetCharacterMovement()->StopMovementImmediately();return;}
         UE_LOG(LogTemp,Display,TEXT("ER_RUINS_CROSSING deck=%d start=%s end=%s pawn=%s"),int32(RuinsReachedDeck),*Path[0].ToString(),*Path.Last().ToString(),*Location.ToString());
-        Check(RuinsReachedDeck && Location.Y>=Path.Last().Y-25 && Location.Z<140,TEXT("ruins_pawn_crossed_bridge"));
+        Check(RuinsReachedDeck && Remaining<=25 && Location.Z<140,TEXT("ruins_pawn_crossed_bridge"));
         Pawn->GetCharacterMovement()->StopMovementImmediately();
         const auto& Cells=Map->GetCellWorld();
         TMap<FERCellId,float> Damage;

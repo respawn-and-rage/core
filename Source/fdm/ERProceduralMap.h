@@ -194,6 +194,9 @@ struct FERProceduralLayout
     TArray<TArray<FVector>> RoofTransfers;
     TArray<FBox> TerrainPads;
     TArray<FBox> PoolWater;
+    FBox RuinsDryStreet{ForceInit},RuinsPassageRoof{ForceInit}; // Canal-local bounds.
+    FQuat WaterFrame=FQuat::Identity; // Water volumes are expressed in this frame.
+
     int32 VillageGeography=0;
     TArray<TArray<FVector>> VillageWaterCrossings;
     TArray<FVector> VillageFord;

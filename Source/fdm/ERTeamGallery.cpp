@@ -28,6 +28,8 @@
 #include "Engine/SkeletalMesh.h"
 #include "SkeletalRenderPublic.h"
 #include "Rendering/SkeletalMeshRenderData.h"
+#include "AnimationRuntime.h"
+#include "Misc/FileHelper.h"
 
 #if !UE_BUILD_SHIPPING
 static void LogFirstPersonVertices(AERCharacter* Player)
@@ -660,6 +662,26 @@ void AERTeamGallery::TickCharacterShots(AERCharacter* Player, APlayerController*
             ? FString::Printf(TEXT("Testing/ChestEmblem-%s.png"), ShotIndex == 0 ? TEXT("Alpha") : TEXT("Omega"))
             : FString::Printf(TEXT("Testing/VestName-%s.png"), VestNames[ShotIndex]);
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/File, false, false);
+        // Record the rendered world pose beside the capture, so art tools can reproduce it offline.
+        if (const auto* Body = Player->GetMesh(); Body && Body->GetSkeletalMeshAsset())
+        {
+            const FReferenceSkeleton& Skeleton = Body->GetSkeletalMeshAsset()->GetRefSkeleton();
+            const TArray<FTransform>& Posed = Body->GetComponentSpaceTransforms();
+            FString Json = TEXT("{");
+            for (int32 Bone = 0; Bone < Skeleton.GetNum() && Bone < Posed.Num(); ++Bone)
+            {
+                const FTransform Rest = FAnimationRuntime::GetComponentSpaceTransformRefPose(Skeleton, Bone);
+                auto Write = [](const FTransform& T)
+                {
+                    const FQuat Q = T.GetRotation(); const FVector L = T.GetLocation(), S = T.GetScale3D();
+                    return FString::Printf(TEXT("[%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f]"),
+                        Q.X, Q.Y, Q.Z, Q.W, L.X, L.Y, L.Z, S.X, S.Y, S.Z);
+                };
+                Json += FString::Printf(TEXT("%s\"%s\":{\"pose\":%s,\"rest\":%s}"), Bone ? TEXT(",") : TEXT(""),
+                    *Skeleton.GetBoneName(Bone).ToString(), *Write(Posed[Bone]), *Write(Rest));
+            }
+            FFileHelper::SaveStringToFile(Json + TEXT("}"), *(FPaths::ProjectSavedDir()/FPaths::ChangeExtension(File, TEXT("pose.json"))));
+        }
         ++ShotIndex;
         Stage = 0;
         NextShot = Age + 1.f;

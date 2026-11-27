@@ -219,26 +219,28 @@ It uses the baseline wrist and its matching palm attachment at rest and the arch
 wrist track through the stab, keeping the handle aligned to the palm. The final index
 joint is capped at 65 degrees from bind to avoid folding its tip over the glove.
 
-For Field Operator, run `scripts/setup_operator_fps_grips.py` in the Unreal
+For the operator forearms, run `scripts/setup_operator_fps_grips.py` in the Unreal
 Python commandlet after rebuilding either source pose. It bakes the glove fit in
 `operator_fps_grip_fit.json` onto the knife ready/stab and pistol ready/fire/reload
 clips, then assigns the corresponding `A_*_Operator_*` sequences to the two weapon
 data assets. The pistol is held in the right hand. Its left arm is visible in first
 person during the original reload. Its FPS right wrist has a pistol-specific
-scale and orientation fitted to the animated glove. The right thumb curves forward and down
-along the side of the pistol in the ready, fire and reload clips. For both weapons, the right
+scale and orientation fitted to the animated glove. The hand scales about its palm socket.
+The ready, fire and reload clips fit the four finger rows from the HE idle pose to
+the pistol's narrower grip. Each row has its own knuckle and fingertip fit. The
+thumb follows the pistol source animation with a local correction at each joint.
+The right forearm tracks the line from the wrist to the two central knuckles on the
+fitted glove through ready, fire and reload. A small contribution from the HE idle
+direction keeps a slight bend at the wrist. For both weapons, the right
 forearm follows the glove opening with a per-weapon sleeve width. The knife
 retains its authored wrist position and rotation through the ready and stab clips.
 Its palm offset is specific to the knife. The four finger rows wrap around the
-handle using both metacarpal and finger rotations. The little finger is fitted
-with the glove's pose-driven corrective active. Both knife clips drive a local
-index-knuckle morph on the FPS glove. Rebuilding the morph uses
-`FPSKnifeIndexKnuckle.json.gz` and the matching FPS arm geometry. The setup checks the weapon and
-left wrist trajectories on every compressed frame.
+handle using both metacarpal and finger rotations. The setup checks the weapon
+and left wrist trajectories on every compressed frame.
 
 For HE and smoke, `scripts/setup_operator_grenade_grips.py` bakes separate
-right-finger rotations into the Field Operator idle and fire clips. Each prop
-has its own first-person palm offset. The world model uses the shared grip
+right-finger rotations into the operator idle and fire clips. Each prop
+has its own first-person palm offset and thumb curve fitted to its outer surface. The world model uses the shared grip
 transform from the weapon data asset.
 
 ## Rebuild
