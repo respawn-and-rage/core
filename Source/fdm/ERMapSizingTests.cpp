@@ -594,6 +594,21 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 }
                 TestTrue(TEXT("Ruins intact banks block opposing sight and shots"),ERPlayability::InitialSpawnsOccludedInWorld(World,Map->GetActorTransform(),L));
                 TestEqual(TEXT("seed chooses one or two distinct bridge decks"),L.RooftopRoutes.Num(),(uint32(Seed)&1u) ? 2:1);
+                const auto& Channel=L.CrossingRoutes[0];
+                if(TestEqual(TEXT("the canal turns around both banks"),Channel.Num(),6))
+                {
+                    TestTrue(TEXT("canal mouths are staggered"),FMath::Abs(Channel[0].Y-Channel.Last().Y)>=500.);
+                    for(int32 I=1;I<Channel.Num();++I)
+                    {
+                        const FVector A=Channel[I-1],B=Channel[I];
+                        TestFalse(TEXT("standing clearance through the canal elbows"),World->SweepTestByChannel(A,B,FQuat::Identity,ECC_Pawn,Capsule,Q));
+                        for(double Fraction:{0.,.25,.5,.75,1.})
+                            TestTrue(TEXT("each canal reach is wet"),Map->WaterDepthAt(FMath::Lerp(A,B,Fraction)-FVector(0,0,100))>20);
+                    }
+                }
+                for(const auto& Flight:L.StairRoutes)
+                    TestTrue(TEXT("gatehouse interrupts the straight approach to each stair"),
+                        World->LineTraceTestByChannel(Flight[0]-FVector(0,275,0),Flight[0],ECC_Visibility,Q));
                 for(const auto& Deck:L.RooftopRoutes)
                 {
                     const FVector Bed(Deck[0].X,0,0);
@@ -991,6 +1006,19 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
             for(const auto& Path:Paths)for(int32 I=1;I<Path.Num();++I)
             {
                 const FVector A=Path[I-1],B=Path[I];
+                if(Id==TEXT("Ruins"))
+                {
+                    const int32 Samples=FMath::Max(1,FMath::CeilToInt32(FVector::Dist2D(A,B)/100.));
+                    for(int32 J=0;J<=Samples;++J)
+                    {
+                        const FVector P=FMath::Lerp(A,B,double(J)/Samples);
+                        if(!World->LineTraceTestByChannel(P-FVector(0,0,80),P-FVector(0,0,112),ECC_WorldStatic,Q))
+                        {
+                            AddError(FString::Printf(TEXT("Ruins seed%d missing floor along route at %s"),Seed,*P.ToString()));
+                            break;
+                        }
+                    }
+                }
                 const bool Blocked=World->SweepSingleByChannel(Hit,A,B,FQuat::Identity,ECC_Pawn,Capsule,Q);
                 // Walking is allowed to contact a walkable terrain slope. A
                 // vertical wall, ceiling or steep face must still fail.

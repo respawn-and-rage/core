@@ -2,18 +2,18 @@
 
 **Code** — `ERRuins.cpp`, `ERMapSizing.cpp`, `scripts/setup_ruins.py`.
 
-Two bent outer lanes and a winding central passage run between the spawn courts and
+Two switchback outer lanes and an S-shaped central passage run between the spawn courts and
 the canal. On each half one lane skirts a long walled ruin, while the opposite
 arcade has two shorter ruins with a cross-passage between them. The seed chooses
-the arcade side and displaces the central passage. Courts widen at the bends.
+the arcade side and displaces the central passage. Side doors meet the central passage at different depths, giving the cross-passages diagonal approaches. Courts widen at the bends.
 Six inaccessible inner courts and the deep exterior recesses have no floor at
 play height. The same trapezoids supply ground collision, rendering and net area.
 Ruins uses the same street-density budget as Town. A stepped temple behind each
 base is visible over the enclosure.
 
 Even match seeds place a single wide timber bridge on the axis. Odd seeds place two
-narrower bridges on either side of a water court. Both deck types stand 2.6 m above
-the bed and leave 2.3 m of headroom. Players can traverse the canal underneath
+narrower bridges on either side of a water court. A broken gatehouse at each stair forces a turn around either shoulder before reaching the first tread. Both deck types stand 2.6 m above
+the bed and leave 2.3 m of headroom. Four right-angle bends carry the canal around the retaining walls beyond the bridges. The two canal mouths open at different depths. Players can traverse the canal underneath
 or climb the masonry stairs from either bank. Production plans use half-turn symmetry.
 
 The palette uses StoneWall02 on masonry, weathered CinderblockBare02 on breakable

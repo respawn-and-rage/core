@@ -73,6 +73,10 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
             Block({BX+Side*(Width*.5-12),0,Top+40},{24,Span*.72,80},EERBlockMaterial::Stone);
             Block({BX,Side*(Span*.5-25),115},{Width,50,230},EERBlockMaterial::Stone);
         }
+        // The broken gatehouse screens the foot of the stairs. Both shoulders
+        // open onto the landing, avoiding a straight run from mid onto the deck.
+        Pair({BX,-Approach-260,115},{Width+85,75,230});
+        Pair({BX,-Approach-260,245},{Width+115,95,30});
         TArray<FVector> Flight{{BX,-Approach-70,100}};
         for(int32 I=0;I<Treads;++I)
         {
@@ -87,34 +91,75 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         L.RooftopRoutes.Add({Flight[Treads+1],Flight[Treads+2]});
     }
     L.FeatureNames.Add(Twin ? TEXT("TwinCauseway"):TEXT("TempleCauseway"));
-    L.PoolWater.Emplace(FVector(-Flank-125,-Span*.5+50,24),FVector(Flank+125,Span*.5-50,24));
-    L.CrossingRoutes.Add({{-Flank,0,100},{Flank,0,100}});
-    const double RockX=Twin ? 0.:Flank*.5;
-    const uint32 Shape=Random.GetUnsignedInt();
-    const FVector Rock(RockX,-Span*.5+40,15);
-    L.Boulders.Add({Rock,{110,65,65},0,Shape});
-    L.Boulders.Add({Mate(Rock),{110,65,65},Mirror ? 0.f:180.f,Shape,Mirror});
-
-    // Retaining courses enclose the shallow water, leaving both ends open.
-    // Piers and backward-stepping cornices give the canal its own silhouette.
+    // The bridge throats stay dry above a straight central reach. Beyond them
+    // the water turns twice around masonry at each end. Tiled rectangles
+    // describe precisely the same surface for water queries, visual mesh and radar.
     const double BankStart=Offset+Width*.5+75,BankEnd=Flank-250;
+    const double Elbow=(BankStart+BankEnd)*.5;
+    const double TurnHalf=FMath::Clamp((BankEnd-BankStart)*.16,85.,285.);
+    const double WetHalf=Span*.5-50;
+    const double BridgeShoulder=Width*.5+165;
+    // Tight envelopes put the canal elbow beside the approach to the stairs.
+    // Keep the water and its coping beyond that landing's standing clearance.
+    const double ClearOfLanding=Elbow-TurnHalf-50-(Offset+BridgeShoulder);
+    const double MaxShift=ClearOfLanding<115 ? 410.:650.;
+    const double CanalShift=Mirror ? 0.:FMath::Clamp((Flank-BankStart)*.64,250.,MaxShift)*
+        ((uint32(Config.Seed)&2u)!=0 ? 1.:-1.);
+    auto Water=[&](double X0,double X1,double Y0,double Y1)
+    {
+        L.PoolWater.Emplace(FVector(FMath::Min(X0,X1),Y0,24),FVector(FMath::Max(X0,X1),Y1,24));
+    };
+    Water(-Elbow+TurnHalf,Elbow-TurnHalf,-WetHalf,WetHalf);
+    TArray<FVector> Channel{{-Flank,-CanalShift,100},{-Elbow,-CanalShift,100}};
+    if(CanalShift!=0.)Channel.Add({-Elbow,0,100});
+    Channel.Add({Elbow,0,100});
+    if(CanalShift!=0.)Channel.Add({Elbow,CanalShift,100});
+    Channel.Add({Flank,CanalShift,100});
+    L.CrossingRoutes.Add(Channel);
+
+    auto BankCourse=[&](const FVector& A,const FVector& B)
+    {
+        const FVector Delta=B-A;
+        if(Delta.IsNearlyZero())return;
+        const FQuat Rotation=Delta.Rotation().Quaternion();
+        const FVector Mid=(A+B)*.5;
+        for(bool Cap:{false,true})
+        {
+            const FVector SizeCm(Delta.Size()+30,Cap ? 110.:95.,Cap ? 30.:100.);
+            L.FixedPieces.Add({FTransform(Rotation,Mid+FVector(0,0,Cap ? 115.:50.),SizeCm/100.),EERBlockMaterial::Stone});
+            L.FixedPieces.Last().WetMasonry=true;
+        }
+    };
     for(double Side:{-1.,1.})
     {
-        const double Length=BankEnd-BankStart;
-        const FVector Bank(Side*(BankStart+Length*.5),-Span*.5,50);
-        Pair(Bank,{Length,95,100});
-        Pair({Bank.X,Bank.Y-12,115},{Length-35,110,30});
-        Pair({Side*BankEnd,Bank.Y-20,125},{130,170,250});
-        Pair({Side*BankEnd,Bank.Y-20,270},{165,205,40});
+        const double Shift=Side*CanalShift;
+        Water(Side*(Elbow-TurnHalf),Side*(Elbow+TurnHalf),FMath::Min(0.,Shift)-WetHalf,FMath::Max(0.,Shift)+WetHalf);
+        Water(Side*(Elbow+TurnHalf),Side*(Flank+125),Shift-WetHalf,Shift+WetHalf);
+        for(double Edge:{-1.,1.})
+        {
+            const double OuterY=Edge*Span*.5;
+            const double CornerX=Side*(Elbow-FMath::Sign(Shift)*Edge*(TurnHalf+50));
+            const FVector Inside(CornerX,OuterY,0),Outside(CornerX,OuterY+Shift,0);
+            const FVector End(Side*BankEnd,OuterY+Shift,0);
+            BankCourse({Side*BankStart,OuterY,0},Inside);
+            BankCourse(Inside,Outside);
+            BankCourse(Outside,End);
+            Block(End+FVector(0,0,125),{130,170,250},EERBlockMaterial::Stone);
+            Block(End+FVector(0,0,270),{165,205,40},EERBlockMaterial::Stone);
+        }
     }
+    const uint32 Shape=Random.GetUnsignedInt();
+    const FVector Rock(Twin ? 0.:Elbow*.55,-Span*.5+40,15);
+    L.Boulders.Add({Rock,{110,65,65},0,Shape});
+    L.Boulders.Add({Mate(Rock),{110,65,65},Mirror ? 0.f:180.f,Shape,Mirror});
 
     // Each row is a cross-section through the same three routes. First build
     // the accessible strips, then wall their exterior and the enclosed courts.
     // Positions are sampled on one half; rotation supplies the opposite half.
     const double Rear=-Y+1020,Fore=-Approach-350;
     if(Fore-Rear<850)return false;
-    const double Bend=FMath::Clamp((Fore-Rear)/2400.,.25,1.);
-    const double Drift=Bend*X*Random.FRandRange(.075f,.15f)*(Random.RandRange(0,1)==0 ? -1.:1.);
+    const double Bend=FMath::Clamp((Fore-Rear)/FMath::Max(3300.,X*.70),.25,1.);
+    const double Drift=Bend*X*Random.FRandRange(.17f,.235f)*(Random.RandRange(0,1)==0 ? -1.:1.);
     const double SpawnHalf=FMath::Clamp(X*.33,1050.,1800.);
     const double MaxSide=X-65;
     const bool ArcadeLeft=Random.RandRange(0,1)==0;
@@ -142,10 +187,13 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         L.InaccessibleGroundPolygons.Add(MatePath(Outline));
     };
     Wall({-SpawnHalf,-Y,0},{SpawnHalf,-Y,0},650);
-    const double T[]={0.,.10,.24,.40,.52,.64,.79,.91,1.};
-    const double MidBend[]={0.,.25,.90,1.,.10,-.72,-1.,-.48,0.};
-    const double Cloister[]={.39,.49,.71,.82,.81,.63,.56,.67,.72};
-    const double Aqueduct[]={.39,.58,.62,.53,.51,.72,.85,.83,.72};
+    const double T[]={0.,.16,.26,.37,.54,.64,.75,.84,1.};
+    const double MidBend[]={0.,-.62,.12,1.,.68,-.58,-1.,.04,0.};
+    const double Cloister[]={.41,.63,.82,.64,.47,.67,.82,.61,.72};
+    const double Aqueduct[]={.41,.54,.76,.82,.61,.47,.67,.82,.72};
+    // The same junction meets mid and each outside lane at different depths.
+    // Fade the stagger at spawn and canal so those entrances stay connected.
+    const double Stagger[]={0.,.30,.62,.88,.82,.52,.14,-.12,0.};
     int32 PanelId=0;
     for(double Side:{-1.,1.})
     {
@@ -160,8 +208,10 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
             const double Lane=Side*(I==8 ? Flank:FMath::Lerp(.64,Branch[I],Bend)*X);
             const double Aisle=FMath::Clamp(X*(I==2 || I==6 ? .15:.095),210.,950.);
             const double MiddleWidth=FMath::Clamp(X*(I==3 || I==5 ? .15:.083),230.,800.);
-            const double Edge=Side*FMath::Min(MaxSide,FMath::Abs(Lane)+Aisle*(I==3 || I==6 ? 1.6:1.));
-            Rows.Add({{Mid,At,0},{Mid+Side*MiddleWidth,At,0},{Lane-Side*Aisle,At,0},{Lane,At,0},{Edge,At,0}});
+            const double OutsideWidth=FMath::Max(Aisle*(I==3 || I==6 ? 1.6:1.),FMath::Clamp(X*.165,300.,1400.));
+            const double Edge=Side*FMath::Min(MaxSide,FMath::Abs(Lane)+OutsideWidth);
+            const double LaneY=At+(Arcade ? 1.:-1.)*Stagger[I]*(Fore-Rear)*.10;
+            Rows.Add({{Mid,At,0},{Mid+Side*MiddleWidth,At,0},{Lane-Side*Aisle,LaneY,0},{Lane,LaneY,0},{Edge,LaneY,0}});
         }
         const FVector Up(0,0,100);
         // The inner two lots split at a lateral doorway on one side. The
@@ -184,13 +234,10 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         for(int32 I=1;I<Rows.Num();++I)
         {
             const auto& A=Rows[I-1];const auto& B=Rows[I];
+            Floor(A.Mid,A.Inner,B.Inner,B.Mid);
+            Floor(A.Outer,A.Edge,B.Edge,B.Outer);
             if(I==1 || I==8 || (Arcade && I==4))
-                Floor(A.Mid,A.Edge,B.Edge,B.Mid);
-            else
-            {
-                Floor(A.Mid,A.Inner,B.Inner,B.Mid);
-                Floor(A.Outer,A.Edge,B.Edge,B.Outer);
-            }
+                Floor(A.Inner,A.Outer,B.Outer,B.Inner);
         }
         auto Island=[&](int32 First,int32 Last)
         {
@@ -209,7 +256,7 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         L.RoomAccessRoutes.Add(Exit);L.RoomAccessRoutes.Add(MatePath(Exit));
         TArray<FVector> LanePath,MidPath;
         for(const auto& R:Rows){LanePath.Add(R.Lane+Up);MidPath.Add(R.Mid+Up);}
-        LanePath.Add({Side*Flank,0,100});
+        LanePath.Add({Side*Flank,Side*CanalShift,100});
         L.RoomAccessRoutes.Add(LanePath);L.RoomAccessRoutes.Add(MatePath(LanePath));
         if(Side<0){L.RoomAccessRoutes.Add(MidPath);L.RoomAccessRoutes.Add(MatePath(MidPath));}
         for(int32 I:{0,3,7})
@@ -217,13 +264,17 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
             if(I==3 && !Arcade)continue;
             const FVector Middle=(Rows[I].Mid+Rows[I+1].Mid)*.5+Up;
             const FVector Lane=(Rows[I].Lane+Rows[I+1].Lane)*.5+Up;
-            // Keep the cross-link on the actual lane centreline in graph and collision.
-            TArray<FVector> Link{Rows[I].Lane+Up,Lane,Middle,Rows[I+1].Mid+Up};
+            // Follow the centre of each strip through the offset doorway.
+            // A direct chord from lane to mid can cut across the inner pier.
+            const FVector Outer=(Rows[I].Outer+Rows[I+1].Outer)*.5+Up;
+            const FVector Inner=(Rows[I].Inner+Rows[I+1].Inner)*.5+Up;
+            TArray<FVector> Link{Rows[I].Lane+Up,Lane,Outer,Inner,Middle,Rows[I+1].Mid+Up};
             L.RoomAccessRoutes.Add(Link);L.RoomAccessRoutes.Add(MatePath(Link));
         }
         for(const auto& Flight:L.StairRoutes)
         {
-            TArray<FVector> Join{Rows.Last().Lane+Up,{Flight[0].X,Fore,100},Flight[0]};
+            const double Shoulder=Flight[0].X+Side*BridgeShoulder;
+            TArray<FVector> Join{Rows.Last().Lane+Up,{Shoulder,Fore,100},{Shoulder,Flight[0].Y,100},Flight[0]};
             L.RoomAccessRoutes.Add(Join);L.RoomAccessRoutes.Add(MatePath(Join));
         }
 
@@ -253,7 +304,11 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
     L.Routes={L.SpawnExitRoutes[0],L.CrossingRoutes[0],L.SpawnExitRoutes[1]};
     const ERLayoutQueries::FLayoutSolids Solids(L);
     for(const auto& Route:L.RoomAccessRoutes)for(int32 I=1;I<Route.Num();++I)
-        if(!Solids.PawnClearWorld(Route[I-1],Route[I]))return false;
+        if(!Solids.PawnClearWorld(Route[I-1],Route[I]))
+        {
+            UE_LOG(LogTemp,Verbose,TEXT("ER_RUINS_TURN_REJECT seed=%d from=%s to=%s"),Config.Seed,*Route[I-1].ToString(),*Route[I].ToString());
+            return false;
+        }
     Out=MoveTemp(L);
     return true;
 }

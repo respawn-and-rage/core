@@ -424,13 +424,7 @@ bool ERProcedural::ApplyMapTheme(const FERProceduralConfig& C,FERProceduralLayou
         Piece.Surface=Piece.Roof ? P.Ceiling.Get():P.Materials[uint8(Piece.Material)].Get();
         if(!TownBricks.IsEmpty() && Piece.TownConstruction && Piece.Material==EERBlockMaterial::Brick)Piece.Surface=BrickFinish(Piece.Transform.GetLocation());
         const FVector FixedSize=Piece.Transform.GetScale3D()*100;
-        if(C.TemplateAsset->Archetype==EERMapArchetype::Ruins && Piece.Material==EERBlockMaterial::Stone && !L.PoolWater.IsEmpty())
-        {
-            const FVector At=Piece.Transform.GetLocation();
-            const FBox& Canal=L.PoolWater[0];
-            if(At.Z<=115 && FixedSize.X>FixedSize.Y*2 && FMath::Abs(At.X)<Canal.Max.X &&
-                FMath::IsNearlyEqual(FMath::Abs(At.Y),Canal.Max.Y+50,15.))Piece.Surface=P.Wall.Get();
-        }
+        if(Piece.WetMasonry)Piece.Surface=P.Wall.Get();
         const bool ProceduralShell=C.TemplateAsset->Archetype==EERMapArchetype::FireTraining && !Piece.Mesh && !Piece.Roof && FixedSize.Z>=700 && (FixedSize.X>=L.WarehouseWidth-50 || FixedSize.Y>=L.WarehouseLength-1);
         // Fixed instanced ladder rails and rungs take the same finish as cell ladders.
         bool LadderPart=false;
