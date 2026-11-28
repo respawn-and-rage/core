@@ -41,7 +41,9 @@ fight from. Fill is not a goal.
   taken by structures that give rooms, enclosures and height, not by more obstacles.
 - **More than one level.** A fight has a floor above or below it: an upper room behind windows,
   a roof, a terrace, a lower passage. Each level is reached by its own climb.
-- **Variety between seeds.** A seed should change the plan, not only its dimensions.
+- **Variety between seeds.** A seed should change the plan, not only its dimensions. A
+  [tactical plan](TACTICAL_PLAN.md) drawn as a graph before any geometry does this for Town's
+  Planned family, with hard rules on ways, flanks and fighting distances.
 - **General rules first.** A rule that makes maps play better belongs in a shared pass that reads
   only common layout data, so every template, present or future, inherits it.
 
@@ -85,7 +87,9 @@ geometry or layout is imported. What each template should tend to:
 - Gameplay generation distributes the existing player slots over 1–3 paired spawn zones.
   The seed requests the count; bounded fitting may keep fewer where the map has no safe
   space. Secondary zones sit at least 10m apart, in screened brick pockets beside existing
-  standing routes, with checked rear exits. A pocket is 4×3m with starts 130cm apart where the
+  standing routes, with checked rear exits. They stand at most `SpawnPocketReach` of the way
+  towards the opposing starts (35% unless the builder sets less) and outside the layout's
+  `SpawnPocketExcluded` boxes. A pocket is 4×3m with starts 130cm apart where the
   site has room, otherwise 2.8×2.4m with starts 90cm apart. Pre-physics pocket and exit checks
   apply the standing-capsule margin in world axes, so decks and beams overhead count.
   The primary zone retains its original start.

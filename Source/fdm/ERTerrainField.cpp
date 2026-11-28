@@ -101,7 +101,8 @@ void BuildFlatGround(UDynamicMeshComponent* Component,const FERProceduralLayout&
         {
             const FIndex3i Face(I,I+J,I+J+1);
             const int32 Index=Mesh.AppendTriangle(Face);
-            const FVector3f Normal(-Mesh.GetTriNormal(Index));
+            // DynamicMesh uses Unreal winding, so the exposed floor normal already faces up.
+            const FVector3f Normal(Mesh.GetTriNormal(Index));
             FIndex3i Corners;
             for(int32 K=0;K<3;++K)Corners[K]=Normals->AppendElement(Normal);
             Normals->SetTriangle(Index,Corners);

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "ERBlockRoom.h"
 #include "ERMapTemplate.h"
+#include "ERTacticalPlan.h"
 #include "ERProceduralMap.generated.h"
 
 struct FERLayoutRect { FVector2D Min, Max; int32 Room = INDEX_NONE; float Z=0; int32 Level=0; };
@@ -154,6 +155,18 @@ struct FERProceduralLayout
 {
     TArray<FERLayoutSpawnZone> SpawnZones;
     TArray<FERLayoutInterior> Interiors;
+    // Planned layouts only: the plan they realize, and per plan edge the RoomAccessRoutes entry
+    // that walks it (INDEX_NONE for climbs, breaches and anything not walked on the ground).
+    FERTacticalPlan TacticalPlan;
+    TArray<int32> PlanEdgeRoutes;
+    // Map-local point of each plan node, where its realized routes meet, and the ground it owns
+    // (a base court, a junction square; invalid for none): PLAN_CONFORMANCE.
+    TArray<FVector> PlanNodePositions;
+    TArray<FBox> PlanNodeAreas;
+    // Secondary spawn pockets: boxes they must stay out of, and how far towards the opponents
+    // they may stand and join a route, as shares of the distance between the two banks of starts.
+    TArray<FBox> SpawnPocketExcluded;
+    double SpawnPocketReach=.35,SpawnPocketJoinReach=.40;
     // Furniture is appended last: everything from these indices on belongs to the interior kit.
     int32 InteriorPieces=0,InteriorPanelStart=INDEX_NONE,InteriorFixedStart=INDEX_NONE;
     // Structures the open-ground pass built, in pairs, between its start indices and the furniture.
@@ -396,6 +409,8 @@ namespace ERProcedural
     bool BuildCentralBuilding(const class UERMapTemplate& Template,int32 Seed,TArray<struct FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol,int32 CrossingOverride=0);
     bool BuildVillage(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildUrbanTown(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
+    // Town's Planned family: the tactical plan carved out of solid blocks (ERPlannedTown.cpp).
+    bool BuildPlannedTown(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     constexpr double RockyTunnelMouth=570;
     bool BuildRuins(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildRocky(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);

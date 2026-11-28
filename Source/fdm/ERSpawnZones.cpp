@@ -38,6 +38,7 @@ struct FSpawnSpace
         for(const auto& Ramp:L.UnderpassRamps)Excluded.Add(FBox(FVector(Ramp.Bounds.Min.X,Ramp.Bounds.Min.Y,-10000),FVector(Ramp.Bounds.Max.X,Ramp.Bounds.Max.Y,10000)));
         for(const auto& Hole:L.UnderpassBreaches)Excluded.Add(FBox(FVector(Hole.Min.X,Hole.Min.Y,-10000),FVector(Hole.Max.X,Hole.Max.Y,10000)));
         Excluded.Append(L.VillageFloorHoles);
+        Excluded.Append(L.SpawnPocketExcluded);
         if(!L.FlatGroundQuads.IsEmpty() || L.VillageGeography || L.FeatureNames.Contains(TEXT("VillageWatercourses")))
             for(const auto& Water:L.PoolWater)
                 WaterColumns.Add(FBox(FVector(Water.Min.X,Water.Min.Y,-10000),FVector(Water.Max.X,Water.Max.Y,10000)));
@@ -155,11 +156,11 @@ bool ERProcedural::BuildSpawnZones(int32 Seed,FERProceduralLayout& L,const FERCe
         {
             const FVector Join=FMath::Lerp(A,B,double(J)/Steps);
             const double Progress=FVector::DotProduct(Join-Alpha,Forward);
-            if(Progress< -300 || Progress>TeamDistance*.40 || Join.Z<90 || Join.Z>500)continue;
+            if(Progress< -300 || Progress>TeamDistance*L.SpawnPocketJoinReach || Join.Z<90 || Join.Z>500)continue;
             for(float Offset:{350.f,-350.f,450.f,-450.f,650.f,-650.f,850.f,-850.f,1050.f,-1050.f})
             {
                 const FVector Center=Join+Side*Offset;
-                if(FVector::Dist2D(Center,Alpha)<1250 || FVector::DotProduct(Center-Alpha,Forward)>TeamDistance*.35)continue;
+                if(FVector::Dist2D(Center,Alpha)<1250 || FVector::DotProduct(Center-Alpha,Forward)>TeamDistance*L.SpawnPocketReach)continue;
                 Candidates.Add(Center);Joins.Add(Join);
             }
         }

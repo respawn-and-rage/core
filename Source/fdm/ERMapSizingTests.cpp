@@ -634,6 +634,18 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                         TestFalse(TEXT("water volume stays out of the reclaimed street"),
                             Box.Min.X<L.RuinsDryStreet.Max.X-.1 && Box.Max.X>L.RuinsDryStreet.Min.X+.1);
                 }
+                // Check every reach, including the narrow slices along a diagonal bank.
+                for(const FBox& Reach:L.PoolWater)
+                {
+                    const FVector Top(Reach.GetCenter().X,Reach.GetCenter().Y,Reach.Max.Z);
+                    for(const FVector& Corner:{FVector(Reach.Min.X,Reach.Min.Y,Reach.Max.Z),FVector(Reach.Max.X,Reach.Max.Y,Reach.Max.Z)})
+                        TestTrue(TEXT("Ruins water stays 24 cm below dry ground"),
+                            FMath::IsNearlyEqual(L.WaterFrame.RotateVector(Corner).Z,-24.,.01));
+                    FVector Surface;
+                    TestTrue(TEXT("Ruins water surface query matches the common level"),
+                        Map->WaterSurfaceAt(L.WaterFrame.RotateVector(Top-FVector(0,0,1)),Surface) &&
+                        FMath::IsNearlyEqual(Surface.Z,-24.,.01));
+                }
                 const auto& Channel=L.CrossingRoutes[0];
                 if(TestEqual(TEXT("canal route stations"),Channel.Num(),Flank ? 4:L.RuinsDryStreet.IsValid ? 10:(TeamSize>=3 ? 4:6)))
                 {

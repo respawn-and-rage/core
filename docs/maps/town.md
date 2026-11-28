@@ -1,6 +1,6 @@
 # Town
 
-**Code:** `ERUrbanTown.cpp`, `FERUrbanTownRecipe` in `ERMapTemplate.h`,
+**Code:** `ERUrbanTown.cpp`, `ERPlannedTown.cpp`, `FERUrbanTownRecipe` in `ERMapTemplate.h`,
 `scripts/setup_town.py`, `ERUrbanTownProbe.cpp`.
 
 `DA_Town` / `L_Town` is an original urban layout inspired by the supplied Chinatown
@@ -59,6 +59,37 @@ metal and glass. The setup owns only `DA_Town`, `DA_Theme_Town` and `L_Town`, ke
 verified rollback and hashes all other map packages. No reference-game geometry or
 new third-party assets are imported.
 
+## Planned family
+
+`FERUrbanTownRecipe::PlannedFamily` adds a third family drawn from a
+[tactical plan](../TACTICAL_PLAN.md). It is off in `DA_Town`; turning it on there needs a versioned
+setup script and an `AERBlockRoom::Protocol` bump. With it on, a composition seed whose remainder
+by three is 2 builds the Planned family and every other seed keeps exactly the layout it has today.
+
+The plan is routed on its grid, and every ground edge and node is carved out of a district of fixed,
+indestructible brick mass two or three storeys high. The intact ground plan therefore walks the
+planned graph and nothing else:
+
+- streets and alleys at their recipe widths, junctions opening into small squares, the middle as a
+  furnished court;
+- a covered passage as a roofed corridor with a shop or home inside;
+- a choke as a narrow way under a brick lintel;
+- a breach as a timber wall across its passage, shot open in play;
+- a raised room one storey up in the block between two lanes, with a ladder up from each lane;
+- each base as a court with ten starts behind a brick screen and two dogleg exits.
+
+Shops open off the streets into the blocks: a brick front with a door and storefront glass, a
+furnished floor up to 10 m deep and, where the block is deeper, an open yard behind it through a
+door in the back wall. They are dead ends, so they add floor and places without adding a way.
+
+The grid pitch is the smallest that keeps solid mass between parallel ways and can hold the area
+budget; shops are then taken in seeded order until the open ground meets it. Rows are spaced so the
+district is a little deeper than wide. A layout fails, and the shared retry loop tries the next
+composition, when its arena would exceed 240 m, its open ground misses the budget, a route is
+blocked or the walkable ground does not conform to the plan. Secondary spawn pockets keep out of
+shops and yards and within a quarter of the way to the opposing starts. The patrol walks to the
+opposing base and back along the plan.
+
 ## Verify
 
 Compile the editor, then run `scripts/setup_town.py` through Unreal Python.
@@ -77,3 +108,4 @@ loadout) with either walk to check that the host crosses the shop with its prima
 weapon equipped. The pawn climbs each generated ladder and reaches the landing using
 forward input alone. `--render --offscreen` captures three Metal views.
 These are local regression probes, not physical-LAN tests or balance playtests.
+The Planned family has its own tests: see [TACTICAL_PLAN.md](../TACTICAL_PLAN.md#verify).

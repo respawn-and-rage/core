@@ -104,6 +104,11 @@ Training's isolated nodes are ladders onto cargo tops, dead ends far from any re
 | `DOMINANT_VANTAGE` | Raised nodes against base exits: the largest share of one team's exits a single node sees | Active |
 | `ROUTE_EXPOSURE` | Points along the direct walk seen from raised positions and ground side routes, and the longest open run | Active |
 | `COVER_ACCESS` | Exposed route samples with a clear direct approach to an authored hiding site that blocks sampled threats, including elevated fire | Active where hiding-site metadata exists |
+| `PLAN_CONFORMANCE` | Plan nodes with no graph node, planned ways that cannot be walked, walks joining plan nodes the plan keeps apart, independent ways between the bases against the plan's | Only on layouts drawn from a [tactical plan](TACTICAL_PLAN.md#conformance); absent elsewhere |
+
+Reports of layouts without a tactical plan keep their seven metrics; a planned layout adds the eighth.
+A non-conforming plan fails, with one violation per unmatched node, missing way or unplanned join;
+an unplanned join lists the graph edges of one walk that makes it.
 
 Central Building and Village provide authored hiding sites. Alleys, Town and Fire Training
 do not classify their building corners or incidental cover this way, so `COVER_ACCESS` remains

@@ -20,6 +20,9 @@ struct FERUrbanTownRecipe
     UPROPERTY(EditAnywhere, BlueprintReadWrite) float DoorWidth=200;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) float StoreyHeight=340;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxStoreys=3;
+    // A third family whose ground plan is a seeded tactical plan (ERTacticalPlan). Off: the
+    // Chinatown and Inferno families keep every seed exactly as before.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) bool PlannedFamily=false;
 };
 
 // Shoots-inspired timber village; dimensions and decoration have separate RNGs.
