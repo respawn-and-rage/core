@@ -12,6 +12,7 @@ ERProcedural::ECentralFamily ERProcedural::CentralFamily(const UERMapTemplate& T
 
 float ERProcedural::TargetAreaM2(int32 TeamSize,const UERMapTemplate& T,int32 MatchSeed,int32 CrossingOverride)
 {
+    if(PlannedSeed(T,MatchSeed))return PlannedAreaM2(TeamSize);
     switch(CentralFamily(T,TeamSize,MatchSeed,CrossingOverride))
     {
     case ECentralFamily::Lake:return 9000.f*TeamSize/3.f;
@@ -137,5 +138,6 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
     }
     default:break;
     }
-    return T.Archetype==EERMapArchetype::Ruins || T.Archetype==EERMapArchetype::UrbanTown || T.Archetype==EERMapArchetype::Rocky || T.Archetype==EERMapArchetype::Village || T.Archetype==EERMapArchetype::FireTraining || T.Archetype==EERMapArchetype::LegacyAssembly || (T.Archetype==EERMapArchetype::CentralBuilding && T.CentralBuilding.CircularTerrain ? FMath::Abs(PI*FMath::Square(T.SizingArena.X*.5)/10000-Area)<=Area*.1:ValidTeamArea(FVector(T.SizingArena,0),TeamSize,T.Archetype));
+    // A Planned seed sizes its own arena from the plan.
+    return PlannedSeed(T,T.CompositionSeed) || T.Archetype==EERMapArchetype::Ruins || T.Archetype==EERMapArchetype::UrbanTown || T.Archetype==EERMapArchetype::Rocky || T.Archetype==EERMapArchetype::Village || T.Archetype==EERMapArchetype::FireTraining || T.Archetype==EERMapArchetype::LegacyAssembly || (T.Archetype==EERMapArchetype::CentralBuilding && T.CentralBuilding.CircularTerrain ? FMath::Abs(PI*FMath::Square(T.SizingArena.X*.5)/10000-Area)<=Area*.1:ValidTeamArea(FVector(T.SizingArena,0),TeamSize,T.Archetype));
 }

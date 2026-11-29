@@ -12,8 +12,6 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
        !FMath::IsFinite(R.DoorWidth) || R.DoorWidth<180 || R.DoorWidth>240 ||
        !FMath::IsFinite(R.StoreyHeight) || R.StoreyHeight<320 || R.StoreyHeight>380 || R.MaxStoreys<1 || R.MaxStoreys>3 ||
        !T->Pieces.IsEmpty() || T->Town.Enabled || T->Variation.Enabled || T->ShellWallMesh || T->RoofMesh)return false;
-    // One match seed in three is planned when the recipe asks for it; the rest keep their family.
-    if(R.PlannedFamily && uint32(T->SizingTeamSize>0 ? T->CompositionSeed:C.Seed)%3u==2u)return BuildPlannedTown(C,Out,Cells);
     FERProceduralLayout L;L.LayoutSymmetry=EERTemplateSymmetry::HalfTurn;
     const FVector2D Arena=T->SizingTeamSize>0 ? T->SizingArena:FVector2D(T->ArenaSize);
     if(Arena.ContainsNaN() || Arena.X<3400 || Arena.Y<4000 || Arena.X>24000 || Arena.Y>24000)return false;

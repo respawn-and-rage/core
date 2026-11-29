@@ -4,7 +4,10 @@
 
 namespace
 {
-constexpr int32 MaxRows=8,MaxColumns=4;
+constexpr int32 MaxRows=8,MaxColumns=4,MaxColumnsV2=8;
+// Grammar 2 halves the column pitch up to this team size. Beyond it Planned Town cannot hold the
+// open-ground budget inside 240m on narrow blocks: shops and yards need the coarse grid.
+constexpr int32 FineGridMaxTeam=12;
 constexpr float StepCm=500,UpperCm=350;
 
 // Integer stream: plan choices never depend on floating point.
@@ -363,6 +366,36 @@ bool RetypeEdge(FERTacticalPlan& H,const FERPlanProfile&,FPlanRng& R)
     return true;
 }
 
+// A junction halfway between base and axis opens into a plaza: an open court with cover, where
+// fights for a site happen. Not next to a base exit, never a choke.
+bool AddPlaza(FERTacticalPlan& H,const FERPlanProfile& Pf,FPlanRng& R)
+{
+    int32 Count=0;for(const auto& N:H.Nodes)Count+=N.Role==EERPlanRole::Plaza;
+    if(Count>=Pf.MaxPlazas)return false;
+    const auto Degree=Degrees(H,true);TArray<int32> Spots;
+    for(int32 I=0;I<H.Nodes.Num();++I)
+    {
+        const auto& N=H.Nodes[I];
+        if(N.Team==0 && Ground(N) && (N.Role==EERPlanRole::Lane || N.Role==EERPlanRole::Connector) &&
+           N.Row>=-Pf.Rows+2 && N.Row<=-1 && Degree[I]>=3)Spots.Add(I);
+    }
+    if(Spots.IsEmpty())return false;
+    H.Nodes[R.Pick(Spots)].Role=EERPlanRole::Plaza;
+    return true;
+}
+// An exit straight ahead of the base and a street from it to the centre of the axis.
+bool StraightLane(FERTacticalPlan& H,const FERPlanProfile& Pf,FPlanRng& R)
+{
+    int32 Exits=0;for(const auto& N:H.Nodes)Exits+=N.Role==EERPlanRole::Exit;
+    const int32 ExitRow=-Pf.Rows+1;
+    if(Exits>=Pf.MaxExits || H.Find(0,ExitRow)!=INDEX_NONE)return false;
+    const int32 Exit=AddNode(H,EERPlanRole::Exit,0,ExitRow);
+    Link(H,H.Base(0),Exit,EERPlanEdgeKind::Street);
+    const EERPlanEdgeKind Kind=R.Chance(2,3) ? EERPlanEdgeKind::Street:EERPlanEdgeKind::Covered;
+    const int32 Centre=Axis(H,0);
+    return Link(H,Exit,Centre,Kind)!=INDEX_NONE;
+}
+
 struct FRule{const TCHAR* Name;int32 Weight;TFunction<bool(FERTacticalPlan&,const FERPlanProfile&,FPlanRng&)> Apply;};
 const TArray<FRule>& Rules()
 {
@@ -381,6 +414,18 @@ const TArray<FRule>& Rules()
         {TEXT("RetypeEdge"),2,RetypeEdge},
     };
     return All;
+}
+// Grammar 2 appends its rules, so grammar 1 keeps its weights and its stream.
+const TArray<FRule>& RulesFor(const FERPlanProfile& Pf)
+{
+    static const TArray<FRule> Second=[]
+    {
+        TArray<FRule> All=Rules();
+        All.Add({TEXT("AddPlaza"),3,AddPlaza});
+        All.Add({TEXT("StraightLane"),2,StraightLane});
+        return All;
+    }();
+    return Pf.Grammar>=2 ? Second:Rules();
 }
 
 // Base, two exits on either side of the centre line, two lanes to two crossings.
@@ -540,13 +585,15 @@ uint32 FERPlanStats::Coarse() const
     return Mix(H,uint32(FMath::Min(Exits,4)));
 }
 
-FERPlanProfile ERTacticalPlan::ProfileFor(EERMapArchetype Archetype,int32 ExpectedTeamSize)
+FERPlanProfile ERTacticalPlan::ProfileFor(EERMapArchetype Archetype,int32 ExpectedTeamSize,int32 Grammar)
 {
     FERPlanProfile P;
     const int32 Team=FMath::Clamp(ExpectedTeamSize,1,16);
     P.Name=FString::Printf(TEXT("%s-%dv%d"),ERPlayability::ArchetypeName(Archetype),Team,Team);
-    // The plan walks the budgeted area of ERProcedural::TargetAreaM2, deeper than wide.
-    const double Area=ERProcedural::TargetAreaM2(Team,Archetype),Deep=FMath::Sqrt(Area*1.25),Wide=Area/Deep;
+    // The plan walks the budgeted area of ERProcedural::TargetAreaM2, deeper than wide. Grammar 2 is
+    // the Planned family's, a street district whatever the template: ERProcedural::PlannedAreaM2.
+    const double Area=Grammar>=2 ? ERProcedural::PlannedAreaM2(Team):ERProcedural::TargetAreaM2(Team,Archetype);
+    const double Deep=FMath::Sqrt(Area*1.25),Wide=Area/Deep;
     P.HalfDepthSteps=FMath::Max(3,FMath::RoundToInt32(Deep*.5/(StepCm/100)));
     P.HalfWidthSteps=FMath::Max(2,FMath::RoundToInt32(Wide*.5/(StepCm/100)));
     // Larger teams get a finer grid and more rewrites: more ways, not only longer ones.
@@ -559,13 +606,21 @@ FERPlanProfile ERTacticalPlan::ProfileFor(EERMapArchetype Archetype,int32 Expect
     P.MinRewrites=FMath::Min(2+Team/3,8);
     P.MaxRewrites=FMath::Min(4+Team*3/4,16);
     P.bRequireLong=P.HalfDepthSteps>=8;
+    if(Grammar>=2)
+    {
+        // Half the column pitch: lanes a block apart, as the reference radars' corridor networks.
+        P.Grammar=2;
+        if(Team<=FineGridMaxTeam)P.Columns=FMath::Clamp(P.HalfWidthSteps*4/5,2,MaxColumnsV2);
+        P.MaxExits=FMath::Min(P.MaxExits+1,2*P.Columns);
+        P.MaxPlazas=1+Team/6;
+    }
     return P;
 }
 
 bool ERTacticalPlan::Generate(int32 Seed,const FERPlanProfile& Pf,EERTemplateSymmetry Symmetry,FERTacticalPlan& Out)
 {
     if(Symmetry!=EERTemplateSymmetry::HalfTurn && Symmetry!=EERTemplateSymmetry::Mirror)return false;
-    const auto& All=Rules();
+    const auto& All=RulesFor(Pf);
     for(int32 Attempt=0;Attempt<Pf.Attempts;++Attempt)
     {
         FPlanRng R(HashCombine(HashCombine(uint32(Seed),0x504c414eu),uint32(Attempt)));
@@ -606,7 +661,8 @@ FERTacticalGraph ERTacticalPlan::ToGraph(const FERTacticalPlan& Plan,const FERPl
         V.Source=FString::Printf(TEXT("plan.%s.%d"),RoleName(N.Role),I);
         V.Team=N.Team;V.bBase=N.Role==EERPlanRole::Base;
         V.Kind=V.bBase ? EERTacticalNodeKind::Spawn:(N.Level==EERPlanLevel::Upper ? EERTacticalNodeKind::Upper:
-            (N.Role==EERPlanRole::Lane ? EERTacticalNodeKind::Waypoint:(N.Role==EERPlanRole::Mid ? EERTacticalNodeKind::Room:EERTacticalNodeKind::Junction)));
+            (N.Role==EERPlanRole::Lane ? EERTacticalNodeKind::Waypoint:
+             ((N.Role==EERPlanRole::Mid || N.Role==EERPlanRole::Plaza) ? EERTacticalNodeKind::Room:EERTacticalNodeKind::Junction)));
     }
     for(const auto& E:Plan.Edges)
     {
@@ -625,7 +681,7 @@ FERPlanStats ERTacticalPlan::Stats(const FERTacticalPlan& Plan,const FERPlanProf
     for(const auto& N:Plan.Nodes)
     {
         S.Upper+=N.Level==EERPlanLevel::Upper;S.Chokes+=N.Role==EERPlanRole::Choke;S.Connectors+=N.Role==EERPlanRole::Connector;
-        S.Mid|=N.Role==EERPlanRole::Mid;S.Lanes+=N.Role==EERPlanRole::Exit && N.Team==0;
+        S.Mid|=N.Role==EERPlanRole::Mid;S.Lanes+=N.Role==EERPlanRole::Exit && N.Team==0;S.Plazas+=N.Role==EERPlanRole::Plaza;
     }
     for(const auto& E:Plan.Edges)
     {
@@ -713,6 +769,7 @@ const TCHAR* ERTacticalPlan::RoleName(EERPlanRole R)
     {
     case EERPlanRole::Base:return TEXT("base");case EERPlanRole::Exit:return TEXT("exit");case EERPlanRole::Lane:return TEXT("lane");
     case EERPlanRole::Mid:return TEXT("mid");case EERPlanRole::Choke:return TEXT("choke");case EERPlanRole::Vantage:return TEXT("vantage");
+    case EERPlanRole::Plaza:return TEXT("plaza");
     default:return TEXT("connector");
     }
 }
@@ -729,8 +786,8 @@ FString ERTacticalPlan::ToJson(const FERTacticalPlan& Plan,const FERPlanProfile&
 {
     static const TCHAR* const Levels[]={TEXT("low"),TEXT("ground"),TEXT("upper")};
     static const TCHAR* const Bands[]={TEXT("close"),TEXT("mid"),TEXT("long")};
-    FString Out=FString::Printf(TEXT("{\"profile\":\"%s\",\"seed\":%d,\"attempt\":%d,\"symmetry\":\"%s\",\"signature\":\"%08x\",\"rows\":%d,\"columns\":%d,\"rules\":["),
-        *Pf.Name,Plan.Seed,Plan.Attempt,Plan.Symmetry==EERTemplateSymmetry::Mirror ? TEXT("mirror"):TEXT("half_turn"),Plan.Signature,Pf.Rows,Pf.Columns);
+    FString Out=FString::Printf(TEXT("{\"profile\":\"%s\",\"grammar\":%d,\"seed\":%d,\"attempt\":%d,\"symmetry\":\"%s\",\"signature\":\"%08x\",\"rows\":%d,\"columns\":%d,\"rules\":["),
+        *Pf.Name,Pf.Grammar,Plan.Seed,Plan.Attempt,Plan.Symmetry==EERTemplateSymmetry::Mirror ? TEXT("mirror"):TEXT("half_turn"),Plan.Signature,Pf.Rows,Pf.Columns);
     for(int32 I=0;I<Plan.Rules.Num();++I)Out+=FString::Printf(TEXT("%s\"%s\""),I ? TEXT(","):TEXT(""),*Plan.Rules[I].ToString());
     Out+=TEXT("],\"nodes\":[");
     for(int32 I=0;I<Plan.Nodes.Num();++I)

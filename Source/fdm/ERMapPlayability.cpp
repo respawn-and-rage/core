@@ -1342,16 +1342,18 @@ static void EvaluatePlan(FERPlayabilityReport& R,const FERProceduralLayout& L,co
     auto Name=[&](int32 Node){return FString::Printf(TEXT("%s %d"),ERTacticalPlan::RoleName(Plan.Nodes[Node].Role),Node);};
     for(int32 Node:Fit.Unmatched)Add(FString::Printf(TEXT("No route reaches plan node %s"),*Name(Node)),{Node});
     for(const FIntPoint& Pair:Fit.Missing)Add(FString::Printf(TEXT("Planned way %s - %s cannot be walked"),*Name(Pair.X),*Name(Pair.Y)),{Pair.X,Pair.Y});
+    const bool OpenGround=L.FeatureNames.Contains(TEXT("Planned.Fields"));
     for(int32 I=0;I<Fit.Extra.Num();++I)
     {
         const FIntPoint Pair=Fit.Extra[I];
         Add(FString::Printf(TEXT("Unplanned walk joins %s and %s"),*Name(Pair.X),*Name(Pair.Y)),{Pair.X,Pair.Y});
-        if(M.Violations.Num()<=32)M.Violations.Last().Edges=Fit.ExtraWalks[I];
+        if(M.Violations.Num()<=32){M.Violations.Last().Edges=Fit.ExtraWalks[I];if(OpenGround)M.Violations.Last().Severity=EERPlayabilityStatus::Warn;}
     }
     if(Fit.RealizedWays<Fit.PlannedWays)
         Add(FString::Printf(TEXT("%d independent ways between the bases, %d planned"),Fit.RealizedWays,Fit.PlannedWays),{Plan.Base(0),Plan.Base(1)});
-    M.Status=Fit.Conforms() ? EERPlayabilityStatus::Pass:EERPlayabilityStatus::Fail;
-    M.Reason=Fit.Conforms() ? TEXT("The walkable ground has exactly the planned ways"):TEXT("The walkable ground differs from the tactical plan");
+    M.Status=Fit.Conforms(OpenGround) ? EERPlayabilityStatus::Pass:EERPlayabilityStatus::Fail;
+    M.Reason=!Fit.Conforms(OpenGround) ? TEXT("The walkable ground differs from the tactical plan"):
+        (OpenGround ? TEXT("Every planned way is walkable; open fields join the lanes"):TEXT("The walkable ground has exactly the planned ways"));
 }
 FERPlayabilityReport ERPlayability::Analyze(const FERProceduralLayout& L,const FERProceduralConfig& C,const FERPlayabilityPolicy& P)
 {

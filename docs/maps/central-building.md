@@ -5,6 +5,10 @@ Shared rules are in [MAPS.md](../MAPS.md).
 **Code:** `ERCircularCentralBuilding.cpp`, `ERCentralTerrain.cpp`, `ERMapSymmetry.cpp`,
 `ERCentralBuilding.cpp`, `ERIndustrialFence`.
 
+With `UERMapTemplate::PlannedFamily` on, one match seed in three is built from a tactical plan by the
+shared [Planned family](town.md#planned-family) builder instead, in its Yards district style, with this
+template's theme and the street area budget (`ERProcedural::PlannedAreaM2`). It is off in the shipped template.
+
 The playable ground mirrors teams across Y=0. In seeded 3v3 and 4v4 play each consecutive aligned group of three unsigned match seeds produces one of each family in a shuffled order. Candidate selection and geometry retries keep the same family.
 
 | Family | 3v3 ground budget | Building and circulation |

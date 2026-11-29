@@ -25,10 +25,10 @@ TArray<int32> IntegerList(const TCHAR* Key,const TCHAR* Default)
 }
 FString StatsCsv(const FERPlanStats& S)
 {
-    return FString::Printf(TEXT("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.1f,%.3f,%08x"),S.Nodes,S.Edges,S.Lanes,S.Exits,S.DisjointPaths,S.Cycles,S.Upper,
-        S.Breaches,S.Chokes,S.Connectors,S.Mid ? 1:0,S.DirectM,S.LateralRatio,S.Coarse());
+    return FString::Printf(TEXT("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.1f,%.3f,%08x,%d"),S.Nodes,S.Edges,S.Lanes,S.Exits,S.DisjointPaths,S.Cycles,S.Upper,
+        S.Breaches,S.Chokes,S.Connectors,S.Mid ? 1:0,S.DirectM,S.LateralRatio,S.Coarse(),S.Plazas);
 }
-const TCHAR* const StatsHeader=TEXT("nodes,edges,lanes,exits,disjoint_paths,cycles,upper,breaches,chokes,connectors,mid,direct_m,lateral_ratio,coarse");
+const TCHAR* const StatsHeader=TEXT("nodes,edges,lanes,exits,disjoint_paths,cycles,upper,breaches,chokes,connectors,mid,direct_m,lateral_ratio,coarse,plazas");
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERTacticalPlanDeterminismTest,"EclipseRecoil.Maps.TacticalPlan.Determinism",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -98,44 +98,51 @@ bool FERTacticalPlanConstraintsTest::RunTest(const FString&)
     const int32 Seeds=IntegerFlag(TEXT("ERTacticalPlanSeeds="),516);
     const int32 MinDistinct=IntegerFlag(TEXT("ERTacticalPlanMinDistinct="),24);
     const FString Directory=PlanDirectory();IFileManager::Get().MakeDirectory(*Directory,true);
-    FString Csv=FString(TEXT("symmetry,team,seed,attempt,signature,rules,"))+StatsHeader+TEXT("\n");
-    FString Summary=TEXT("symmetry,team,plans,distinct_signatures,distinct_coarse,attempts_max,disjoint_min,disjoint_max,lateral_max\n");
-    for(const EERTemplateSymmetry Symmetry:PlanSymmetries)for(int32 Team=1;Team<=16;++Team)
+    bool bSaved=true;
+    // Grammar 1 writes plans.csv, grammar 2 plans-g2.csv: scripts/map-lab.py parity reads both.
+    for(const int32 Grammar:{1,ERTacticalPlan::PlannedGrammar})
     {
-        const auto Profile=ERTacticalPlan::ProfileFor(EERMapArchetype::UrbanTown,Team);
-        const FString Name=FString::Printf(TEXT("%s %s"),*Profile.Name,SymmetryName(Symmetry));
-        TSet<uint32> Signatures,Coarse;int32 Built=0,AttemptsMax=0,DisjointMin=99,DisjointMax=0;float LateralMax=0;
-        for(int32 Seed=0;Seed<Seeds;++Seed)
+        const FString Suffix=Grammar>1 ? FString::Printf(TEXT("-g%d"),Grammar):FString();
+        FString Csv=FString(TEXT("symmetry,team,seed,attempt,signature,rules,"))+StatsHeader+TEXT("\n");
+        FString Summary=TEXT("symmetry,team,plans,distinct_signatures,distinct_coarse,attempts_max,disjoint_min,disjoint_max,lateral_max\n");
+        for(const EERTemplateSymmetry Symmetry:PlanSymmetries)for(int32 Team=1;Team<=16;++Team)
         {
-            FERTacticalPlan P;
-            if(!ERTacticalPlan::Generate(Seed,Profile,Symmetry,P)){AddError(FString::Printf(TEXT("%s seed%d: no plan"),*Name,Seed));continue;}
-            ++Built;
-            const FString Broken=ERTacticalPlan::Validate(P,Profile);
-            if(!Broken.IsEmpty())AddError(FString::Printf(TEXT("%s seed%d breaks %s"),*Name,Seed,*Broken));
-            const auto S=ERTacticalPlan::Stats(P,Profile);
-            // The shared metrics read the abstract graph exactly: it is the only way to move.
-            FERPlayabilityReport R;R.Graph=ERTacticalPlan::ToGraph(P,Profile);
-            for(const TCHAR* Code:{TEXT("CONNECTED_ZONES"),TEXT("BASE_EXIT_PATHS"),TEXT("ROUTE_DIVERSITY"),TEXT("INITIAL_SPAWN_LOS")})R.Metrics.AddDefaulted_GetRef().Code=Code;
-            ERPlayability::EvaluateGraph(R,FERPlayabilityPolicy());
-            for(const TCHAR* Code:{TEXT("CONNECTED_ZONES"),TEXT("BASE_EXIT_PATHS"),TEXT("ROUTE_DIVERSITY")})
-                if(R.Find(Code)->Status!=EERPlayabilityStatus::Pass)
-                    AddError(FString::Printf(TEXT("%s seed%d: %s is %s"),*Name,Seed,Code,ERPlayability::StatusName(R.Find(Code)->Status)));
-            Signatures.Add(P.Signature);Coarse.Add(S.Coarse());
-            AttemptsMax=FMath::Max(AttemptsMax,P.Attempt);
-            DisjointMin=FMath::Min(DisjointMin,S.DisjointPaths);DisjointMax=FMath::Max(DisjointMax,S.DisjointPaths);LateralMax=FMath::Max(LateralMax,S.LateralRatio);
-            FString Rules;for(const FName& Rule:P.Rules)Rules+=(Rules.IsEmpty() ? TEXT(""):TEXT("+"))+Rule.ToString();
-            Csv+=FString::Printf(TEXT("%s,%d,%d,%d,%08x,%s,%s\n"),SymmetryName(Symmetry),Team,Seed,P.Attempt,P.Signature,*Rules,*StatsCsv(S));
-            if(Seed<4)FFileHelper::SaveStringToFile(ERTacticalPlan::ToJson(P,Profile),
-                *(Directory/FString::Printf(TEXT("%s-%s-seed%d.json"),*Profile.Name,SymmetryName(Symmetry),Seed)),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+            const auto Profile=ERTacticalPlan::ProfileFor(EERMapArchetype::UrbanTown,Team,Grammar);
+            const FString Name=FString::Printf(TEXT("%s%s %s"),*Profile.Name,*Suffix,SymmetryName(Symmetry));
+            TSet<uint32> Signatures,Coarse;int32 Built=0,AttemptsMax=0,DisjointMin=99,DisjointMax=0;float LateralMax=0;
+            for(int32 Seed=0;Seed<Seeds;++Seed)
+            {
+                FERTacticalPlan P;
+                if(!ERTacticalPlan::Generate(Seed,Profile,Symmetry,P)){AddError(FString::Printf(TEXT("%s seed%d: no plan"),*Name,Seed));continue;}
+                ++Built;
+                const FString Broken=ERTacticalPlan::Validate(P,Profile);
+                if(!Broken.IsEmpty())AddError(FString::Printf(TEXT("%s seed%d breaks %s"),*Name,Seed,*Broken));
+                const auto S=ERTacticalPlan::Stats(P,Profile);
+                // The shared metrics read the abstract graph exactly: it is the only way to move.
+                FERPlayabilityReport R;R.Graph=ERTacticalPlan::ToGraph(P,Profile);
+                for(const TCHAR* Code:{TEXT("CONNECTED_ZONES"),TEXT("BASE_EXIT_PATHS"),TEXT("ROUTE_DIVERSITY"),TEXT("INITIAL_SPAWN_LOS")})R.Metrics.AddDefaulted_GetRef().Code=Code;
+                ERPlayability::EvaluateGraph(R,FERPlayabilityPolicy());
+                for(const TCHAR* Code:{TEXT("CONNECTED_ZONES"),TEXT("BASE_EXIT_PATHS"),TEXT("ROUTE_DIVERSITY")})
+                    if(R.Find(Code)->Status!=EERPlayabilityStatus::Pass)
+                        AddError(FString::Printf(TEXT("%s seed%d: %s is %s"),*Name,Seed,Code,ERPlayability::StatusName(R.Find(Code)->Status)));
+                Signatures.Add(P.Signature);Coarse.Add(S.Coarse());
+                AttemptsMax=FMath::Max(AttemptsMax,P.Attempt);
+                DisjointMin=FMath::Min(DisjointMin,S.DisjointPaths);DisjointMax=FMath::Max(DisjointMax,S.DisjointPaths);LateralMax=FMath::Max(LateralMax,S.LateralRatio);
+                FString Rules;for(const FName& Rule:P.Rules)Rules+=(Rules.IsEmpty() ? TEXT(""):TEXT("+"))+Rule.ToString();
+                Csv+=FString::Printf(TEXT("%s,%d,%d,%d,%08x,%s,%s\n"),SymmetryName(Symmetry),Team,Seed,P.Attempt,P.Signature,*Rules,*StatsCsv(S));
+                if(Seed<4)FFileHelper::SaveStringToFile(ERTacticalPlan::ToJson(P,Profile),
+                    *(Directory/FString::Printf(TEXT("%s%s-%s-seed%d.json"),*Profile.Name,*Suffix,SymmetryName(Symmetry),Seed)),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+            }
+            Summary+=FString::Printf(TEXT("%s,%d,%d,%d,%d,%d,%d,%d,%.3f\n"),SymmetryName(Symmetry),Team,Built,Signatures.Num(),Coarse.Num(),AttemptsMax,DisjointMin,DisjointMax,LateralMax);
+            UE_LOG(LogTemp,Display,TEXT("ER_TACTICAL_PLAN_VARIETY %s plans=%d distinct=%d coarse=%d attempts_max=%d disjoint=%d..%d lateral_max=%.2f"),
+                *Name,Built,Signatures.Num(),Coarse.Num(),AttemptsMax,DisjointMin,DisjointMax,LateralMax);
+            TestTrue(*FString::Printf(TEXT("%s: at least %d distinct plans in %d seeds"),*Name,FMath::Min(MinDistinct,Seeds),Seeds),Signatures.Num()>=FMath::Min(MinDistinct,Seeds));
         }
-        Summary+=FString::Printf(TEXT("%s,%d,%d,%d,%d,%d,%d,%d,%.3f\n"),SymmetryName(Symmetry),Team,Built,Signatures.Num(),Coarse.Num(),AttemptsMax,DisjointMin,DisjointMax,LateralMax);
-        UE_LOG(LogTemp,Display,TEXT("ER_TACTICAL_PLAN_VARIETY %s plans=%d distinct=%d coarse=%d attempts_max=%d disjoint=%d..%d lateral_max=%.2f"),
-            *Name,Built,Signatures.Num(),Coarse.Num(),AttemptsMax,DisjointMin,DisjointMax,LateralMax);
-        TestTrue(*FString::Printf(TEXT("%s: at least %d distinct plans in %d seeds"),*Name,FMath::Min(MinDistinct,Seeds),Seeds),Signatures.Num()>=FMath::Min(MinDistinct,Seeds));
+        const auto Options=FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM;
+        bSaved&=FFileHelper::SaveStringToFile(Csv,*(Directory/(TEXT("plans")+Suffix+TEXT(".csv"))),Options) &&
+            FFileHelper::SaveStringToFile(Summary,*(Directory/(TEXT("plan-variety")+Suffix+TEXT(".csv"))),Options);
     }
-    const auto Options=FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM;
-    return TestTrue(TEXT("plan tables saved"),FFileHelper::SaveStringToFile(Csv,*(Directory/TEXT("plans.csv")),Options) &&
-        FFileHelper::SaveStringToFile(Summary,*(Directory/TEXT("plan-variety.csv")),Options));
+    return TestTrue(TEXT("plan tables saved"),bSaved);
 }
 
 // Report only: how many distinct topologies Town realizes today, beside the plans for the same
@@ -189,8 +196,6 @@ bool FERTacticalPlanTownBaselineTest::RunTest(const FString&)
     return TestTrue(TEXT("baseline tables saved"),FFileHelper::SaveStringToFile(Csv,*(Directory/TEXT("town-baseline.csv")),Options) &&
         FFileHelper::SaveStringToFile(Summary,*(Directory/TEXT("town-baseline-summary.csv")),Options));
 }
-// Town with the Planned family on: every planned match seed builds at every size, within the
-// area budget and the mandatory spawn screening that ERProcedural::Build enforces, the same twice,
 // Conformance on a hand-made square plan: two bases, two lanes, four ways. The realized graph
 // walks each way through a waypoint; a dead end off a way changes nothing, a blocked way is
 // missing, a walk between the lanes is unplanned, and a plan node off every route is unmatched.
@@ -233,6 +238,7 @@ bool FERTacticalPlanConformanceTest::RunTest(const FString&)
         const auto Fit=ERTacticalPlan::Conformance(Plan,Positions,{},G,120);
         TestTrue(TEXT("a walk between the lanes is an unplanned join"),Fit.Extra.Num()==1 && Fit.Extra[0]==FIntPoint(1,2) && Fit.Missing.IsEmpty());
         TestFalse(TEXT("an unplanned join does not conform"),Fit.Conforms());
+        TestTrue(TEXT("an unplanned join across open fields conforms"),Fit.Conforms(true));
     }
     {
         // A court walk between the two exits that skips the base's own point: the base owns its court.
@@ -280,16 +286,26 @@ static FString PlannedTownDrawing(const FERProceduralLayout& L,const FERPlanProf
         *ERTacticalPlan::ToJson(L.TacticalPlan,Profile));
 }
 
-// and the realized ground still has the plan's independent ways. Other seeds keep their family.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERTacticalPlanPlannedTownTest,"EclipseRecoil.Maps.TacticalPlan.PlannedTown",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
-bool FERTacticalPlanPlannedTownTest::RunTest(const FString&)
+// Each generated template with the Planned family on: every planned match seed builds at
+// every size, within the area budget and the mandatory spawn screening that ERProcedural::Build
+// enforces, the same twice, and the realized ground still has the plan's independent ways. Other
+// seeds keep their family. -ERPlannedTemplates=town,alleys,ruins,central_building,village,fire_training,rocky,
+// -ERPlannedSeeds=, -ERPlannedTeams=.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERTacticalPlanPlannedTest,"EclipseRecoil.Maps.TacticalPlan.Planned",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERTacticalPlanPlannedTest::RunTest(const FString&)
 {
-    auto* Town=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Town"));
-    if(!TestNotNull(TEXT("DA_Town"),Town))return false;
-    TStrongObjectPtr<UERMapTemplate> Planned(DuplicateObject<UERMapTemplate>(Town,GetTransientPackage()));
-    Planned->UrbanTown.PlannedFamily=true;
-    const int32 Seeds=IntegerFlag(TEXT("ERTacticalPlanTownSeeds="),96);
-    const auto Teams=IntegerList(TEXT("ERTacticalPlanTownTeams="),TEXT("1,2,3,4,8,16"));
+    // Every generated template, each on a transient copy with the Planned family on.
+    struct FCase{const TCHAR* Id;const TCHAR* Asset;};
+    static const FCase Cases[]={{TEXT("town"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Town")},
+        {TEXT("alleys"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys")},
+        {TEXT("ruins"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Ruins")},
+        {TEXT("central_building"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_CentralBuilding")},
+        {TEXT("village"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Village")},
+        {TEXT("fire_training"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_FireTraining")},
+        {TEXT("rocky"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rocky")}};
+    FString Only;FParse::Value(FCommandLine::Get(),TEXT("ERPlannedTemplates="),Only,false);
+    const int32 Seeds=IntegerFlag(TEXT("ERPlannedSeeds="),96);
+    const auto Teams=IntegerList(TEXT("ERPlannedTeams="),TEXT("1,2,3,4,8,16"));
     auto Fingerprint=[](const FERProceduralLayout& L)
     {
         uint32 H=GetTypeHash(L.Panels.Num());H=HashCombine(H,GetTypeHash(L.FixedPieces.Num()));
@@ -298,61 +314,74 @@ bool FERTacticalPlanPlannedTownTest::RunTest(const FString&)
         return H;
     };
     const FString Directory=PlanDirectory();IFileManager::Get().MakeDirectory(*Directory,true);
-    FString Csv=FString(TEXT("team,seed,built,arena_x_m,arena_y_m,area_m2,target_m2,fixed,panels,ladders,plan_signature,plan_disjoint,realized_disjoint,realized_upper,plan_ways,realized_plan_ways,rules\n"));
-    for(int32 Team:Teams)
+    bool bSaved=true;
+    for(const FCase& Case:Cases)
     {
-        int32 Built=0,Tried=0;TSet<uint32> Signatures;
-        for(int32 Seed=0;Seed<Seeds;++Seed)
+        if(!Only.IsEmpty() && !Only.Contains(Case.Id))continue;
+        auto* Plain=LoadObject<UERMapTemplate>(nullptr,Case.Asset);
+        if(!TestNotNull(Case.Asset,Plain))continue;
+        TestTrue(FString::Printf(TEXT("%s: planned archetype"),Case.Id),ERProcedural::PlannedArchetype(Plain->Archetype));
+        TStrongObjectPtr<UERMapTemplate> Planned(DuplicateObject<UERMapTemplate>(Plain,GetTransientPackage()));
+        Planned->PlannedFamily=true;
+        const EERMapArchetype Archetype=Plain->Archetype;
+        FString Csv=FString(TEXT("team,seed,built,arena_x_m,arena_y_m,area_m2,target_m2,fixed,panels,ladders,plan_signature,plan_disjoint,realized_disjoint,realized_upper,plan_ways,realized_plan_ways,rules\n"));
+        for(int32 Team:Teams)
         {
-            FERProceduralConfig C;C.TemplateAsset=Planned.Get();C.ExpectedTeamSize=Team;C.Seed=Seed;FERBlockRoomConfig B;
-            FERProceduralLayout L;
-            const bool Ok=ERProcedural::Build(C,B,L);
-            const FString Case=FString::Printf(TEXT("Planned Town %dv%d seed%d"),Team,Team,Seed);
-            if(Seed%3!=2)
+            int32 Built=0,Tried=0;TSet<uint32> Signatures;
+            for(int32 Seed=0;Seed<Seeds;++Seed)
             {
-                // The flag only takes one match seed in three: the others are exactly the old families.
-                if(Seed<12)
+                FERProceduralConfig C;C.TemplateAsset=Planned.Get();C.ExpectedTeamSize=Team;C.Seed=Seed;FERBlockRoomConfig B;
+                const FString Name=FString::Printf(TEXT("Planned %s %dv%d seed%d"),Case.Id,Team,Team,Seed);
+                if(Seed%3!=2)
                 {
-                    FERProceduralConfig Old=C;Old.TemplateAsset=Town;FERProceduralLayout Plain;
-                    const bool Was=ERProcedural::Build(Old,B,Plain);
-                    TestEqual(*(Case+TEXT(": same build result as without the flag")),Ok,Was);
-                    if(Ok && Was)TestEqual(*(Case+TEXT(": same geometry as without the flag")),Fingerprint(L),Fingerprint(Plain));
+                    // The flag only takes one match seed in three: the others are exactly the template's own families.
+                    if(Seed<12)
+                    {
+                        FERProceduralLayout L,Was;
+                        const bool Ok=ERProcedural::Build(C,B,L);
+                        FERProceduralConfig Old=C;Old.TemplateAsset=Plain;
+                        const bool Before=ERProcedural::Build(Old,B,Was);
+                        TestEqual(*(Name+TEXT(": same build result as without the flag")),Ok,Before);
+                        if(Ok && Before)TestEqual(*(Name+TEXT(": same geometry as without the flag")),Fingerprint(L),Fingerprint(Was));
+                    }
+                    continue;
                 }
-                continue;
-            }
-            ++Tried;
-            if(!Ok){AddError(Case+TEXT(" did not build"));Csv+=FString::Printf(TEXT("%d,%d,0\n"),Team,Seed);continue;}
-            ++Built;
-            TestTrue(*(Case+TEXT(": is planned")),L.FeatureNames.Contains(TEXT("Planned")));
-            FERProceduralLayout Again;ERProcedural::Build(C,B,Again);
-            TestEqual(*(Case+TEXT(": deterministic")),Fingerprint(Again),Fingerprint(L));
-            const auto Profile=ERTacticalPlan::ProfileFor(EERMapArchetype::UrbanTown,Team);
-            const auto PlanStats=ERTacticalPlan::Stats(L.TacticalPlan,Profile);
-            const auto Policy=ERPlayability::PolicyFor(EERMapArchetype::UrbanTown,Team);
-            const auto Graph=ERPlayability::BuildGraph(L,EERMapArchetype::UrbanTown,Policy);
-            const auto Real=ERTacticalPlan::GraphStats(Graph);
-            const auto Fit=ERTacticalPlan::Conformance(L.TacticalPlan,L.PlanNodePositions,L.PlanNodeAreas,Graph,Policy.MergeRadius*2);
-            if(!TestTrue(*(Case+TEXT(": realized ground is the plan")),Fit.Conforms()))
-                for(int32 I=0;I<Fit.Extra.Num();++I)
+                ++Tried;
+                FERProceduralLayout L;
+                if(!ERProcedural::Build(C,B,L)){AddError(Name+TEXT(" did not build"));Csv+=FString::Printf(TEXT("%d,%d,0\n"),Team,Seed);continue;}
+                ++Built;
+                TestTrue(*(Name+TEXT(": is planned")),L.FeatureNames.Contains(TEXT("Planned")));
+                FERProceduralLayout Again;ERProcedural::Build(C,B,Again);
+                TestEqual(*(Name+TEXT(": deterministic")),Fingerprint(Again),Fingerprint(L));
+                const auto Profile=ERTacticalPlan::ProfileFor(Archetype,Team,ERTacticalPlan::PlannedGrammar);
+                const auto PlanStats=ERTacticalPlan::Stats(L.TacticalPlan,Profile);
+                const auto Policy=ERPlayability::PolicyFor(EERMapArchetype::UrbanTown,Team);
+                const auto Graph=ERPlayability::BuildGraph(L,EERMapArchetype::UrbanTown,Policy);
+                const auto Real=ERTacticalPlan::GraphStats(Graph);
+                const auto Fit=ERTacticalPlan::Conformance(L.TacticalPlan,L.PlanNodePositions,L.PlanNodeAreas,Graph,Policy.MergeRadius*2);
+                if(!TestTrue(*(Name+TEXT(": realized ground is the plan")),Fit.Conforms(L.FeatureNames.Contains(TEXT("Planned.Fields")))))
+                    for(int32 I=0;I<Fit.Extra.Num();++I)
+                    {
+                        FString Walk;for(int32 E:Fit.ExtraWalks[I])Walk+=FString::Printf(TEXT(" %s[%s>%s]"),*Graph.Edges[E].Source,*Graph.Nodes[Graph.Edges[E].A].Position.ToCompactString(),*Graph.Nodes[Graph.Edges[E].B].Position.ToCompactString());
+                        AddInfo(FString::Printf(TEXT("ER_PLANNED_EXTRA %s nodes %d-%d via%s"),*Name,Fit.Extra[I].X,Fit.Extra[I].Y,*Walk));
+                    }
+                if(Seed<6)
                 {
-                    FString Walk;for(int32 E:Fit.ExtraWalks[I])Walk+=FString::Printf(TEXT(" %s[%s>%s]"),*Graph.Edges[E].Source,*Graph.Nodes[Graph.Edges[E].A].Position.ToCompactString(),*Graph.Nodes[Graph.Edges[E].B].Position.ToCompactString());
-                    AddInfo(FString::Printf(TEXT("ER_PLANNED_TOWN_EXTRA %s nodes %d-%d via%s"),*Case,Fit.Extra[I].X,Fit.Extra[I].Y,*Walk));
+                    // The report carries the same reading as a metric of its own.
+                    const auto Report=ERPlayability::Analyze(L,C,ERPlayability::PolicyFor(Archetype,Team));const auto* Metric=Report.Find(TEXT("PLAN_CONFORMANCE"));
+                    TestTrue(*(Name+TEXT(": PLAN_CONFORMANCE passes in the layout report")),Metric && Metric->Status==EERPlayabilityStatus::Pass);
                 }
-            if(Seed<6)
-            {
-                // The report carries the same reading as a metric of its own.
-                const auto Report=ERPlayability::Analyze(L,C,Policy);const auto* Metric=Report.Find(TEXT("PLAN_CONFORMANCE"));
-                TestTrue(*(Case+TEXT(": PLAN_CONFORMANCE passes in the layout report")),Metric && Metric->Status==EERPlayabilityStatus::Pass);
+                Signatures.Add(L.TacticalPlan.Signature);
+                if(Seed<12)FFileHelper::SaveStringToFile(PlannedTownDrawing(L,Profile),*(Directory/FString::Printf(TEXT("planned-%s-%dv%d-seed%d.json"),Case.Id,Team,Team,Seed)),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+                FString Rules;for(const FName& Rule:L.TacticalPlan.Rules)Rules+=(Rules.IsEmpty() ? TEXT(""):TEXT("+"))+Rule.ToString();
+                Csv+=FString::Printf(TEXT("%d,%d,1,%.1f,%.1f,%.0f,%.0f,%d,%d,%d,%08x,%d,%d,%d,%d,%d,%s\n"),Team,Seed,L.ArenaSize.X/100,L.ArenaSize.Y/100,
+                    ERProcedural::PlayableAreaM2(L),ERProcedural::PlannedAreaM2(Team),L.FixedPieces.Num(),L.Panels.Num(),L.Ladders.Num(),
+                    L.TacticalPlan.Signature,PlanStats.DisjointPaths,Real.DisjointPaths,Real.Upper,Fit.PlannedWays,Fit.RealizedWays,*Rules);
             }
-            Signatures.Add(L.TacticalPlan.Signature);
-            if(Seed<12)FFileHelper::SaveStringToFile(PlannedTownDrawing(L,Profile),*(Directory/FString::Printf(TEXT("planned-town-%dv%d-seed%d.json"),Team,Team,Seed)),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
-            FString Rules;for(const FName& Rule:L.TacticalPlan.Rules)Rules+=(Rules.IsEmpty() ? TEXT(""):TEXT("+"))+Rule.ToString();
-            Csv+=FString::Printf(TEXT("%d,%d,1,%.1f,%.1f,%.0f,%.0f,%d,%d,%d,%08x,%d,%d,%d,%d,%d,%s\n"),Team,Seed,L.ArenaSize.X/100,L.ArenaSize.Y/100,
-                ERProcedural::PlayableAreaM2(L),ERProcedural::TargetAreaM2(Team,EERMapArchetype::UrbanTown),L.FixedPieces.Num(),L.Panels.Num(),L.Ladders.Num(),
-                L.TacticalPlan.Signature,PlanStats.DisjointPaths,Real.DisjointPaths,Real.Upper,Fit.PlannedWays,Fit.RealizedWays,*Rules);
+            UE_LOG(LogTemp,Display,TEXT("ER_PLANNED template=%s team=%d built=%d/%d distinct_plans=%d"),Case.Id,Team,Built,Tried,Signatures.Num());
         }
-        UE_LOG(LogTemp,Display,TEXT("ER_PLANNED_TOWN team=%d built=%d/%d distinct_plans=%d"),Team,Built,Tried,Signatures.Num());
+        bSaved&=FFileHelper::SaveStringToFile(Csv,*(Directory/FString::Printf(TEXT("planned-%s.csv"),Case.Id)),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
-    return TestTrue(TEXT("planned town table saved"),FFileHelper::SaveStringToFile(Csv,*(Directory/TEXT("planned-town.csv")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+    return TestTrue(TEXT("planned tables saved"),bSaved);
 }
 #endif

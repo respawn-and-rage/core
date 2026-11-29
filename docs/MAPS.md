@@ -138,7 +138,9 @@ geometry or layout is imported. What each template should tend to:
   windows with thin Glass plates. Names land in `FeatureNames` as `Ground.*`, and each run logs
   one `ER_OPEN_GROUND` line with what it built and why spots were rejected. `ERProcedural::Build`
   rechecks spawn occlusion after the pass and keeps the plain plan if it would be lost
-  (`ER_OPEN_GROUND_REVERTED`), then logs the cost of both shared passes as `ER_SHARED_PASSES`. The
+  (`ER_OPEN_GROUND_REVERTED`), then logs the cost of both shared passes as `ER_SHARED_PASSES`. A Planned layout is read against its
+  plan on the finished, themed map; if the pass costs the plan the plain plan is kept
+  (`reason=plan`), and if that fails too the composition is rejected. The
   pass appends, and the remainders of a fixed box it cuts move to the end with them:
   `GroundPanelStart`, `GroundFixedStart` and `GroundLadderStart` mark where the builder's own
   construction ends, so a template's tests judge its materials, counts and exact pairing up to
@@ -205,7 +207,8 @@ with the Metal galleries for Central Building and Village, and compare the
 axis. `ERProcedural::AreaDensity` is 1 for Central Building, Village, Fire Training, Rocky and Alleys, 0.7 for
 Town and Ruins: closed streets bend every walk, so they shrink until
 bases sit a comparable walk apart. Alleys keeps the full budget until a smaller district passes
-real-collision spawn occlusion on every tested seed. `TargetAreaM2` is the only place that knows the budget.
+real-collision spawn occlusion on every tested seed. A seed of the [Planned family](maps/town.md#planned-family)
+is a street district in every template, so it takes Town's density (`PlannedAreaM2`). `TargetAreaM2` is the only place that knows the budget.
 Upper floors, roofs and
 lower passages do not count. Central Building counts
 the circular or elliptical footprint (`PlayableAreaM2`). Its [three small-team families](maps/central-building.md) set explicit budgets for 3v3 and 4v4. Ruins measures its floor strips around closed courtyards and perimeter recesses. Town subtracts

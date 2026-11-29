@@ -8,7 +8,8 @@
 // graph rules accept or reject each rewrite. A builder then realizes the plan with its kit.
 // Integer grid: Col across the arena, Row from the alpha base (negative) to the axis (0).
 // See docs/TACTICAL_PLAN.md.
-enum class EERPlanRole : uint8 { Base, Exit, Lane, Mid, Choke, Vantage, Connector };
+// Plaza: an open court on a junction halfway to the axis, where a site is fought for (grammar 2).
+enum class EERPlanRole : uint8 { Base, Exit, Lane, Mid, Choke, Vantage, Connector, Plaza };
 enum class EERPlanLevel : uint8 { Low, Ground, Upper };
 // Breach: boarded, closed on the intact map. Overlook: sight only, never walked.
 enum class EERPlanEdgeKind : uint8 { Street, Covered, Alley, Climb, Breach, Overlook };
@@ -43,6 +44,10 @@ struct FERPlanProfile
     bool bRequireLong=false; // A 30m line exists only on arenas deep enough to hold one.
     bool bRequireEmbedding=true; // Every plan must route on the grid (see ERTacticalPlan::Embed).
     int32 Attempts=64;
+    // 1: the original grammar. 2: half the column pitch, plazas and straight lanes; its rules are
+    // appended, so grammar 1 keeps its stream. scripts/maplab/plan.py mirrors both.
+    int32 Grammar=1;
+    int32 MaxPlazas=0;
     int32 Steps(int32 Rows,int32 Cols) const;
 };
 struct FERTacticalPlan
@@ -69,7 +74,7 @@ struct FERPlanEmbedding
 };
 struct FERPlanStats
 {
-    int32 Nodes=0,Edges=0,Lanes=0,Exits=0,DisjointPaths=0,Cycles=0,Upper=0,Breaches=0,Overlooks=0,Chokes=0,Connectors=0;
+    int32 Nodes=0,Edges=0,Lanes=0,Exits=0,DisjointPaths=0,Cycles=0,Upper=0,Breaches=0,Overlooks=0,Chokes=0,Connectors=0,Plazas=0;
     bool Mid=false;
     float DirectM=0,LateralRatio=-1;
     int32 Bands[3]={0,0,0};
@@ -87,12 +92,16 @@ struct FERPlanConformance
     TArray<FIntPoint> Missing,Extra; // Plan node pairs: planned but not walked, walked but not planned.
     TArray<TArray<int32>> ExtraWalks;   // Per Extra pair, the graph edges of one walk that joins it.
     int32 PlannedWays=0,RealizedWays=0; // Independent ways between the two bases.
-    bool Conforms() const { return Unmatched.IsEmpty() && Missing.IsEmpty() && Extra.IsEmpty() && RealizedWays>=PlannedWays; }
+    // OpenGround: a layout whose plan is lanes over open fields (the Planned Open style), where the
+    // fields join what the plan keeps apart by design; every planned way must still be walkable.
+    bool Conforms(bool OpenGround=false) const { return Unmatched.IsEmpty() && Missing.IsEmpty() && (OpenGround || Extra.IsEmpty()) && RealizedWays>=PlannedWays; }
 };
 
 namespace ERTacticalPlan
 {
-    FERPlanProfile ProfileFor(EERMapArchetype Archetype,int32 ExpectedTeamSize);
+    // The grammar Planned Town realizes.
+    constexpr int32 PlannedGrammar=2;
+    FERPlanProfile ProfileFor(EERMapArchetype Archetype,int32 ExpectedTeamSize,int32 Grammar=1);
     // Deterministic from the seed; false when every bounded attempt failed the rules.
     bool Generate(int32 Seed,const FERPlanProfile& Profile,EERTemplateSymmetry Symmetry,FERTacticalPlan& Out);
     // Empty when the plan meets every hard rule, else the first broken rule.

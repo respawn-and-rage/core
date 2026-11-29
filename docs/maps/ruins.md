@@ -2,6 +2,10 @@
 
 **Code** — `ERRuins.cpp`, `ERMapSizing.cpp`, `scripts/setup_ruins.py`.
 
+With `UERMapTemplate::PlannedFamily` on, one match seed in three is built from a tactical plan by the
+shared [Planned family](town.md#planned-family) builder instead, with this template's theme and the
+street area budget (`ERProcedural::PlannedAreaM2`). It is off in the shipped template.
+
 Two switchback outer lanes and an S-shaped central passage run between the spawn courts and
 the canal. From 3v3 upwards the seed selects four long enclosed courts, six mixed courts or eight
 shorter courts with staggered cross-passages. The lane profiles flare or narrow

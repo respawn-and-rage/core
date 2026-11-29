@@ -20,9 +20,6 @@ struct FERUrbanTownRecipe
     UPROPERTY(EditAnywhere, BlueprintReadWrite) float DoorWidth=200;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) float StoreyHeight=340;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxStoreys=3;
-    // A third family whose ground plan is a seeded tactical plan (ERTacticalPlan). Off: the
-    // Chinatown and Inferno families keep every seed exactly as before.
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) bool PlannedFamily=false;
 };
 
 // Shoots-inspired timber village; dimensions and decoration have separate RNGs.
@@ -307,6 +304,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool RequireSharedSurfaces=false;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FERVillageRecipe Village;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FERUrbanTownRecipe UrbanTown;
+    // One match seed in three draws its ground plan from a seeded tactical plan (ERTacticalPlan),
+    // built by ERProcedural::BuildPlanned, on archetypes whose references are corridor networks
+    // (ERProcedural::PlannedArchetype). Off: every seed keeps exactly the template's own families.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) bool PlannedFamily=false;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FString TemplateId;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FString SourceReference;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Revision=1;

@@ -128,6 +128,10 @@ static bool BuildLevel(const FERProceduralConfig& C, const FERBlockRoomConfig& B
 }
 bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
+    // One match seed in three is planned when the template asks for it; the rest keep their family.
+    // Before the reflection pass: a planned layout pairs itself by half-turn.
+    if(const auto* T=C.TemplateAsset.Get())
+        if(PlannedSeed(*T,T->SizingTeamSize>0 ? T->CompositionSeed:C.Seed))return BuildPlanned(C,Out,Cells);
     if(C.TemplateAsset && C.TemplateAsset->Symmetry==EERTemplateSymmetry::Mirror &&
        C.TemplateAsset->Archetype!=EERMapArchetype::LegacyAssembly && C.TemplateAsset->Archetype!=EERMapArchetype::Rocky && C.TemplateAsset->Archetype!=EERMapArchetype::Ruins &&
        (C.TemplateAsset->Archetype!=EERMapArchetype::CentralBuilding || !C.TemplateAsset->CentralBuilding.CircularTerrain))
@@ -222,20 +226,37 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
     if(C.ExpectedTeamSize<0 || C.ExpectedTeamSize>16)return false;
     // Shared passes over an accepted layout. A gameplay layout that would lose its spawn screening
     // to the open-ground pass keeps the plain plan instead: the passes never cost a valid map.
-    auto Finish=[&](FERProceduralLayout& Layout)
+    auto Finish=[&](FERProceduralLayout& Layout,bool Enrich=true)
     {
         const double Start=FPlatformTime::Seconds();
         FERProceduralLayout Plain=Layout;
-        EnrichOpenGround(C.Seed,Layout,Cells);
+        if(Enrich)EnrichOpenGround(C.Seed,Layout,Cells);
         const bool BlocksRockyTraversal=Layout.RockyCoverOnly && Layout.Boulders.Num()!=Plain.Boulders.Num() &&
             !AuditTraversal(Layout).Passed();
-        if(BlocksRockyTraversal || !ERPlayability::AlleyViewsValid(Layout) || (C.ExpectedTeamSize>0 && !ERPlayability::InitialSpawnsOccluded(Layout)))
+        if(Enrich && (BlocksRockyTraversal || !ERPlayability::AlleyViewsValid(Layout) || (C.ExpectedTeamSize>0 && !ERPlayability::InitialSpawnsOccluded(Layout))))
         {
             UE_LOG(LogTemp,Warning,TEXT("ER_OPEN_GROUND_REVERTED seed=%d team=%d"),C.Seed,C.ExpectedTeamSize);
             Layout=MoveTemp(Plain);Layout.GroundPanelStart=Layout.Panels.Num();Layout.GroundFixedStart=Layout.FixedPieces.Num();Layout.GroundLadderStart=Layout.Ladders.Num();
         }
+        if(!Enrich){Layout.GroundPanelStart=Layout.Panels.Num();Layout.GroundFixedStart=Layout.FixedPieces.Num();Layout.GroundLadderStart=Layout.Ladders.Num();}
         FurnishInteriors(C.Seed,Layout,Cells);
         UE_LOG(LogTemp,Display,TEXT("ER_SHARED_PASSES seed=%d team=%d ms=%.1f"),C.Seed,C.ExpectedTeamSize,(FPlatformTime::Seconds()-Start)*1000);
+    };
+    // The finished map: shared passes and theme. A Planned layout is read against its plan only now,
+    // since spawn pockets, the passes and the theme all change the routes the reading stitches; when
+    // the open-ground pass costs the plan the plain plan is kept, and when that fails too the
+    // composition is rejected. 1 done, 0 theme failure, -1 plan lost.
+    auto Complete=[&](FERProceduralLayout& Layout)
+    {
+        const bool Planned=C.TemplateAsset && C.ExpectedTeamSize>0 && Layout.FeatureNames.Contains(TEXT("Planned"));
+        FERProceduralLayout Plain;if(Planned)Plain=Layout;
+        Finish(Layout);
+        if(!ApplyMapTheme(C,Layout))return 0;
+        if(!Planned || PlannedConforms(Layout,C.TemplateAsset->Archetype,C.ExpectedTeamSize))return 1;
+        UE_LOG(LogTemp,Warning,TEXT("ER_OPEN_GROUND_REVERTED seed=%d team=%d reason=plan"),C.Seed,C.ExpectedTeamSize);
+        Layout=MoveTemp(Plain);Finish(Layout,false);
+        if(!ApplyMapTheme(C,Layout))return 0;
+        return PlannedConforms(Layout,C.TemplateAsset->Archetype,C.ExpectedTeamSize) ? 1:-1;
     };
     if(C.TemplateAsset && C.ExpectedTeamSize>0)
     {
@@ -315,15 +336,15 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
                 if(Zones>BestSpawnZones){BestSpawnFit=MoveTemp(Next);BestSpawnZones=Zones;}
                 continue;
             }
-            if(BestSpawnZones>Zones)Next=MoveTemp(BestSpawnFit);
-            Finish(Next);
-            if(!ApplyMapTheme(C,Next))return false;
+            if(BestSpawnZones>Zones){Next=MoveTemp(BestSpawnFit);BestSpawnZones=0;}
+            const int32 Done=Complete(Next);
+            if(Done<0){++GeometryRejected;continue;}
+            if(!Done)return false;
             Out=MoveTemp(Next);return true;
         }
         if(BestSpawnZones>0)
         {
-            Finish(BestSpawnFit);
-            if(!ApplyMapTheme(C,BestSpawnFit))return false;
+            if(Complete(BestSpawnFit)<=0)return false;
             Out=MoveTemp(BestSpawnFit);return true;
         }
         UE_LOG(LogTemp,Warning,TEXT("ER_MAP_BUILD_EXHAUSTED seed=%d team=%d geometry_rejected=%d spawn_rejected=%d"),C.Seed,C.ExpectedTeamSize,GeometryRejected,SpawnRejected);
@@ -331,8 +352,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
     }
     FERProceduralLayout Next;
     if(!BuildGeometry(C,B,Next,Cells))return false;
-    Finish(Next);
-    if(!ApplyMapTheme(C,Next))return false;
+    if(Complete(Next)<=0)return false;
     Out=MoveTemp(Next);return true;
 }
 
@@ -585,7 +605,8 @@ bool AERProceduralMap::GenerateLogicalWorld()
     if (const auto* Recipe = LayoutConfig.TemplateAsset.Get())
         ERMapLighting::Build(Next, *Recipe, CellSettings.CellSize, MapLampSurface,
             EROutdoorBackdrop::IsNight(LayoutConfig.OutdoorLighting.SkyChoice), NextLamps, NextLightZones);
-    if(LayoutConfig.TemplateAsset && LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::UrbanTown)BuildTownConstruction(Next,CellSettings.CellSize);
+    if(LayoutConfig.TemplateAsset && (LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::UrbanTown || Next.FeatureNames.Contains(TEXT("Planned"))))
+        BuildTownConstruction(Next,CellSettings.CellSize);
     if (Next.RockyCoverOnly) ERProcedural::BuildRockDamagePanels(Next, CellSettings.CellSize);
     if (!BuildCellWorld(Next.Panels)) return false;
     MapLamps = MoveTemp(NextLamps);

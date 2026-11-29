@@ -1,7 +1,8 @@
 # Tactical plan
 
 **Code:** `ERTacticalPlan.h/.cpp`, `ERPlannedTown.cpp`, `ERTacticalPlanTests.cpp`,
-`ERProcedural::BuildPlannedTown` and the plan fields of `FERProceduralLayout` in `ERProceduralMap.h`.
+`ERProcedural::BuildPlanned` and the plan fields of `FERProceduralLayout` in `ERProceduralMap.h`.
+[Map lab](#map-lab): `scripts/map-lab.py`, `scripts/maplab/`.
 
 A tactical plan is the graph of a map drawn before any geometry: bases, exits, lanes, the middle,
 chokes, raised rooms, lateral links and breaches. A seeded grammar rewrites one half, the template
@@ -9,16 +10,22 @@ symmetry gives the other, and hard graph rules accept or reject each rewrite. A 
 realizes the plan with its kit, and [`PLAN_CONFORMANCE`](PROCEDURAL_MAP_PLAYABILITY.md#metrics)
 checks that the walkable ground is the plan. The seed changes the plan, not only dimensions.
 
-Town's [Planned family](maps/town.md#planned-family) is the only builder that realizes a plan.
-`FERUrbanTownRecipe::PlannedFamily` defaults to `false` and `DA_Town` leaves it off, so shipped maps
-do not use it; only the tests turn it on, on a transient copy of the recipe.
+The [Planned family](maps/town.md#planned-family) builder realizes a plan for every generated
+template (`ERProcedural::PlannedArchetype`: all but the legacy assembly), with the template's theme
+and the [district style](maps/town.md#district-styles) of its reference radar family: corridors,
+yards or open fields. Its seeds (`ERProcedural::PlannedSeed`) take the street area budget
+(`ERProcedural::PlannedAreaM2`, Town's density) in every template and grammar 2 sizes its grid from
+it: for a seed, every template realizes the same plan in its own look.
+`ERProcedural::PlannedKit` gives Town's street, alley and door
+widths and storey height, and the shared defaults elsewhere. `UERMapTemplate::PlannedFamily`
+defaults to `false` and no shipped template turns it on; only the tests do, on a transient copy.
 
 ## Plan
 
 Integer grid: `Col` across the arena, `Row` from the alpha base (negative) to the axis (0). A step
 is 5 m of nominal walk.
 
-- **Nodes** carry a role (`Base`, `Exit`, `Lane`, `Mid`, `Choke`, `Vantage`, `Connector`), a level
+- **Nodes** carry a role (`Base`, `Exit`, `Lane`, `Mid`, `Choke`, `Vantage`, `Connector`, `Plaza`), a level
   (`Ground`, `Upper`), a team half and a `Mate`, the symmetric twin. Under a half-turn the mate of
   an axis node at `Col` sits at `-Col`; under a reflection an axis node is its own mate.
 - **Edges** carry a kind and an engagement band. `Street`, `Covered` (through a building) and
@@ -27,9 +34,17 @@ is 5 m of nominal walk.
   or more are long lines and 3 or more mid range; alleys of 4 or more are mid range; covered
   passages and climbs are close.
 
-`ERTacticalPlan::ProfileFor` sizes the grid from `ERProcedural::TargetAreaM2`, deeper than wide,
+`ERTacticalPlan::ProfileFor` sizes the grid from `ERProcedural::TargetAreaM2` (grammar 2 from
+`PlannedAreaM2`), deeper than wide,
 with at most 8 rows and 4 columns. Larger teams get more rewrites, more exits, raised rooms and
 breaches, and a long line once the half is 40 m deep.
+
+`FERPlanProfile::Grammar` selects the grammar. Grammar 1 is the one above. Grammar 2
+(`ERTacticalPlan::PlannedGrammar`, which Planned Town realizes) halves the column pitch, up to 8
+columns, up to 12v12 (beyond it Planned Town cannot hold the open-ground budget inside 240 m on
+narrow blocks), allows one more exit and `1 + Team/6` plazas, and appends `AddPlaza` and `StraightLane` to
+the rules, so grammar 1 keeps its weights and its random stream. The [map lab](#map-lab) measures
+both grammars against the reference radars.
 
 ## Grammar
 
@@ -46,6 +61,8 @@ attempt draws a rewrite count from the profile and picks weighted rules on the a
 | `AddBreach` | A boarded link between lanes, away from the bases |
 | `ExpandMid` | The centre line becomes a held court with lateral entrances |
 | `RetypeEdge` | A lane edge changes kind among street, covered passage and alley |
+| `AddPlaza` | Grammar 2: a junction of three or more ways halfway to the axis becomes a plaza, an open court |
+| `StraightLane` | Grammar 2: an exit straight ahead of the base and a street or passage to the centre of the axis |
 
 Every rewrite is mirrored and checked on the whole plan; a failing rewrite is dropped. Randomness is
 an integer stream from `HashCombine(Seed,'PLAN')` and the attempt, separate from cosmetic RNG.
@@ -79,27 +96,111 @@ graph node inside its area in `PlanNodeAreas` (a base court, a junction square).
 node stops at the first other plan node it meets, including one whose area a long edge crosses with
 no graph node inside it. The result lists plan nodes with no graph node, planned ways that cannot be
 walked, unplanned joins with one walk each, and the independent ways between the bases.
-`BuildPlannedTown` rejects a layout that does not conform; the report carries the same reading.
+`BuildPlanned` rejects a layout that does not conform, read both with the street district's policy
+and with the template's own, which the report uses (`ERProcedural::PlannedConforms`).
+
+## Map lab
+
+`scripts/map-lab.py` works on plans outside Unreal, in seconds. `scripts/maplab/plan.py` is a port
+of `ERTacticalPlan.cpp`: same integer RNG, same rules in the same order, the engine's unstable sort,
+the same hard rules, embedding, Weisfeiler–Lehman signature and statistics. For a seed it makes the
+plan the game makes. **Change both together:** `parity` fails on any difference.
+
+```sh
+python3 scripts/map-lab.py parity                       # every row of plans.csv and every JSON plan
+python3 scripts/map-lab.py evolve --team 3               # Town 3v3, half-turn
+python3 scripts/map-lab.py evolve --team 8 --symmetry mirror --iterations 20000
+```
+
+`evolve` runs MAP-Elites and writes `Saved/Testing/MapLab/<Profile>-<symmetry>/archive.json` and an
+`index.html` that draws every elite. A genome is a game seed (or a fresh axiom) plus genes, each a
+rule name and its own RNG seed; decoding replays the genes on the alpha half and drops a rewrite
+that does not apply or breaks a rule, as `Generate` does. Only plans that pass `Validate` enter.
+
+- **Cells** combine independent ways, raised-room pairs, the share of walk length in long lines and
+  cycles per node (`DESCRIPTORS` in `elites.py`). Each cell keeps its best plan.
+- **Score** (`elites.playability`) mixes graph proxies: a lateral way slightly longer than the
+  direct one, walks within the lateral bound, exits reaching the axis in comparable time, junctions
+  per walk length, no corridor over 30 m, and close, mid and long fights present. Uncalibrated.
+- The search starts from the game's own plans for the first `--baseline-seeds` seeds, so in every
+  cell they reach the archive scores at least as well; `baseline_better` in `ER_MAP_LAB_ARCHIVE`
+  counts the cells where it does not, and must be 0.
+
+The archive is meant to become the pre-match source of plans: a seed picks an elite and the builder
+realizes it once. The game does not read archives yet.
+
+### Reference radars
+
+`scripts/maplab/references.json` lists radar overviews of CS:GO maps (source URL, mode), the
+templates each one inspires, and the excluded ones with a reason. The images are third-party art:
+they stay in the ignored `Saved/References/Radars/`, are never committed, published or imported,
+and give **traits only**, never a layout.
+
+```sh
+python3 scripts/map-lab.py radars      # traits.json and an overlay per radar
+python3 scripts/map-lab.py families    # families of references, templates among them
+python3 scripts/map-lab.py calibrate   # lab drawings against the Planned test's layouts
+```
+
+`radar.py` reads each radar at 150×150 cells: walkable floor (a third of the way from the surround to
+the median floor), blocks (enclosed holes as dark as the surround; smaller or textured holes are
+floor under cover), corridor widths, and a skeleton graph. Spawns are the T and CT ring icons, or
+the two largest green zones on flat radars. A base zone is every skeleton node within a quarter of
+the spawn-to-spawn walk. Traits are scale-free, since radars share no scale: independent ways,
+walk over straight distance, cycles, block and open shares, width, compactness, height contrast.
+The overlays in `Saved/Testing/MapLab/references/` show what was read; the reading is approximate.
+
+`families.py` z-scores the traits, clusters them (average linkage, deterministic) and reports, per
+template, the spread of its references, the nearest templates and the closest unused maps.
+
+`raster.py` holds the one measurement shared by radars and plans: a 150×150 walkable mask read with
+PIL (shape traits), a plan drawn at radar scale (streets 6 m, covered passages 3.5 m, alleys 2.5 m,
+base court 10 m, held middle 8 m) and a built layout read from the `Planned` test's drawing data (arena
+floor minus fixed boxes standing past chest height; wall panels stay floor). A built layout is drawn
+four times finer and then read as a radar is (`radar.as_radar`: box average, median, the floor
+threshold, small holes kept as floor), so a wall thinner than a cell reads as floor on both. Grammar 2
+plans are drawn on the Planned builder's grid: its column pitch per team size (`PLANNED_PITCH_M`), its
+row pitch rule, and its shops as a band of floor along each street, alley and covered passage
+(`PLANNED_SHOP_M`). The band is a stand-in for the shops' area only: built shops are deeper and
+narrower, so the lab draws ways wider and outlines smoother than the builds. `python3
+scripts/map-lab.py calibrate` compares each drawn plan with the layout the test built from it and
+prints the pitch and the band depth again; refit both tables when the builder moves.
+
+When `traits.json` and `families.json` exist, `evolve` scores each plan half on the graph proxies and
+half on its **resemblance** to a radar family: the mean Gaussian closeness of its traits to the
+family medians, over the family's robust spread (`families.RESEMBLANCE`). The radars decide the
+families; a template's references only point at the one it resembles (`--family` names another,
+`--resemblance-weight` sets the share, `--no-resemblance` drops it). `merged` in `references.json`
+plans one template as another: Ruins is planned as Alleys, whose references hold Aztec, Ancient and
+Anubis, while the game still ships Ruins. The archive page draws every elite as the lab
+measures it, beside its graph, and lists family and archive medians per trait. Offspring are
+evaluated in parallel batches; the archive depends on `--seed` and the batch size only.
 
 ## Not covered
 
 The grammar has no `Overlook` rule, and the plan's bands and steps are nominal: the realized walk
 lengths follow the builder's pitch. Conformance reads the recorded routes, not free movement over
-open ground beside them. Neither stage measures balance.
+open ground beside them. Neither stage measures balance, and the map lab score is a graph proxy.
 
 ## Verify
 
 `EclipseRecoil.Maps.TacticalPlan.*`:
 
 - `Determinism` and `Symmetry`: same bytes for the same seed; mates and edges mirrored.
-- `Constraints`: 516 seeds at every size and both symmetries meet every rule; writes
-  `Saved/Testing/TacticalPlans/plans.csv`, `plan-variety.csv` and JSON plans.
+- `Constraints`: 516 seeds at every size, both symmetries and both grammars meet every rule; writes
+  `Saved/Testing/TacticalPlans/plans.csv`, `plan-variety.csv` and JSON plans, with a `-g2` suffix
+  for grammar 2.
 - `TownBaseline`: signatures of the hand-drawn Town families, `town-baseline*.csv`.
 - `Conformance`: a hand-made plan against conforming, blocked, short-cut and unmatched graphs.
-- `PlannedTown`: Town with the flag on a transient recipe. Seeds outside the Planned family must keep
-  the geometry built without the flag; Planned seeds must build, be deterministic, conform, and pass
-  `PLAN_CONFORMANCE` in the layout report. `-ERTacticalPlanTownSeeds=` (96) and
-  `-ERTacticalPlanTownTeams=` (`1,2,3,4,8,16`) set the sample; it writes `planned-town.csv` and, for
-  the first Planned seeds, `planned-town-<size>-seed<n>.json` drawing data.
+- `Planned`: every generated template, each with the flag on a transient copy. Seeds outside the
+  Planned family must keep the geometry built without the flag; Planned seeds must build, be
+  deterministic, conform, and pass `PLAN_CONFORMANCE` in the layout report. `-ERPlannedTemplates=`
+  (`town,alleys,ruins,central_building,village,fire_training,rocky`), `-ERPlannedSeeds=` (96) and
+  `-ERPlannedTeams=` (`1,2,3,4,8,16`) set the
+  sample; it writes `planned-<template>.csv` and, for the first Planned seeds,
+  `planned-<template>-<size>-seed<n>.json` drawing data.
+
+`python3 scripts/map-lab.py parity` after any change to `ERTacticalPlan.cpp` or `scripts/maplab/`,
+on a `plans.csv` the `Constraints` test wrote from the current C++.
 
 These are graph and geometry checks on Mac, not playtests.

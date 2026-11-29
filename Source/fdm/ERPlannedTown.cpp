@@ -3,19 +3,74 @@
 #include "ERTacticalPlan.h"
 #include "Algo/Reverse.h"
 
-// Town's Planned family. The tactical plan is routed on its grid, every ground edge and node is
-// carved out of an otherwise solid district, and what stays is fixed building mass. The intact
+// The Planned family, shared by every template but the legacy assembly, each with its own theme and
+// a district style (FPlannedStyle). The tactical plan is routed on its grid, every ground edge and
+// node is carved out of an otherwise solid district, and what stays is fixed mass. The intact
 // ground plan therefore walks exactly the planned graph: breaches are timber walls across their
 // passage, raised rooms sit on the block between two lanes with a ladder up from each. Shops open
-// off the streets into the blocks: dead ends with one door, so they add floor and places to hold
+// off the ways into the blocks: dead ends with one door, so they add floor and places to hold
 // but no way through, and the budget is met at a compact pitch. A slot deeper than a shop keeps an
 // open yard behind it, entered through the shop, so large districts fill their blocks too.
 namespace
 {
 struct FRect{FVector2D Min,Max;};
-constexpr double BaseMargin=900,BaseCourtHalf=650,MassMin=400,RoomHalf=300;
-// Shops: solid mass kept to any other way and between neighbours, slot sizes.
-constexpr double WayGap=100,ShopGap=40,ShopMinLen=400,ShopMinDepth=400,ShopMaxDepth=1000,YardMaxDepth=3000,ShopSlot=900;
+constexpr double BaseMargin=900,BaseCourtHalf=650,RoomHalf=300;
+// Shop slot sizes.
+constexpr double ShopMinLen=400,ShopMinDepth=400,ShopMaxDepth=1000,YardMaxDepth=3000,ShopSlot=900;
+// Alcoves that open a thin block off a way (BlockShops).
+constexpr double AlcoveMinLen=100,AlcoveMinDepth=50;
+// Fields: outcrop side, the rock ring kept around a base court, and the outcrop lattices from the
+// sparsest: a small arena that holds too much ground at its smallest pitch takes a denser one.
+constexpr double FieldRockSide=340,FieldRings[]={400,800,1200,1600},FieldLattices[]={900,700,550,450,380,320,280};
+// Fields: the outline is an ellipse through the envelope, or a squarer superellipse when a small
+// arena cannot hold the budget inside an ellipse, FieldEdge clear of the open ground and at most
+// FieldOutlineAspect long, drawn in FieldSteps rock steps per
+// quarter; fins and the screen before a base court are FieldScreen thick, and crouch rocks stand
+// FieldLowRock high.
+constexpr double FieldOutlinePowers[]={2,3,5,12},FieldEdge=150,FieldOutlineAspect=1.25,FieldDepthMost=1.2,FieldRowStretch=1.4,FieldScreen=80;constexpr int32 FieldSteps=12;constexpr float FieldLowRock=130;
+
+// How a district stands around its plan, after the reference radar family its template belongs to
+// (scripts/maplab families). Corridors: ways carved out of solid blocks two or three storeys high.
+// Yards: narrower ways kept apart by a fence-high wall, every block opened from the ways round it
+// into shops, the yards behind them and alcoves (BlockShops), so the ground reads as broad floor
+// with buildings standing in it and only the outline stays solid. Open: no buildings; one round
+// field of ground inside a rock outline, sized to the budget, with the bases near its ends; the
+// blocks between the plan's ways hold crouch rocks and thin tall fins, so the ways are lanes of
+// cover rather than walled passages and the ground reads as open floor. A ring of rock round the
+// sides and back of each base court joins the outline, and a thin screen closes its front. Yards
+// and Open keep the envelope tight to the outermost ways, so the district has a compact outline
+// instead of shops reaching outward.
+enum class EPlannedStyle : uint8 { Corridors, Yards, Open };
+struct FPlannedStyle
+{
+    EPlannedStyle Kind=EPlannedStyle::Corridors;
+    // Solid ground kept between parts of the plan that share no node or edge, and to the envelope.
+    double MassMin=400;
+    // Solid kept from a shop to any other way and between neighbouring shops.
+    double WayGap=100,ShopGap=40;
+    // Street and alley widths over the kit's.
+    float WayScale=1;
+    bool Shops=true;
+    // Every closed block that a way fronts and the envelope does not reach becomes a shop, with a
+    // yard behind when deep, so the district holds no walled-in mass (BlockShops).
+    bool FillBlocks=false;
+    // Mass that fronts no shop: two or three storeys, or MassHeight when it is set and the run is no
+    // wider than ThinMass (any width when ThinMass is zero); wider runs then stand one or two storeys.
+    float MassHeight=0,ThinMass=0;
+    bool TightEnvelope=false;
+    // One round field (FieldRocks): the ground inside the outline counts but the rocks.
+    bool Fields=false;
+    EERBlockMaterial Mass=EERBlockMaterial::Brick,Envelope=EERBlockMaterial::Brick;
+};
+FPlannedStyle StyleFor(EERMapArchetype Archetype)
+{
+    FPlannedStyle S;
+    if(Archetype==EERMapArchetype::CentralBuilding || Archetype==EERMapArchetype::Village || Archetype==EERMapArchetype::FireTraining)
+    {S.Kind=EPlannedStyle::Yards;S.MassMin=60;S.WayGap=30;S.ShopGap=30;S.MassHeight=300;S.ThinMass=100;S.TightEnvelope=true;S.FillBlocks=true;S.WayScale=.75f;}
+    else if(Archetype==EERMapArchetype::Rocky)
+    {S.Kind=EPlannedStyle::Open;S.MassMin=150;S.Shops=false;S.Fields=true;S.MassHeight=450;S.TightEnvelope=true;S.Mass=S.Envelope=EERBlockMaterial::Stone;}
+    return S;
+}
 
 // Exact XY area of a union of rectangles, by vertical slabs.
 double UnionArea(const TArray<FRect>& Rects)
@@ -43,22 +98,30 @@ double UnionArea(const TArray<FRect>& Rects)
 
 struct FPlannedGrid
 {
-    const FERTacticalPlan& Plan;const FERPlanEmbedding& Routes;
+    const FERTacticalPlan& Plan;const FERPlanEmbedding& Routes;const FPlannedStyle& Style;
     float Street,Alley,Covered;
     double PX=1000,PY=1000;
-    FVector2D At(FIntPoint P) const { return FVector2D(P.X*PX,P.Y*PY); }
+    // Junction squares as a share of the smaller pitch. Raised when the budget would push the
+    // arena past its cap: the extra ground goes to open squares, not to a wider district.
+    float Square=.22f;
+    // Grid lines from -CMax to CMax and -RMax to RMax, placed by Fit.
+    int32 CMax=1,RMax=1;TArray<double> ColX,RowY;
+    FVector2D At(FIntPoint P) const { return FVector2D(ColX[P.X+CMax],RowY[P.Y+RMax]); }
     FVector2D At(const FERPlanNode& N) const { return At(FIntPoint(N.Col,N.Row)); }
     float Width(EERPlanEdgeKind Kind) const { return Kind==EERPlanEdgeKind::Street ? Street:(Kind==EERPlanEdgeKind::Covered ? Covered:Alley); }
     float MidHalf() const { return Street*.75f; }
+    // A plaza is the widest open square: a fought-over site with room for cover.
+    float PlazaHalf() const { return Street*.9f; }
     // Half the side of a node's open square: its widest ground edge, a court for the middle.
     // Junctions open into small squares that grow with the blocks; a choke stays as narrow as its way.
     float NodeHalf(int32 Node) const
     {
         const auto& N=Plan.Nodes[Node];
-        if(N.Role==EERPlanRole::Mid)return FMath::Max(MidHalf(),float(FMath::Min(PX,PY)*.32));
+        if(N.Role==EERPlanRole::Mid)return FMath::Max(MidHalf(),float(FMath::Min(PX,PY)*(Square+.10f)));
+        if(N.Role==EERPlanRole::Plaza)return FMath::Max(PlazaHalf(),float(FMath::Min(PX,PY)*(Square+.16f)));
         float Half=Alley*.5f;
         for(const auto& E:Plan.Edges)if((E.A==Node || E.B==Node) && Plan.OnGround(E))Half=FMath::Max(Half,Width(E.Kind)*.5f);
-        if(N.Role!=EERPlanRole::Choke)Half=FMath::Max(Half,float(FMath::Min(PX,PY)*.22));
+        if(N.Role!=EERPlanRole::Choke)Half=FMath::Max(Half,float(FMath::Min(PX,PY)*Square));
         return Half;
     }
     FRect RoomFloor(int32 Node,int32 West,int32 East) const
@@ -66,20 +129,97 @@ struct FPlannedGrid
         const double X0=At(Plan.Nodes[West]).X+NodeHalf(West),X1=At(Plan.Nodes[East]).X-NodeHalf(East),Y=At(Plan.Nodes[Node]).Y;
         return {FVector2D(X0,Y-RoomHalf),FVector2D(X1,Y+RoomHalf)};
     }
-    double HalfX() const { int32 C=1;for(const auto& N:Plan.Nodes)C=FMath::Max(C,FMath::Abs(N.Col));return C*PX+FMath::Max(PX*.5,Street*.5+MassMin); }
-    double HalfY() const { int32 R=1;for(const auto& N:Plan.Nodes)R=FMath::Max(R,FMath::Abs(N.Row));return R*PY+BaseMargin; }
+    double HalfX() const { return ColX.Last()+(Style.TightEnvelope ? Street*.5+Style.MassMin:FMath::Max(PX*.5,Street*.5+Style.MassMin)); }
+    double HalfY() const { return RowY.Last()+BaseMargin; }
+    // Places the grid lines: neighbouring lines are PX (PY) apart, and a gap widens only where two
+    // parts of the ground that share no plan node or edge would come closer than Style.MassMin. Blocks
+    // therefore differ in size as the plan needs, as on the reference radars, instead of every
+    // block taking the size of the most crowded one. Mate gaps stay equal, so the half-turn holds.
+    // False when two unrelated parts share a grid cell, which no pitch can separate.
+    bool Fit()
+    {
+        CMax=1;RMax=1;for(const auto& N:Plan.Nodes){CMax=FMath::Max(CMax,FMath::Abs(N.Col));RMax=FMath::Max(RMax,FMath::Abs(N.Row));}
+        struct FPart{FIntPoint Min,Max;FVector2D Lo,Hi;TArray<int32,TInlineAllocator<4>> Owners;};
+        TArray<FPart> Parts;
+        for(int32 I=0;I<Plan.Nodes.Num();++I)
+        {
+            const auto& N=Plan.Nodes[I];if(N.Level!=EERPlanLevel::Ground)continue;
+            FPart P{FIntPoint(N.Col,N.Row),FIntPoint(N.Col,N.Row),FVector2D(NodeHalf(I)),FVector2D(NodeHalf(I)),{I}};
+            if(N.Role==EERPlanRole::Base)
+            {
+                const double Near=BaseMargin,Far=Street*.5;
+                P.Lo=FVector2D(BaseCourtHalf,N.Team==0 ? Near:Far);P.Hi=FVector2D(BaseCourtHalf,N.Team==0 ? Far:Near);
+            }
+            Parts.Add(P);
+        }
+        for(int32 I=0;I<Plan.Edges.Num();++I)
+        {
+            const auto& Path=Routes.Routes[I];const double H=Width(Plan.Edges[I].Kind)*.5;
+            for(int32 J=1;J<Path.Num();++J)
+            {
+                FPart P{FIntPoint(FMath::Min(Path[J-1].X,Path[J].X),FMath::Min(Path[J-1].Y,Path[J].Y)),
+                    FIntPoint(FMath::Max(Path[J-1].X,Path[J].X),FMath::Max(Path[J-1].Y,Path[J].Y)),FVector2D(H),FVector2D(H),{-1-I}};
+                for(const FIntPoint& Q:{Path[J-1],Path[J]}){const int32 N=Plan.Find(Q.X,Q.Y);if(N!=INDEX_NONE)P.Owners.Add(N);}
+                Parts.Add(P);
+            }
+        }
+        // Pairs that share no node or edge and lie within three grid steps on some axis: farther
+        // parts are kept apart by the gaps between them.
+        TArray<FIntPoint> Pairs;
+        for(int32 A=0;A<Parts.Num();++A)for(int32 B=A+1;B<Parts.Num();++B)
+        {
+            const FPart& P=Parts[A];const FPart& Q=Parts[B];
+            if(P.Owners.ContainsByPredicate([&](int32 O){return Q.Owners.Contains(O);}))continue;
+            const int32 StepsX=FMath::Max3(0,Q.Min.X-P.Max.X,P.Min.X-Q.Max.X),StepsY=FMath::Max3(0,Q.Min.Y-P.Max.Y,P.Min.Y-Q.Max.Y);
+            if(FMath::Max(StepsX,StepsY)<=3)Pairs.Emplace(A,B);
+        }
+        TArray<double> GX,GY;GX.Init(PX,2*CMax);GY.Init(PY,2*RMax);
+        auto Place=[](const TArray<double>& Gaps,int32 Half,TArray<double>& Lines)
+        {
+            Lines.SetNum(Gaps.Num()+1);Lines[0]=0;
+            for(int32 K=0;K<Gaps.Num();++K)Lines[K+1]=Lines[K]+Gaps[K];
+            const double Centre=Lines[Half];for(double& L:Lines)L-=Centre;
+        };
+        for(int32 Pass=0;Pass<64;++Pass)
+        {
+            Place(GX,CMax,ColX);Place(GY,RMax,RowY);bool Changed=false;
+            for(const FIntPoint& Pair:Pairs)
+            {
+                const FPart& P=Parts[Pair.X];const FPart& Q=Parts[Pair.Y];
+                // Clearance along one axis, or nothing when the two overlap on it in grid steps.
+                auto Clear=[](int32 P0,int32 P1,double PLo,double PHi,int32 Q0,int32 Q1,double QLo,double QHi,const TArray<double>& Lines,int32 Half,FIntPoint& Span)->TOptional<double>
+                {
+                    if(P1<Q0){Span={P1+Half,Q0+Half};return TOptional<double>(Lines[Q0+Half]-Lines[P1+Half]-PHi-QLo);}
+                    if(Q1<P0){Span={Q1+Half,P0+Half};return TOptional<double>(Lines[P0+Half]-Lines[Q1+Half]-QHi-PLo);}
+                    return TOptional<double>();
+                };
+                FIntPoint SX,SY;
+                const TOptional<double> CX=Clear(P.Min.X,P.Max.X,P.Lo.X,P.Hi.X,Q.Min.X,Q.Max.X,Q.Lo.X,Q.Hi.X,ColX,CMax,SX);
+                const TOptional<double> CY=Clear(P.Min.Y,P.Max.Y,P.Lo.Y,P.Hi.Y,Q.Min.Y,Q.Max.Y,Q.Lo.Y,Q.Hi.Y,RowY,RMax,SY);
+                const double MassMin=Style.MassMin;
+                if((CX && *CX>=MassMin-1) || (CY && *CY>=MassMin-1))continue;
+                if(!CX && !CY)return false;
+                // Widen the axis that needs less, spread over the gaps between the two, and its mates.
+                const double DX=CX ? MassMin-*CX:1e18,DY=CY ? MassMin-*CY:1e18;
+                TArray<double>& Gaps=DX<=DY ? GX:GY;const FIntPoint Span=DX<=DY ? SX:SY;const double Add=FMath::Min(DX,DY)/(Span.Y-Span.X);
+                for(int32 K=Span.X;K<Span.Y;++K){Gaps[K]+=Add;Gaps[Gaps.Num()-1-K]=Gaps[K]=FMath::Max(Gaps[K],Gaps[Gaps.Num()-1-K]);}
+                Place(GX,CMax,ColX);Place(GY,RMax,RowY);Changed=true;
+            }
+            if(!Changed)return true;
+        }
+        return true;
+    }
     FRect Base(int32 Team) const
     {
         const FVector2D B=At(Plan.Nodes[Plan.Base(Team)]);const double Side=Team==0 ? -1:1;
         const double Near=B.Y+Side*BaseMargin,Far=B.Y-Side*Street*.5;
         return {FVector2D(B.X-BaseCourtHalf,FMath::Min(Near,Far)),FVector2D(B.X+BaseCourtHalf,FMath::Max(Near,Far))};
     }
-    // Streets and alleys that can front shops; not those out of a base.
+    // Ground ways that front shops: streets, alleys and covered passages, base exits past the court.
     bool Fronted(int32 Edge) const
     {
         const auto& E=Plan.Edges[Edge];
-        return (E.Kind==EERPlanEdgeKind::Street || E.Kind==EERPlanEdgeKind::Alley) &&
-            Plan.Nodes[E.A].Role!=EERPlanRole::Base && Plan.Nodes[E.B].Role!=EERPlanRole::Base;
+        return E.Kind==EERPlanEdgeKind::Street || E.Kind==EERPlanEdgeKind::Alley || E.Kind==EERPlanEdgeKind::Covered;
     }
     // Everything a player can stand on at ground level, both halves. Shared marks the rects of ways
     // that front shops of their own, so a block between two of them is split between both.
@@ -118,6 +258,7 @@ struct FShop
     int32 Side=1;     // From the street into the shop, on the other axis.
     double Centre=0,Front=0; // Street centre line and shop face, on the other axis.
     bool Yard=false;         // The floor past ShopMaxDepth is a yard open to the sky, behind the shop.
+    bool Alcove=false;       // No shop: open ground off the street, part of the way.
     double Back() const { return Front+Side*(Yard ? ShopMaxDepth:Depth()); } // Shop's back wall.
     FRect Part(double From,double To) const { return {Point(U0(),FMath::Min(From,To)),Point(U1(),FMath::Max(From,To))}; }
     double U0() const { return AlongX ? Floor.Min.X:Floor.Min.Y; }
@@ -127,25 +268,38 @@ struct FShop
     FVector2D Point(double U,double P) const { return AlongX ? FVector2D(U,P):FVector2D(P,U); }
 };
 
-// Every shop the blocks can hold at this pitch, in a seeded order. Each street side is cut into
-// slots between its junctions; a slot goes as deep as the block allows, sharing it with a way
-// behind and keeping solid mass to rooms, other shops, the envelope and the axis.
+// Every shop the blocks can hold at this pitch, in a seeded order. Each side of a straight run of
+// a way is cut into slots between its bends and junctions; a slot goes as deep as the block allows,
+// sharing it with a way behind and keeping solid mass to rooms, other shops, the envelope and the axis.
 TArray<FShop> Shops(const FPlannedGrid& G,const TArray<FRect>& Open,const TArray<bool>& Shared,const TArray<FRect>& Blocked,double HX,double HY,uint32 Seed)
 {
     struct FSlot{bool AlongX;int32 Side;double Centre,Half,U0,U1;uint32 Key;int32 Order;};
-    TArray<FSlot> Slots;const auto& Plan=G.Plan;
+    TArray<FSlot> Slots;const auto& Plan=G.Plan;const double WayGap=G.Style.WayGap,ShopGap=G.Style.ShopGap;
+    if(!G.Style.Shops)return {};
     for(int32 I=0;I<Plan.Edges.Num();++I)
     {
         const auto& E=Plan.Edges[I];if(!G.Fronted(I))continue;
         const auto& Path=G.Routes.Routes[I];const double H=G.Width(E.Kind)*.5;
-        auto Inset=[&](FIntPoint P){const int32 N=Plan.Find(P.X,P.Y);return (N==INDEX_NONE ? H:double(G.NodeHalf(N)))+WayGap;};
-        for(int32 J=1;J<Path.Num();++J)
+        // Clear of the square at a junction, of the whole court at a base, of the crossing way at a bend.
+        auto Inset=[&](FIntPoint P,bool AlongX,bool Up)
         {
-            const FVector2D A=G.At(Path[J-1]),B=G.At(Path[J]);
+            const int32 N=Plan.Find(P.X,P.Y);
+            if(N==INDEX_NONE)return H+WayGap;
+            if(Plan.Nodes[N].Role!=EERPlanRole::Base)return double(G.NodeHalf(N))+WayGap;
+            const FRect Court=G.Base(Plan.Nodes[N].Team);const FVector2D C=G.At(P);
+            const double Reach=AlongX ? (Up ? Court.Max.X-C.X:C.X-Court.Min.X):(Up ? Court.Max.Y-C.Y:C.Y-Court.Min.Y);
+            return FMath::Max(Reach,double(G.NodeHalf(N)))+WayGap;
+        };
+        // Straight runs: unit steps in one direction through grid points that are no plan node.
+        for(int32 J0=0,J=1;J<Path.Num();J0=J,++J)
+        {
+            const FIntPoint Step=Path[J]-Path[J0];
+            while(J+1<Path.Num() && Path[J+1]-Path[J]==Step && Plan.Find(Path[J].X,Path[J].Y)==INDEX_NONE)++J;
+            const FVector2D A=G.At(Path[J0]),B=G.At(Path[J]);
             const bool AlongX=FMath::Abs(B.X-A.X)>FMath::Abs(B.Y-A.Y);
             const double UA=AlongX ? A.X:A.Y,UB=AlongX ? B.X:B.Y;
-            const FIntPoint Low=UB>UA ? Path[J-1]:Path[J],High=UB>UA ? Path[J]:Path[J-1];
-            double U0=FMath::Min(UA,UB)+Inset(Low),U1=FMath::Max(UA,UB)-Inset(High);
+            const FIntPoint Low=UB>UA ? Path[J0]:Path[J],High=UB>UA ? Path[J]:Path[J0];
+            double U0=FMath::Min(UA,UB)+Inset(Low,AlongX,true),U1=FMath::Max(UA,UB)-Inset(High,AlongX,false);
             if(AlongX){U0=FMath::Max(U0,-HX+ShopGap);U1=FMath::Min(U1,HX-ShopGap);}
             else{U0=FMath::Max(U0,-HY+ShopGap);U1=FMath::Min(U1,-ShopGap*.5);}
             const double Length=U1-U0;
@@ -168,6 +322,7 @@ TArray<FShop> Shops(const FPlannedGrid& G,const TArray<FRect>& Open,const TArray
         const double Front=S.Centre+S.Side*S.Half;double Depth=YardMaxDepth;
         if(S.AlongX)Depth=FMath::Min(Depth,S.Side>0 ? -ShopGap*.5-Front:(Front>-ShopGap*.5 ? -1.:Front+HY-ShopGap));
         else Depth=FMath::Min(Depth,S.Side>0 ? HX-ShopGap-Front:Front+HX-ShopGap);
+        const double Room=Depth;
         auto Limit=[&](const FRect& O,double Gap,double Share)
         {
             const double O0=S.AlongX ? O.Min.X:O.Min.Y,O1=S.AlongX ? O.Max.X:O.Max.Y;
@@ -180,12 +335,16 @@ TArray<FShop> Shops(const FPlannedGrid& G,const TArray<FRect>& Open,const TArray
         for(int32 I=0;I<Open.Num();++I)Limit(Open[I],WayGap,Shared[I] ? 2:1);
         for(const auto& O:Blocked)Limit(O,WayGap,1);
         for(const auto& O:Out)Limit(O.Floor,ShopGap,1);
+        // Where the style fills its blocks, mass that the envelope closes is the outline: no shop.
+        const bool Outline=S.Side*(S.AlongX ? 1:0)<=0 && Room<YardMaxDepth;
+        if(G.Style.FillBlocks && Outline && Depth>=Room-1)continue;
         Depth=FMath::FloorToDouble(Depth/10)*10;
         if(Depth<ShopMinDepth)continue;
-        // Too shallow for a yard behind the shop: the shop keeps its usual depth.
-        if(Depth>ShopMaxDepth && Depth<ShopMaxDepth+ShopMinDepth)Depth=ShopMaxDepth;
+        // Too shallow for a yard behind the shop: the shop keeps its usual depth, or takes the whole
+        // block where the style fills its blocks.
+        if(Depth>ShopMaxDepth && Depth<ShopMaxDepth+ShopMinDepth && !G.Style.FillBlocks)Depth=ShopMaxDepth;
         const double Back=Front+S.Side*Depth;
-        FShop Shop;Shop.AlongX=S.AlongX;Shop.Side=S.Side;Shop.Centre=S.Centre;Shop.Front=Front;Shop.Yard=Depth>ShopMaxDepth;
+        FShop Shop;Shop.AlongX=S.AlongX;Shop.Side=S.Side;Shop.Centre=S.Centre;Shop.Front=Front;Shop.Yard=Depth>=ShopMaxDepth+ShopMinDepth;
         Shop.Floor={Shop.Point(S.U0,FMath::Min(Front,Back)),Shop.Point(S.U1,FMath::Max(Front,Back))};
         Out.Add(Shop);
     }
@@ -209,19 +368,293 @@ double Fill(TArray<FShop>& Shops,double Open,double Target)
     }
     Shops=MoveTemp(Kept);return Area;
 }
+
+// The lower half of the arena minus the open ground, cut on the grid of every rectangle edge into
+// runs that merge across, then down: 1 mass, 2 under a raised room, 3 over a shop; open ground and
+// the yards behind shops stay out. The half-turn gives the upper half.
+struct FRun{FVector2D Min,Max;int32 Kind;};
+TArray<FRun> MassRuns(const TArray<FRect>& Open,const TArray<FRect>& Rooms,const TArray<FShop>& Kept,double HX,double HY)
+{
+    TArray<double> Xs{-HX,HX},Ys{-HY,0};
+    for(const auto& Q:Open)
+    {
+        for(double X:{Q.Min.X,Q.Max.X})Xs.AddUnique(FMath::Clamp(X,-HX,HX));
+        for(double Y:{Q.Min.Y,Q.Max.Y})Ys.AddUnique(FMath::Clamp(Y,-HY,0.));
+    }
+    TArray<FRect> Cuts=Rooms;
+    for(const auto& Shop:Kept){Cuts.Add(Shop.Floor);Cuts.Add(Shop.Part(Shop.Front,Shop.Back()));}
+    for(const auto& Q:Cuts)
+    {
+        for(double X:{Q.Min.X,Q.Max.X})Xs.AddUnique(X);
+        for(double Y:{Q.Min.Y,Q.Max.Y})Ys.AddUnique(FMath::Clamp(Y,-HY,0.));
+    }
+    Xs.Sort();Ys.Sort();
+    // 0 open, 1 mass, 2 under a raised room, 3 over a shop, 4 a yard or an alcove.
+    auto Kind=[&](int32 I,int32 J)
+    {
+        const FVector2D P((Xs[I]+Xs[I+1])*.5,(Ys[J]+Ys[J+1])*.5);
+        auto In=[&](const FRect& Q){return P.X>Q.Min.X && P.X<Q.Max.X && P.Y>Q.Min.Y && P.Y<Q.Max.Y;};
+        for(const auto& Q:Open)if(In(Q))return 0;
+        for(const auto& Q:Rooms)if(In(Q))return 2;
+        for(const auto& Shop:Kept)if(In(Shop.Floor))return Shop.Alcove || (Shop.Yard && ((Shop.AlongX ? P.Y:P.X)-Shop.Front)*Shop.Side>ShopMaxDepth) ? 4:3;
+        return 1;
+    };
+    struct FSpan{int32 X0,X1,Y0,Y1,Kind;};TArray<FSpan> Done,Live;
+    for(int32 J=0;J+1<Ys.Num();++J)
+    {
+        TArray<FSpan> Row;
+        for(int32 I=0;I+1<Xs.Num();)
+        {
+            const int32 K=Kind(I,J);int32 E=I+1;
+            while(E+1<Xs.Num() && Kind(E,J)==K)++E;
+            if(K && K!=4)Row.Add({I,E,J,J+1,K});
+            I=E;
+        }
+        TArray<FSpan> Next;
+        for(auto& Run:Row)
+        {
+            const int32 Same=Live.IndexOfByPredicate([&](const FSpan& U){return U.X0==Run.X0 && U.X1==Run.X1 && U.Kind==Run.Kind;});
+            if(Same!=INDEX_NONE){FSpan Grown=Live[Same];Grown.Y1=J+1;Next.Add(Grown);Live.RemoveAt(Same);}
+            else Next.Add(Run);
+        }
+        Done.Append(Live);Live=MoveTemp(Next);
+    }
+    Done.Append(Live);
+    TArray<FRun> Out;
+    for(const auto& S:Done)Out.Add({FVector2D(Xs[S.X0],Ys[S.Y0]),FVector2D(Xs[S.X1],Ys[S.Y1]),S.Kind});
+    return Out;
 }
 
-bool ERProcedural::BuildPlannedTown(const FERProceduralConfig& C,FERProceduralLayout& Out,const FERCellSettings& Cells)
+// Yards: the solid mass left in front of every side of a way, opened up from that way. Shops only
+// line the long straight runs of the plan, so the blocks between short ways would stay walled in.
+// Each side is cut where anything else reaches it; on each piece the opening goes as deep as the
+// block allows, sharing it with a way behind and keeping WayGap to everything else, as a shop does.
+// Deep enough, it is a shop (a yard behind it when deeper still); thinner, an alcove: open ground
+// that widens the way. Then every shop with mass behind it reaches back into it, so no strip stays
+// between two rows of shops. Mass the envelope closes stays: it is the district's outline.
+void BlockShops(const FPlannedGrid& G,const TArray<FRect>& Open,const TArray<FRect>& Blocked,TArray<FShop>& Found,double HX,double HY)
+{
+    const double Gap=G.Style.WayGap;const FRect Courts[]={G.Base(0),G.Base(1)};
+    auto Court=[&](const FRect& Q){for(const FRect& C:Courts)if(Q.Min.Equals(C.Min,1) && Q.Max.Equals(C.Max,1))return true;return false;};
+    // Everything an opening keeps clear of, with its share of the gap between: a way that opens
+    // towards this one takes half.
+    struct FObstacle{FRect R;double Share;};TArray<FObstacle> Obstacles;
+    for(const FRect& Q:Open)Obstacles.Add({Q,Court(Q) ? 1.:2.});
+    for(const FRect& Q:Blocked)Obstacles.Add({Q,1.});
+    for(const FShop& S:Found){Obstacles.Add({S.Floor,1.});Obstacles.Add({Turned(S.Floor),1.});}
+    struct FPiece{double U0,U1,Depth;};
+    // The mass in front of a face (P=Front, U0..U1, opening towards Side across AlongX), cut where
+    // anything else reaches it, each piece with the depth it can open to; Self is left out.
+    auto Pieces=[&](double Front,double U0,double U1,bool AlongX,int32 Side,int32 Self)
+    {
+        TArray<FPiece> Out;
+        // Room to the envelope (or the axis); reaching it means the mass is the outline. The axis
+        // is no outline: the mate opens the mass beyond it.
+        const double Room=AlongX ? (Side>0 ? -Gap*.5-Front:Front+HY-Gap):(Side>0 ? HX-Gap-Front:Front+HX-Gap);
+        const bool Outline=Room<=YardMaxDepth && !(AlongX && Side>0);
+        TArray<FVector2D> Spans{FVector2D(FMath::Max(U0,(AlongX ? -HX:-HY)+Gap),FMath::Min(U1,AlongX ? HX-Gap:-Gap*.5))};
+        auto Reach=[&](const FRect& O,double& O0,double& O1,double& Near)
+        {
+            O0=(AlongX ? O.Min.X:O.Min.Y)-Gap;O1=(AlongX ? O.Max.X:O.Max.Y)+Gap;
+            const double P0=AlongX ? O.Min.Y:O.Min.X,P1=AlongX ? O.Max.Y:O.Max.X;
+            Near=Side>0 ? P0-Front:Front-P1;
+            return (Side>0 ? P1-Front:Front-P0)>1; // Past the front, not on the way's side of it.
+        };
+        for(int32 J=0;J<Obstacles.Num();++J)
+        {
+            double O0,O1,Near;if(J==Self || !Reach(Obstacles[J].R,O0,O1,Near) || Near>=AlcoveMinDepth+Gap)continue;
+            // It reaches the front: cut its stretch out of every span.
+            TArray<FVector2D> Next;
+            for(const FVector2D& P:Spans)
+            {
+                if(O1<=P.X || O0>=P.Y){Next.Add(P);continue;}
+                if(O0>P.X)Next.Emplace(P.X,O0);
+                if(O1<P.Y)Next.Emplace(O1,P.Y);
+            }
+            Spans=MoveTemp(Next);
+        }
+        for(const FVector2D& P:Spans)
+        {
+            if(P.Y-P.X<AlcoveMinLen)continue;
+            double Deep=FMath::Min(Room,YardMaxDepth);bool Closed=!Outline;
+            for(int32 J=0;J<Obstacles.Num();++J)
+            {
+                double O0,O1,Near;if(J==Self || !Reach(Obstacles[J].R,O0,O1,Near) || O1<=P.X || O0>=P.Y)continue;
+                const double Limit=(Near-Gap)/Obstacles[J].Share;
+                if(Limit<Deep){Deep=Limit;Closed=true;}
+            }
+            Deep=FMath::FloorToDouble(Deep/10)*10;
+            if(Closed && Deep>=AlcoveMinDepth)Out.Add({P.X,P.Y,Deep});
+        }
+        return Out;
+    };
+    auto Shape=[&](FShop& S,double U0,double U1,double Depth)
+    {
+        const double Back=S.Front+S.Side*Depth;
+        S.Floor={S.Point(U0,FMath::Min(S.Front,Back)),S.Point(U1,FMath::Max(S.Front,Back))};
+        S.Yard=!S.Alcove && Depth>=ShopMaxDepth+ShopMinDepth;
+    };
+    for(int32 I=0;I<Open.Num();++I)
+    {
+        const FRect& Q=Open[I];if(Court(Q))continue;
+        for(const bool AlongX:{true,false})for(const int32 Side:{-1,1})
+        {
+            const double Front=AlongX ? (Side>0 ? Q.Max.Y:Q.Min.Y):(Side>0 ? Q.Max.X:Q.Min.X);
+            // The lower half's own sides; the half-turn gives the rest.
+            if(AlongX && Front>-Gap*.5)continue;
+            for(const FPiece& P:Pieces(Front,AlongX ? Q.Min.X:Q.Min.Y,AlongX ? Q.Max.X:Q.Max.Y,AlongX,Side,I))
+            {
+                FShop S;S.AlongX=AlongX;S.Side=Side;S.Front=Front;S.Centre=AlongX ? (Q.Min.Y+Q.Max.Y)*.5:(Q.Min.X+Q.Max.X)*.5;
+                S.Alcove=P.Depth<ShopMinDepth || P.U1-P.U0<ShopMinLen;
+                Shape(S,P.U0,P.U1,P.Depth);
+                Found.Add(S);Obstacles.Add({S.Floor,1.});Obstacles.Add({Turned(S.Floor),1.});
+            }
+        }
+    }
+    // Shops reach back into the mass behind them when nothing else reaches it first.
+    for(int32 K=0;K<Found.Num();++K)
+    {
+        FShop& S=Found[K];if(S.Alcove)continue;
+        const int32 Self=Obstacles.IndexOfByPredicate([&](const FObstacle& O){return O.R.Min.Equals(S.Floor.Min,.1) && O.R.Max.Equals(S.Floor.Max,.1);});
+        const double Depth=S.Depth(),Back=S.Front+S.Side*Depth;
+        const TArray<FPiece> Behind=Pieces(Back,S.U0(),S.U1(),S.AlongX,S.Side,Self);
+        if(Behind.Num()!=1 || Behind[0].U0>S.U0()+1 || Behind[0].U1<S.U1()-1)continue;
+        Shape(S,S.U0(),S.U1(),FMath::Min(Depth+Behind[0].Depth+Gap,YardMaxDepth));
+        if(Self!=INDEX_NONE){Obstacles[Self].R=S.Floor;Obstacles[Self+1].R=Turned(S.Floor);}
+    }
+}
+
+// Fields: an outcrop on each point of one lattice Lattice apart that the run holds whole. Its
+// size and height follow from its position, so the budget solve measures the outcrops the builder
+// places.
+template<typename TVisit>
+void Outcrops(FVector2D Min,FVector2D Max,double Lattice,TVisit Visit)
+{
+    for(double X=FMath::CeilToDouble(Min.X/Lattice)*Lattice;X<=Max.X;X+=Lattice)
+        for(double Y=FMath::CeilToDouble(Min.Y/Lattice)*Lattice;Y<=Max.Y;Y+=Lattice)
+        {
+            const uint32 Hash=HashCombine(GetTypeHash(FMath::RoundToInt32(X)),GetTypeHash(FMath::RoundToInt32(Y)));
+            const double Half=FieldRockSide*.5*(.7+.3*double(Hash%1000u)/999.);
+            if(X-Half<Min.X || X+Half>Max.X || Y-Half<Min.Y || Y+Half>Max.Y)continue;
+            Visit(FVector2D(X,Y),Half,Hash);
+        }
+}
+
+// Fields: the shape the budget solve picks: the outline's power, the ring's reach round a base
+// court and the outcrop lattice.
+struct FFieldShape{double Power=2,Ring=400,Lattice=900;};
+
+// Fields: where a point lies against the outline, 1 on it.
+double FieldOutline(FVector2D P,double HX,double HY,double Power)
+{
+    return FMath::Pow(FMath::Pow(FMath::Abs(P.X)/HX,Power)+FMath::Pow(FMath::Abs(P.Y)/HY,Power),1./Power);
+}
+
+// Fields: every rock of the lower half, as Visit(Min,Max,Kind): 0 solid (the ring round the sides
+// and back of the base court, reaching back to the envelope, a screen FieldScreen thick along the
+// court's front, and the steps outside the outline), 1 a tall fin of rock, 2 a crouch rock; one
+// outcrop in two is a fin. Thin and tall, fins screen sight like the old outcrops and leave the
+// ground open. Only the ring's own box of a run stays solid; the rest of it is field.
+template<typename TVisit>
+void FieldRocks(const TArray<FRun>& Runs,const TArray<FRect>& Open,const TArray<FRect>& Rooms,const FRect& Court,double HX,double HY,const FFieldShape& Shape,TVisit Visit)
+{
+    const double Power=Shape.Power,Lattice=Shape.Lattice;
+    const FVector2D RingMin(Court.Min.X-Shape.Ring,-HY),RingMax(Court.Max.X+Shape.Ring,Court.Max.Y+FieldScreen);
+    for(const FRun& Run:Runs)
+        if(Run.Kind==1 && Run.Min.X<RingMax.X && Run.Max.X>RingMin.X && Run.Min.Y<RingMax.Y && Run.Max.Y>RingMin.Y)
+            Visit(FVector2D(FMath::Max(Run.Min.X,RingMin.X),FMath::Max(Run.Min.Y,RingMin.Y)),FVector2D(FMath::Min(Run.Max.X,RingMax.X),FMath::Min(Run.Max.Y,RingMax.Y)),0);
+    // Outcrops on the lattice over the whole field: clear of the open ground, the raised rooms'
+    // blocks and the ring, inside the outline and the lower half.
+    auto Clear=[&](FVector2D Min,FVector2D Max)
+    {
+        auto Meets=[&](const FVector2D& QMin,const FVector2D& QMax){return Min.X<QMax.X && Max.X>QMin.X && Min.Y<QMax.Y && Max.Y>QMin.Y;};
+        if(Meets(RingMin,RingMax))return false;
+        for(const FRect& Q:Open)if(Meets(Q.Min,Q.Max))return false;
+        for(const FRect& Q:Rooms)if(Meets(Q.Min,Q.Max))return false;
+        for(const FVector2D Corner:{Min,Max,FVector2D(Min.X,Max.Y),FVector2D(Max.X,Min.Y)})if(FieldOutline(Corner,HX,HY,Power)>1)return false;
+        return true;
+    };
+    Outcrops(FVector2D(-HX,-HY),FVector2D(HX,0),Lattice,[&](FVector2D C,double Half,uint32 Hash)
+    {
+        if(!Clear(C-FVector2D(Half),C+FVector2D(Half)))return;
+        // A fin: as long as the rock, FieldScreen thick, along X or Y.
+        const FVector2D Fin=(Hash/2u)%2u ? FVector2D(Half,FieldScreen*.5):FVector2D(FieldScreen*.5,Half);
+        if(Hash%2u==0u)Visit(C-Fin,C+Fin,1);
+        else Visit(C-FVector2D(Half),C+FVector2D(Half),2);
+    });
+    // Steps outside the outline, each from where the outline crosses the step's edge nearer the axis.
+    for(int32 K=0;K<FieldSteps;++K)
+    {
+        const double Y0=-HY+HY*K/FieldSteps,Y1=-HY+HY*(K+1)/FieldSteps;
+        const double X=HX*FMath::Pow(FMath::Max(0.,1-FMath::Pow(FMath::Abs(Y1)/HY,Power)),1./Power);
+        if(HX-X<50)continue;
+        Visit(FVector2D(X,Y0),FVector2D(HX,Y1),0);Visit(FVector2D(-HX,Y0),FVector2D(-X,Y1),0);
+    }
+}
+
+// Fields: the ground left between the rocks and the raised rooms' blocks, both halves.
+double FieldArea(const TArray<FRun>& Runs,const TArray<FRect>& Open,const TArray<FRect>& Rooms,const FRect& Court,double HX,double HY,const FFieldShape& Shape)
+{
+    TArray<FRect> Closed;
+    for(const FRun& Run:Runs)if(Run.Kind==2)Closed.Add({Run.Min,Run.Max});
+    FieldRocks(Runs,Open,Rooms,Court,HX,HY,Shape,[&](FVector2D Min,FVector2D Max,int32){Closed.Add({Min,Max});});
+    return 4*HX*HY-2*UnionArea(Closed);
+}
+}
+
+bool ERProcedural::PlannedArchetype(EERMapArchetype Archetype)
+{
+    // Every generated template; the legacy assembly is a fixed layout. StyleFor gives each its district.
+    return Archetype!=EERMapArchetype::LegacyAssembly;
+}
+
+bool ERProcedural::PlannedSeed(const UERMapTemplate& T,int32 MatchSeed)
+{
+    return T.PlannedFamily && PlannedArchetype(T.Archetype) && !T.ReflectionBuild && uint32(MatchSeed)%3u==2u;
+}
+
+FERUrbanTownRecipe ERProcedural::PlannedKit(const UERMapTemplate& T)
+{
+    return T.Archetype==EERMapArchetype::UrbanTown ? T.UrbanTown:FERUrbanTownRecipe();
+}
+
+bool ERProcedural::PlannedConforms(const FERProceduralLayout& L,EERMapArchetype Archetype,int32 Team)
+{
+    if(!L.FeatureNames.Contains(TEXT("Planned")))return true;
+    const bool Fields=L.FeatureNames.Contains(TEXT("Planned.Fields"));
+    for(const EERMapArchetype Reading:{EERMapArchetype::UrbanTown,Archetype})
+    {
+        const auto Policy=ERPlayability::PolicyFor(Reading,Team);
+        const auto Graph=ERPlayability::BuildGraph(L,Reading,Policy);
+        if(!ERTacticalPlan::Conformance(L.TacticalPlan,L.PlanNodePositions,L.PlanNodeAreas,Graph,Policy.MergeRadius*2).Conforms(Fields))return false;
+    }
+    return true;
+}
+
+// A plan whose budget does not fit the arena is replaced by another plan of the same seed, up to
+// PlanTries: the pitch solve rejects it before any geometry exists, so a try costs little, and a
+// seed whose own plan builds keeps exactly that plan.
+bool ERProcedural::BuildPlanned(const FERProceduralConfig& C,FERProceduralLayout& Out,const FERCellSettings& Cells)
+{
+    constexpr int32 PlanTries=4;
+    for(int32 Try=0;Try<PlanTries;++Try)if(BuildPlannedTry(C,Try,Out,Cells))return true;
+    return false;
+}
+
+bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
     const auto* T=C.TemplateAsset.Get();if(!T)return false;
-    const auto& R=T->UrbanTown;
+    const FERUrbanTownRecipe R=PlannedKit(*T);const EERMapArchetype Archetype=T->Archetype;
     const int32 Team=FMath::Clamp(T->SizingTeamSize>0 ? T->SizingTeamSize:2,1,16);
-    const auto Profile=ERTacticalPlan::ProfileFor(EERMapArchetype::UrbanTown,Team);
+    const auto Profile=ERTacticalPlan::ProfileFor(Archetype,Team,ERTacticalPlan::PlannedGrammar);
     FERTacticalPlan Plan;FERPlanEmbedding Routes;
-    auto Reject=[&](const TCHAR* Why){UE_LOG(LogTemp,Log,TEXT("ER_PLANNED_TOWN_REJECT seed=%d team=%d reason=%s"),C.Seed,Team,Why);return false;};
-    if(!ERTacticalPlan::Generate(C.Seed,Profile,EERTemplateSymmetry::HalfTurn,Plan))return Reject(TEXT("plan"));
+    auto Reject=[&](const TCHAR* Why){UE_LOG(LogTemp,Log,TEXT("ER_PLANNED_REJECT template=%s seed=%d try=%d team=%d reason=%s"),*T->TemplateId,C.Seed,PlanTry,Team,Why);return false;};
+    const int32 PlanSeed=PlanTry==0 ? C.Seed:int32(HashCombine(uint32(C.Seed),0x504c5452u+uint32(PlanTry)));
+    if(!ERTacticalPlan::Generate(PlanSeed,Profile,EERTemplateSymmetry::HalfTurn,Plan))return Reject(TEXT("plan"));
     if(!ERTacticalPlan::Embed(Plan,Routes))return Reject(TEXT("embedding"));
-    FPlannedGrid Grid{Plan,Routes,R.StreetWidth,R.AlleyWidth,FMath::Max(R.DoorWidth+200.f,420.f)};
+    const FPlannedStyle Style=StyleFor(Archetype);
+    const float Street=R.StreetWidth*Style.WayScale;
+    FPlannedGrid Grid{Plan,Routes,Style,Street,R.AlleyWidth*Style.WayScale,FMath::Max(R.DoorWidth+200.f,420.f)};
 
     // Raised rooms: the block between the two lane nodes they join, one storey up.
     struct FRoom{int32 Node,West,East;FRect Floor;};TArray<FRoom> Rooms;
@@ -238,41 +671,112 @@ bool ERProcedural::BuildPlannedTown(const FERProceduralConfig& C,FERProceduralLa
         Rooms.Add(Room);
     }
 
-    // Pitch: the smallest grid that keeps solid mass between parallel ways, then the smallest one
-    // whose ways and shops can hold the budget. Shops are then taken in seeded order up to it.
-    const double Target=ERProcedural::TargetAreaM2(Team,EERMapArchetype::UrbanTown)*10000.;
+    // Pitch: the smallest base gap between grid lines whose ways and shops can hold the budget, with
+    // Fit keeping solid mass between ways. Shops are then taken in seeded order up to the budget.
+    const double Target=ERProcedural::PlannedAreaM2(Team)*10000.;
     // Row pitch over column pitch: the district comes out a little deeper than wide whatever the
     // plan's grid, so deep plans for large teams do not stretch the walk between the bases.
     int32 Cols=1,Rows=1;for(const auto& N:Plan.Nodes){Cols=FMath::Max(Cols,FMath::Abs(N.Col));Rows=FMath::Max(Rows,FMath::Abs(N.Row));}
-    const double Aspect=FMath::Clamp(1.15*Cols/Rows,.6,1.35);
-    const bool HasMid=Plan.Nodes.ContainsByPredicate([](const FERPlanNode& N){return N.Role==EERPlanRole::Mid;});
-    const double Smallest=FMath::Max3(double(R.StreetWidth)+MassMin,HasMid ? 2.*Grid.MidHalf()+MassMin:0.,Rooms.IsEmpty() ? 0.:2.*RoomHalf+R.StreetWidth);
+    // Fields stretch the rows further from 3v3 up, so the bases sit near the ends of the round field;
+    // smaller arenas could not hold the stretched field inside the budget.
+    const double Aspect=FMath::Clamp(1.15*Cols/Rows,.6,1.35)*(Style.Fields && Team>=3 ? FieldRowStretch:1.);
+    // Fit widens the gaps that need it; a raised room needs its whole block, so a plan with rooms
+    // keeps every gap as wide as the room and its lanes.
+    const double Smallest=Rooms.IsEmpty() ? double(Street):FMath::Max(double(Street)+Style.MassMin,2.*RoomHalf+Street);
     const uint32 ShopSeed=HashCombine(uint32(C.Seed),0x53484f50u);
     TArray<FShop> Found;
-    auto Envelope=[&](){return FVector2D(FMath::GridSnap(Grid.HalfX(),50.),FMath::GridSnap(Grid.HalfY(),50.));};
+    // Fields: the smallest outline, by area, that holds all the open ground FieldEdge clear and is no
+    // more than FieldOutlineAspect longer than wide, so the ground reads as one round field with the
+    // bases near its ends. The depth is tried a step at a time, up to FieldDepthMost past the open
+    // ground, and the width follows from it.
+    FFieldShape Field;
+    auto Envelope=[&]()
+    {
+        if(!Style.Fields)return FVector2D(FMath::GridSnap(Grid.HalfX(),50.),FMath::GridSnap(Grid.HalfY(),50.));
+        TArray<FVector2D> Points;
+        for(const FRect& Q:Grid.Open())for(const double X:{Q.Min.X-FieldEdge,Q.Max.X+FieldEdge})for(const double Y:{Q.Min.Y-FieldEdge,Q.Max.Y+FieldEdge})
+            Points.Emplace(FMath::Abs(X),FMath::Abs(Y));
+        double Deepest=0,Widest=0;for(const FVector2D& P:Points){Deepest=FMath::Max(Deepest,P.Y);Widest=FMath::Max(Widest,P.X);}
+        FVector2D Best(1e9,1e9);
+        for(double Depth=Deepest*1.02;Depth<=Deepest*FieldDepthMost;Depth+=Deepest*.02)
+        {
+            double Width=FMath::Max(Widest,Depth/FieldOutlineAspect);
+            for(const FVector2D& P:Points)Width=FMath::Max(Width,P.X/FMath::Pow(1-FMath::Pow(P.Y/Depth,Field.Power),1./Field.Power));
+            const FVector2D Half(Width,FMath::Max(Depth,Width/FieldOutlineAspect));
+            if(Half.X*Half.Y<Best.X*Best.Y)Best=Half;
+        }
+        return FVector2D(FMath::CeilToDouble(Best.X/50.)*50.,FMath::CeilToDouble(Best.Y/50.)*50.);
+    };
     // Ways only; Found receives every shop that fits.
     auto LayOut=[&](double Pitch)
     {
-        Grid.PX=Pitch;Grid.PY=Pitch*Aspect;TArray<bool> Shared;const auto Ways=Grid.Open(&Shared);const FVector2D Half=Envelope();
+        Grid.PX=Pitch;Grid.PY=Pitch*Aspect;Found.Reset();if(!Grid.Fit())return 0.;
+        TArray<bool> Shared;const auto Ways=Grid.Open(&Shared);const FVector2D Half=Envelope();
         TArray<FRect> Blocked;
         for(auto& Room:Rooms){Room.Floor=Grid.RoomFloor(Room.Node,Room.West,Room.East);Blocked.Add(Room.Floor);Blocked.Add(Turned(Room.Floor));}
         Found=Shops(Grid,Ways,Shared,Blocked,Half.X,Half.Y,ShopSeed);
+        if(Style.FillBlocks)
+        {
+            BlockShops(Grid,Ways,Blocked,Found,Half.X,Half.Y);
+            // The budget keeps the inner floor first: what it leaves out is mass at the outline.
+            auto Outer=[&](const FShop& S){const FVector2D C=(S.Floor.Min+S.Floor.Max)*.5;return FMath::Max(FMath::Abs(C.X)/Half.X,FMath::Abs(C.Y)/Half.Y);};
+            Found.StableSort([&](const FShop& A,const FShop& B){return Outer(A)<Outer(B);});
+        }
         return UnionArea(Ways);
     };
-    auto Full=[&](double Pitch){double Area=LayOut(Pitch);for(const auto& S:Found)Area+=2*S.Area();return Area;};
-    // The smallest pitch holds along both axes.
-    double Lo=Smallest/FMath::Min(1.,Aspect),Hi=Lo;
-    while(Hi<12000 && Full(Hi)<Target)Hi*=1.25;
-    if(Full(Hi)<Target*.92)return Reject(TEXT("open ground below budget at the largest pitch"));
-    if(Full(Lo)>=Target)Hi=Lo;
-    else for(int32 I=0;I<40;++I){const double Mid=(Lo+Hi)*.5;(Full(Mid)<Target ? Lo:Hi)=Mid;}
-    const double Ways=LayOut(FMath::CeilToDouble(Hi/10.)*10.);
-    TArray<FShop> Kept=Found;const double Area=Fill(Kept,Ways,Target);
-    if(Ways>Target*1.08)return Reject(TEXT("open ground above budget at the smallest pitch"));
-    if(Area<Target*.92)return Reject(TEXT("open ground below budget"));
-    for(const auto& Room:Rooms)if(Room.Floor.Max.X-Room.Floor.Min.X<300)return Reject(TEXT("room too short"));
-    const double HX=Envelope().X,HY=Envelope().Y;
-    if(HX*2>24000 || HY*2>24000)return Reject(TEXT("arena above 240m"));
+    // Fields: the ground inside the outline but the rocks and the raised rooms' blocks, in the shape
+    // (Field) the solve below picks.
+    auto Fields=[&]()
+    {
+        const FVector2D Half=Envelope();TArray<FRect> Floors;for(const auto& Room:Rooms)Floors.Add(Room.Floor);
+        const TArray<FRect> Ground=Grid.Open();
+        return FieldArea(MassRuns(Ground,Floors,{},Half.X,Half.Y),Ground,Floors,Grid.Base(0),Half.X,Half.Y,Field);
+    };
+    auto Full=[&](double Pitch){double Area=LayOut(Pitch);if(Style.Fields)return Fields();for(const auto& S:Found)Area+=2*S.Area();return Area;};
+    // The smallest pitch that holds the budget, along both axes. When that arena is past 240m, the
+    // junction squares grow and the pitch is solved again; once a larger square fails for another
+    // reason, the arena was the limit.
+    const TCHAR* Failure=TEXT("arena above 240m");
+    double Ways=0,HX=0,HY=0;TArray<FShop> Kept;
+    for(const float Square:{.22f,.28f,.34f,.40f})
+    {
+        const bool First=Square<.25f;Grid.Square=Square;
+        auto Fail=[&](const TCHAR* Why){Failure=First ? Why:TEXT("arena above 240m");};
+        double Lo=Smallest/FMath::Min(1.,Aspect),Hi=Lo;
+        // Fields: the roundest outline, then the narrowest ring, then the sparsest lattice, that keep
+        // the smallest arena in budget.
+        if(Style.Fields)
+        {
+            bool Holds=false;
+            for(const double Power:FieldOutlinePowers)
+            {
+                for(const double Ring:FieldRings)
+                {
+                    for(const double Step:FieldLattices){Field={Power,Ring,Step};if(Full(Lo)<=Target*1.08){Holds=true;break;}}
+                    if(Holds)break;
+                }
+                if(Holds)break;
+            }
+        }
+        while(Hi<12000 && Full(Hi)<Target)Hi*=1.25;
+        if(Full(Hi)<Target*.92){Fail(TEXT("open ground below budget at the largest pitch"));break;}
+        if(Full(Lo)>=Target)Hi=Lo;
+        else for(int32 I=0;I<40;++I){const double Mid=(Lo+Hi)*.5;(Full(Mid)<Target ? Lo:Hi)=Mid;}
+        Ways=LayOut(FMath::CeilToDouble(Hi/10.)*10.);
+        Kept=Found;const double Area=Style.Fields ? Fields():Fill(Kept,Ways,Target);
+        if((Style.Fields ? Area:Ways)>Target*1.08){Fail(TEXT("open ground above budget at the smallest pitch"));break;}
+        if(Area<Target*.92){Fail(TEXT("open ground below budget"));break;}
+        if(Rooms.ContainsByPredicate([](const FRoom& Room){return Room.Floor.Max.X-Room.Floor.Min.X<300;})){Fail(TEXT("room too short"));break;}
+        HX=Envelope().X;HY=Envelope().Y;
+        if(HX*2>24000 || HY*2>24000)
+        {
+            UE_LOG(LogTemp,Log,TEXT("ER_PLANNED_ARENA seed=%d team=%d square=%.2f pitch=%.0f arena_m=%.0fx%.0f ways_m2=%.0f target_m2=%.0f shops=%d cols=%d rows=%d"),
+                C.Seed,Team,Square,Grid.PX,HX/50,HY/50,Ways/10000,Target/10000,Kept.Num(),Cols,Rows);
+            continue;
+        }
+        Failure=nullptr;break;
+    }
+    if(Failure)return Reject(Failure);
 
     FERProceduralLayout L;L.LayoutSymmetry=EERTemplateSymmetry::HalfTurn;
     L.ArenaSize={HX*2,HY*2,1400};
@@ -321,71 +825,37 @@ bool ERProcedural::BuildPlannedTown(const FERProceduralConfig& C,FERProceduralLa
 
     const float Deck=R.StoreyHeight,ShopHeight=R.StoreyHeight;
 
-    // Solid mass: the lower half of the arena minus the open ground, on the grid of every
-    // rectangle edge; runs merge across, then down. The half-turn gives the upper half.
+    // Solid mass (MassRuns); fields keep only their outcrops.
     const auto Open=Grid.Open();
-    TArray<double> Xs{-HX,HX},Ys{-HY,0};
-    for(const auto& Q:Open)
+    TArray<FRect> Floors;for(const auto& Room:Rooms)Floors.Add(Room.Floor);
+    const FRect Court=Grid.Base(0);
+    for(const FRun& Run:MassRuns(Open,Floors,Kept,HX,HY))
     {
-        for(double X:{Q.Min.X,Q.Max.X})Xs.AddUnique(FMath::Clamp(X,-HX,HX));
-        for(double Y:{Q.Min.Y,Q.Max.Y})Ys.AddUnique(FMath::Clamp(Y,-HY,0.));
-    }
-    TArray<FRect> Cuts;for(const auto& Room:Rooms)Cuts.Add(Room.Floor);
-    for(const auto& Shop:Kept){Cuts.Add(Shop.Floor);Cuts.Add(Shop.Part(Shop.Front,Shop.Back()));}
-    for(const auto& Q:Cuts)
-    {
-        for(double X:{Q.Min.X,Q.Max.X})Xs.AddUnique(X);
-        for(double Y:{Q.Min.Y,Q.Max.Y})Ys.AddUnique(FMath::Clamp(Y,-HY,0.));
-    }
-    Xs.Sort();Ys.Sort();
-    // 0 open, 1 mass, 2 under a raised room, 3 over a shop, 4 a yard.
-    auto Kind=[&](int32 I,int32 J)
-    {
-        const FVector2D P((Xs[I]+Xs[I+1])*.5,(Ys[J]+Ys[J+1])*.5);
-        for(const auto& Q:Open)if(P.X>Q.Min.X && P.X<Q.Max.X && P.Y>Q.Min.Y && P.Y<Q.Max.Y)return 0;
-        auto In=[&](const FRect& Q){return P.X>Q.Min.X && P.X<Q.Max.X && P.Y>Q.Min.Y && P.Y<Q.Max.Y;};
-        for(const auto& Room:Rooms)if(In(Room.Floor))return 2;
-        for(const auto& Shop:Kept)if(In(Shop.Floor))return Shop.Yard && ((Shop.AlongX ? P.Y:P.X)-Shop.Front)*Shop.Side>ShopMaxDepth ? 4:3;
-        return 1;
-    };
-    struct FRun{int32 X0,X1,Y0,Y1,Kind;};TArray<FRun> Done,Live;
-    for(int32 J=0;J+1<Ys.Num();++J)
-    {
-        TArray<FRun> Row;
-        for(int32 I=0;I+1<Xs.Num();)
-        {
-            const int32 K=Kind(I,J);int32 E=I+1;
-            while(E+1<Xs.Num() && Kind(E,J)==K)++E;
-            if(K && K!=4)Row.Add({I,E,J,J+1,K});
-            I=E;
-        }
-        TArray<FRun> Next;
-        for(auto& Run:Row)
-        {
-            const int32 Same=Live.IndexOfByPredicate([&](const FRun& U){return U.X0==Run.X0 && U.X1==Run.X1 && U.Kind==Run.Kind;});
-            if(Same!=INDEX_NONE){FRun Grown=Live[Same];Grown.Y1=J+1;Next.Add(Grown);Live.RemoveAt(Same);}
-            else Next.Add(Run);
-        }
-        Done.Append(Live);Live=MoveTemp(Next);
-    }
-    Done.Append(Live);
-    for(const auto& Run:Done)
-    {
-        const FVector Min(Xs[Run.X0],Ys[Run.Y0],0),Max(Xs[Run.X1],Ys[Run.Y1],0);
-        const float H=Run.Kind==2 ? Deck:R.StoreyHeight*float(Random.RandRange(2,3));
+        const FVector Min(Run.Min,0),Max(Run.Max,0);
+        if(Style.Fields && Run.Kind==1)continue; // FieldRocks below.
+        // Yards: a strip between ways is a wall, a wider block a closed building.
+        const bool Thin=Style.ThinMass<=0 || FMath::Min(Max.X-Min.X,Max.Y-Min.Y)<=Style.ThinMass;
+        const float H=Run.Kind==2 ? Deck:(Run.Kind==1 && Style.MassHeight>0 && Thin ? Style.MassHeight:
+            R.StoreyHeight*float(Run.Kind==1 && Style.MassHeight>0 ? Random.RandRange(1,2):Random.RandRange(2,3)));
         // A shop keeps the building over it: the mass starts at its ceiling and the floor stays open.
         const float Z0=Run.Kind==3 ? ShopHeight:0.f;
-        Fixed(FVector((Min+Max)*.5)+FVector(0,0,(Z0+H)*.5),FVector(Max-Min)+FVector(0,0,H-Z0),EERBlockMaterial::Brick,true);
+        Fixed(FVector((Min+Max)*.5)+FVector(0,0,(Z0+H)*.5),FVector(Max-Min)+FVector(0,0,H-Z0),Run.Kind==1 ? Style.Mass:EERBlockMaterial::Brick,true);
         if(Run.Kind==3)continue;
         const FBox Box(Min,Max+FVector(0,0,H));L.InaccessibleGround.Add(Box);L.InaccessibleGround.Add(Box.TransformBy(Turn));
     }
+    if(Style.Fields)FieldRocks(MassRuns(Open,Floors,Kept,HX,HY),Open,Floors,Court,HX,HY,Field,[&](FVector2D Min,FVector2D Max,int32 Kind)
+    {
+        const float H=Kind==2 ? FieldLowRock*Random.FRandRange(.9f,1.f):Style.MassHeight*Random.FRandRange(.8f,1.f);
+        Fixed(FVector((Min+Max)*.5,H*.5),FVector(Max-Min,H),Style.Mass,true);
+        const FBox Box(FVector(Min,0),FVector(Max,H));L.InaccessibleGround.Add(Box);L.InaccessibleGround.Add(Box.TransformBy(Turn));
+    });
     // Perimeter walls like the other Town families: the backdrop stands behind them.
-    Fixed({-HX-20,0,700},{40,HY*2+80,1400},EERBlockMaterial::Brick,true);
-    Fixed({0,-HY-20,700},{HX*2,40,1400},EERBlockMaterial::Concrete,true);
+    Fixed({-HX-20,0,700},{40,HY*2+80,1400},Style.Envelope,true);
+    Fixed({0,-HY-20,700},{HX*2,40,1400},Style.Envelope==EERBlockMaterial::Brick ? EERBlockMaterial::Concrete:Style.Envelope,true);
 
     // Shop doors, both halves: street furniture keeps clear of them.
     TArray<FVector> ShopDoors;
-    for(const auto& Shop:Kept){const FVector Door(Shop.Point((Shop.U0()+Shop.U1())*.5,Shop.Front),0);ShopDoors.Add(Door);ShopDoors.Add(Turn.TransformPosition(Door));}
+    for(const auto& Shop:Kept)if(!Shop.Alcove){const FVector Door(Shop.Point((Shop.U0()+Shop.U1())*.5,Shop.Front),0);ShopDoors.Add(Door);ShopDoors.Add(Turn.TransformPosition(Door));}
     // Ground edges: routes, roofs over covered passages, boards across breaches, furnished streets.
     L.PlanEdgeRoutes.Init(INDEX_NONE,Plan.Edges.Num());
     for(int32 I=0;I<Plan.Edges.Num();++I)
@@ -443,6 +913,11 @@ bool ERProcedural::BuildPlannedTown(const FERProceduralConfig& C,FERProceduralLa
             Space(P,FVector2D(H-40),0,EERInteriorKind::Court,0,400,{FVector(P+FVector2D(H,0),0),FVector(P-FVector2D(H,0),0),FVector(P+FVector2D(0,H),0),FVector(P-FVector2D(0,H),0)});
             L.FeatureNames.AddUnique(TEXT("Planned.Mid"));
         }
+        if(N.Role==EERPlanRole::Plaza)
+        {
+            Space(P,FVector2D(H-40),0,EERInteriorKind::Court,0,400,{FVector(P+FVector2D(H,0),0),FVector(P-FVector2D(H,0),0),FVector(P+FVector2D(0,H),0),FVector(P-FVector2D(0,H),0)});
+            L.FeatureNames.AddUnique(TEXT("Planned.Plaza"));
+        }
     }
     // Where each plan node's routes meet: ground nodes on their square, a raised room at the
     // west end of its floor route, where its ladder lands; the mate room by the half-turn.
@@ -489,6 +964,7 @@ bool ERProcedural::BuildPlannedTown(const FERProceduralConfig& C,FERProceduralLa
     // A yard behind a shop is entered through a door in the shop's back wall.
     for(const auto& Shop:Kept)
     {
+        if(Shop.Alcove)continue;
         const double Length=Shop.U1()-Shop.U0(),Middle=(Shop.U0()+Shop.U1())*.5,Back=Shop.Back();
         const double Inside=(Back-Shop.Front)*Shop.Side,Yard=Shop.Depth()-Inside;
         const float Yaw=Shop.AlongX ? 0.f:90.f;
@@ -525,6 +1001,7 @@ bool ERProcedural::BuildPlannedTown(const FERProceduralConfig& C,FERProceduralLa
     // Secondary spawn pockets stay out of shops and yards and near their own base.
     for(const auto& Shop:Kept)
     {
+        if(Shop.Alcove)continue;
         const FBox Pocket(FVector(Shop.Floor.Min,0),FVector(Shop.Floor.Max,ShopHeight));
         L.SpawnPocketExcluded.Add(Pocket);L.SpawnPocketExcluded.Add(Pocket.TransformBy(Turn));
     }
@@ -574,12 +1051,16 @@ bool ERProcedural::BuildPlannedTown(const FERProceduralConfig& C,FERProceduralLa
         return true;
     };
     if(!Clear(L.RoomAccessRoutes) || !Clear({Patrol}))return Reject(TEXT("route blocked"));
-    // The walkable ground must be the plan: every way realized, no unplanned join.
+    // The walkable ground must be the plan: every way realized, no unplanned join but across fields,
+    // read both as a street district and as the template's own layout report reads it.
+    if(Style.Fields)L.FeatureNames.AddUnique(TEXT("Planned.Fields"));
+    for(const EERMapArchetype Reading:{EERMapArchetype::UrbanTown,Archetype})
     {
-        const auto Policy=ERPlayability::PolicyFor(EERMapArchetype::UrbanTown,Team);
-        const auto Graph=ERPlayability::BuildGraph(L,EERMapArchetype::UrbanTown,Policy);
+        if(Reading==Archetype && Archetype==EERMapArchetype::UrbanTown)continue;
+        const auto Policy=ERPlayability::PolicyFor(Reading,Team);
+        const auto Graph=ERPlayability::BuildGraph(L,Reading,Policy);
         const auto Fit=ERTacticalPlan::Conformance(Plan,L.PlanNodePositions,L.PlanNodeAreas,Graph,Policy.MergeRadius*2);
-        if(!Fit.Conforms())
+        if(!Fit.Conforms(Style.Fields))
         {
             FString Pairs;
             for(int32 I=0;I<Fit.Extra.Num();++I)
@@ -590,7 +1071,7 @@ bool ERProcedural::BuildPlannedTown(const FERProceduralConfig& C,FERProceduralLa
                 Pairs+=TEXT(" via");
                 for(int32 E:Fit.ExtraWalks[I])Pairs+=FString::Printf(TEXT(" %s[%s>%s]"),*Graph.Edges[E].Source,*Graph.Nodes[Graph.Edges[E].A].Position.ToCompactString(),*Graph.Nodes[Graph.Edges[E].B].Position.ToCompactString());
             }
-            UE_LOG(LogTemp,Log,TEXT("ER_PLANNED_TOWN_CONFORMANCE seed=%d team=%d unmatched=%d missing=%d unplanned=%d ways=%d/%d extra=%s"),
+            UE_LOG(LogTemp,Log,TEXT("ER_PLANNED_CONFORMANCE seed=%d team=%d unmatched=%d missing=%d unplanned=%d ways=%d/%d extra=%s"),
                 C.Seed,Team,Fit.Unmatched.Num(),Fit.Missing.Num(),Fit.Extra.Num(),Fit.RealizedWays,Fit.PlannedWays,*Pairs);
             return Reject(TEXT("plan conformance"));
         }
