@@ -5,7 +5,8 @@ Shared rules are in [MAPS.md](../MAPS.md).
 **Code:** `ERFireTraining.cpp`, `ERFireTrainingTests.cpp`, `ERFireTrainingProbe.cpp`,
 `scripts/setup_fire_training_procedural.py`.
 
-With `UERMapTemplate::PlannedFamily` on, one match seed in three is built from a tactical plan by the
+With `UERMapTemplate::PlannedFamily` on, every match seed is built from a tactical plan of the
+[plan archive](../TACTICAL_PLAN.md#archive) by the
 shared [Planned family](town.md#planned-family) builder instead, in its Yards district style, with this
 template's theme and the street area budget (`ERProcedural::PlannedAreaM2`). It is off in the shipped template.
 

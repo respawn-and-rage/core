@@ -1,6 +1,7 @@
 # Tactical plan
 
-**Code:** `ERTacticalPlan.h/.cpp`, `ERPlannedTown.cpp`, `ERTacticalPlanTests.cpp`,
+**Code:** `ERTacticalPlan.h/.cpp`, `ERPlanArchive.h/.cpp`, `ERPlanArchiveData.inl` (generated),
+`ERPlannedTown.cpp`, `ERTacticalPlanTests.cpp`,
 `ERProcedural::BuildPlanned` and the plan fields of `FERProceduralLayout` in `ERProceduralMap.h`.
 [Map lab](#map-lab): `scripts/map-lab.py`, `scripts/maplab/`.
 
@@ -13,9 +14,10 @@ checks that the walkable ground is the plan. The seed changes the plan, not only
 The [Planned family](maps/town.md#planned-family) builder realizes a plan for every generated
 template (`ERProcedural::PlannedArchetype`: all but the legacy assembly), with the template's theme
 and the [district style](maps/town.md#district-styles) of its reference radar family: corridors,
-yards or open fields. Its seeds (`ERProcedural::PlannedSeed`) take the street area budget
-(`ERProcedural::PlannedAreaM2`, Town's density) in every template and grammar 2 sizes its grid from
-it: for a seed, every template realizes the same plan in its own look.
+yards or open fields. With the family on, every seed (`ERProcedural::PlannedSeed`) plays an elite of
+the [archive](#archive) for its template's style and team size, takes the street area budget
+(`ERProcedural::PlannedAreaM2`, Town's density) in every template, and grammar 2 sizes its grid from
+it.
 `ERProcedural::PlannedKit` gives Town's street, alley and door
 widths and storey height, and the shared defaults elsewhere. `UERMapTemplate::PlannedFamily`
 defaults to `false` and no shipped template turns it on; only the tests do, on a transient copy.
@@ -115,7 +117,16 @@ python3 scripts/map-lab.py evolve --team 8 --symmetry mirror --iterations 20000
 `evolve` runs MAP-Elites and writes `Saved/Testing/MapLab/<Profile>-<symmetry>/archive.json` and an
 `index.html` that draws every elite. A genome is a game seed (or a fresh axiom) plus genes, each a
 rule name and its own RNG seed; decoding replays the genes on the alpha half and drops a rewrite
-that does not apply or breaks a rule, as `Generate` does. Only plans that pass `Validate` enter.
+that does not apply or breaks a rule, as `Generate` does. Only plans that pass `Validate` enter, and
+only plans the Planned builder can lay in the template's style (`builder.py`, a port of
+`FPlannedGrid::Fit`, `Open` and the pitch solve's first check): Fit must separate every pair of
+unrelated parts, and outside open fields the ways alone, at the smallest pitch, must stay within the
+budget's slack; open fields must hold their smallest field (`field_share`: the field, rooms, ring,
+outcrops and steps of `FieldRocks`, painted at 25 cm, with the widest ring and densest lattice).
+Spawn screening is not ported: the `Archive` test drops the elites whose spawns a landmark view
+reaches, which on open fields are most of them at some sizes. Each elite also keeps its `replay`, the genome cut to the genes that applied: a gene
+draws from its own seed and one that does not apply changes nothing, so the cut genome decodes to the
+same plan. `--team` takes a size, a list or a range (`1-16`).
 
 - **Cells** combine independent ways, raised-room pairs, the share of walk length in long lines and
   cycles per node (`DESCRIPTORS` in `elites.py`). Each cell keeps its best plan.
@@ -126,8 +137,23 @@ that does not apply or breaks a rule, as `Generate` does. Only plans that pass `
   cell they reach the archive scores at least as well; `baseline_better` in `ER_MAP_LAB_ARCHIVE`
   counts the cells where it does not, and must be 0.
 
-The archive is meant to become the pre-match source of plans: a seed picks an elite and the builder
-realizes it once. The game does not read archives yet.
+### Archive
+
+The game plays the lab's elites. `python3 scripts/map-lab.py export` takes, for each builder style and
+team size 1 to 16, the archive of the style's lab template (`FAMILY_TEMPLATE`: Town, Village, Rocky),
+its best `--per-archive` elites (32) by score, and writes their replay genomes and plan signatures to
+`Source/fdm/ERPlanArchiveData.inl`, ordered by descriptor cell. With the `Archive` test's tables
+(`Saved/Testing/MapLab/archive-built*.csv`) it keeps only elites the test built on every template of
+their style, so the loop is: `evolve`, `export --per-archive 64 --built ''` (candidates), compile,
+run `Archive`, `export`, compile, run `Archive` again.
+
+`ERPlanArchive` reads the table: `FamilyFor` maps an archetype to its style (`EERPlanFamily`, as
+`raster.STYLE`), `Elites` gives one style and size, `Genome` rebuilds a genome, and
+`ERTacticalPlan::Decode` replays it with the shared grammar (`GenerateHalf` for a game seed, `Axiom`
+otherwise). `BuildPlannedTry` takes elite `ERPlanArchive::Pick(count, seed, try)`, a hash of the seed
+plus the try, checks the decoded signature against the table and rejects on any difference; the next
+try takes the next elite. A size without elites falls back to `Generate` on the seed.
+`UERMapTemplate::PlannedElite` forces one elite, for the test.
 
 ### Reference radars
 
@@ -155,16 +181,20 @@ template, the spread of its references, the nearest templates and the closest un
 
 `raster.py` holds the one measurement shared by radars and plans: a 150×150 walkable mask read with
 PIL (shape traits), a plan drawn at radar scale (streets 6 m, covered passages 3.5 m, alleys 2.5 m,
-base court 10 m, held middle 8 m) and a built layout read from the `Planned` test's drawing data (arena
+base court 10 m, held middle 8 m) in the template's builder style (`STYLE`), and a built layout read
+from the `Planned` test's drawing data (arena
 floor minus fixed boxes standing past chest height; wall panels stay floor). A built layout is drawn
 four times finer and then read as a radar is (`radar.as_radar`: box average, median, the floor
 threshold, small holes kept as floor), so a wall thinner than a cell reads as floor on both. Grammar 2
 plans are drawn on the Planned builder's grid: its column pitch per team size (`PLANNED_PITCH_M`), its
 row pitch rule, and its shops as a band of floor along each street, alley and covered passage
-(`PLANNED_SHOP_M`). The band is a stand-in for the shops' area only: built shops are deeper and
-narrower, so the lab draws ways wider and outlines smoother than the builds. `python3
-scripts/map-lab.py calibrate` compares each drawn plan with the layout the test built from it and
-prints the pitch and the band depth again; refit both tables when the builder moves.
+(`PLANNED_SHOP_M`), per style. The band is a stand-in for the shops' area only: built shops are deeper
+and narrower, so the lab draws ways wider and outlines smoother than the builds. Yards draw their
+ways three quarters wide, fill every block the ways enclose and spread the rows (`ROW_SPREAD`); open
+fields draw the area-minimal ellipse round every way, at the pitch whose field less the base rings
+holds the budget. `python3 scripts/map-lab.py calibrate [--dir]` compares each drawn plan with the
+layout the test built from it, per style, and prints the pitch and the band depth again; refit the
+tables when the builder moves.
 
 When `traits.json` and `families.json` exist, `evolve` scores each plan half on the graph proxies and
 half on its **resemblance** to a radar family: the mean Gaussian closeness of its traits to the
@@ -192,13 +222,17 @@ open ground beside them. Neither stage measures balance, and the map lab score i
   for grammar 2.
 - `TownBaseline`: signatures of the hand-drawn Town families, `town-baseline*.csv`.
 - `Conformance`: a hand-made plan against conforming, blocked, short-cut and unmatched graphs.
-- `Planned`: every generated template, each with the flag on a transient copy. Seeds outside the
-  Planned family must keep the geometry built without the flag; Planned seeds must build, be
-  deterministic, conform, and pass `PLAN_CONFORMANCE` in the layout report. `-ERPlannedTemplates=`
+- `Planned`: every generated template, each with the flag on a transient copy. Every seed must
+  build from the elite it picks, be deterministic, conform, and pass `PLAN_CONFORMANCE` in the
+  layout report. `-ERPlannedTemplates=`
   (`town,alleys,ruins,central_building,village,fire_training,rocky`), `-ERPlannedSeeds=` (96) and
   `-ERPlannedTeams=` (`1,2,3,4,8,16`) set the
   sample; it writes `planned-<template>.csv` and, for the first Planned seeds,
   `planned-<template>-<size>-seed<n>.json` drawing data.
+- `Archive`: every elite of `ERPlanArchiveData.inl` decodes to its signature and builds on every
+  template of its style at its size, through `ERProcedural::Build` with the elite forced, and conforms.
+  `-ERArchiveTemplates=`, `-ERArchiveTeams=` (1 to 16) and `-ERArchiveDrawings` (drawing data per
+  build in `Saved/Testing/MapLab/archive/`); writes `archive-built.csv` for `export`.
 
 `python3 scripts/map-lab.py parity` after any change to `ERTacticalPlan.cpp` or `scripts/maplab/`,
 on a `plans.csv` the `Constraints` test wrote from the current C++.

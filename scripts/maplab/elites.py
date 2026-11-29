@@ -160,10 +160,14 @@ def start_half(genome: Genome, pf: P.Profile, symmetry: str):
 
 
 def decode(genome: Genome, pf: P.Profile, symmetry: str):
-    """Replays the genes; returns (whole plan, applied rule names) or (None, reason)."""
+    """Replays the genes; returns (whole plan, applied rule names) or (None, reason). The plan's
+    `replay` is the genome cut to the genes that applied: each gene draws from its own seed and a
+    gene that does not apply leaves the half as it was, so the cut genome decodes to the same plan
+    (ERTacticalPlan::Decode replays it in the game)."""
     half, applied = start_half(genome, pf, symmetry)
     if half is None:
         return None, "game seed has no plan"
+    kept = []
     for rule, seed in genome.genes:
         nxt = half.copy()
         if not P.RULE_BY_NAME[rule](nxt, pf, P.Rng(seed)):
@@ -172,6 +176,7 @@ def decode(genome: Genome, pf: P.Profile, symmetry: str):
             continue
         half = nxt
         applied.append(rule)
+        kept.append((rule, seed))
     w = P.whole(half, pf)
     broken = P.check(w, pf, True)
     if broken:
@@ -179,6 +184,7 @@ def decode(genome: Genome, pf: P.Profile, symmetry: str):
     w.rules = applied
     w.seed = genome.game_seed if genome.game_seed is not None else 0
     w.signature = P.signature(w)
+    w.replay = Genome(genome.axiom if genome.game_seed is None else 0, kept, genome.game_seed)
     return w, ""
 
 
@@ -232,17 +238,25 @@ class Elite:
 RESEMBLANCE_WEIGHT = 0.5
 
 
-def evaluate(genome: Genome, pf: P.Profile, symmetry: str, axes: tuple, target: dict | None = None):
+def evaluate(genome: Genome, pf: P.Profile, symmetry: str, axes: tuple, target: dict | None = None,
+             style: str | None = None):
+    """An elite for the archive, or (None, reason). With a builder `style`, a plan the Planned
+    builder would reject before laying any geometry (builder.fits) is infeasible too."""
     plan, broken = decode(genome, pf, symmetry)
     if plan is None:
         return None, broken
+    if style and pf.grammar >= 2:
+        from . import builder
+        why = builder.fits(plan, pf, style)
+        if why:
+            return None, why
     s = P.stats(plan)
     values = descriptor_values(plan, s)
     fit, parts = playability(plan, s)
     traits, zs = {}, {}
     if target:
         from . import families, raster
-        traits = raster.plan_traits(plan, pf, s)
+        traits = raster.plan_traits(plan, pf, s, style or "corridors")
         like, zs = families.resemblance(traits, target)
         parts["graph_score"] = fit
         parts["resemblance"] = like
@@ -252,13 +266,13 @@ def evaluate(genome: Genome, pf: P.Profile, symmetry: str, axes: tuple, target: 
 
 
 def _evaluate_job(job):
-    genome, pf, symmetry, axes, target = job
-    return evaluate(genome, pf, symmetry, axes, target)
+    genome, pf, symmetry, axes, target, style = job
+    return evaluate(genome, pf, symmetry, axes, target, style)
 
 
 def run(pf: P.Profile, symmetry: str, iterations: int, seed: int = 1, axes: tuple = DEFAULT_AXES,
         initial: int = 200, game_seeds: int = 200, log=None, target: dict | None = None,
-        jobs: int = 1, batch: int = 64) -> tuple[dict, dict]:
+        jobs: int = 1, batch: int = 64, style: str | None = None) -> tuple[dict, dict]:
     """Returns (archive cell -> Elite, run counters). Offspring are made in batches from the
     archive as it stood before the batch and inserted in order, so the result depends on the
     seed and the batch size, never on the number of processes."""
@@ -271,7 +285,7 @@ def run(pf: P.Profile, symmetry: str, iterations: int, seed: int = 1, axes: tupl
         pool = ProcessPoolExecutor(max_workers=jobs)
 
     def offer_all(genomes):
-        work = [(g, pf, symmetry, axes, target) for g in genomes]
+        work = [(g, pf, symmetry, axes, target, style) for g in genomes]
         results = pool.map(_evaluate_job, work, chunksize=4) if pool else map(_evaluate_job, work)
         for elite, broken in results:
             counters["evaluations"] += 1

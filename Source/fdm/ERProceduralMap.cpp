@@ -128,7 +128,7 @@ static bool BuildLevel(const FERProceduralConfig& C, const FERBlockRoomConfig& B
 }
 bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
-    // One match seed in three is planned when the template asks for it; the rest keep their family.
+    // Every match seed is planned when the template asks for it.
     // Before the reflection pass: a planned layout pairs itself by half-turn.
     if(const auto* T=C.TemplateAsset.Get())
         if(PlannedSeed(*T,T->SizingTeamSize>0 ? T->CompositionSeed:C.Seed))return BuildPlanned(C,Out,Cells);
@@ -261,6 +261,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
     if(C.TemplateAsset && C.ExpectedTeamSize>0)
     {
         TStrongObjectPtr<UERMapTemplate> Recipe(DuplicateObject<UERMapTemplate>(C.TemplateAsset,GetTransientPackage()));
+        Recipe->PlannedElite=C.TemplateAsset->PlannedElite;
         // Bounded deterministic composition retries, with unchanged requested
         // seed and cosmetic stream. Every peer selects the same accepted plan.
         const int32 Attempts=C.TemplateAsset->Archetype==EERMapArchetype::MiddleEasternAlleys ? 1024:16;

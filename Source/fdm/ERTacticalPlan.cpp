@@ -617,14 +617,16 @@ FERPlanProfile ERTacticalPlan::ProfileFor(EERMapArchetype Archetype,int32 Expect
     return P;
 }
 
-bool ERTacticalPlan::Generate(int32 Seed,const FERPlanProfile& Pf,EERTemplateSymmetry Symmetry,FERTacticalPlan& Out)
+namespace
 {
-    if(Symmetry!=EERTemplateSymmetry::HalfTurn && Symmetry!=EERTemplateSymmetry::Mirror)return false;
+// The alpha half Generate accepts for a seed, with the rules it applied and the attempt.
+bool GenerateHalf(int32 Seed,const FERPlanProfile& Pf,EERTemplateSymmetry Symmetry,FERTacticalPlan& Out,TArray<FName>& Applied,int32& OutAttempt)
+{
     const auto& All=RulesFor(Pf);
     for(int32 Attempt=0;Attempt<Pf.Attempts;++Attempt)
     {
         FPlanRng R(HashCombine(HashCombine(uint32(Seed),0x504c414eu),uint32(Attempt)));
-        FERTacticalPlan Half=Axiom(Pf,Symmetry,R);TArray<FName> Applied;
+        FERTacticalPlan Half=Axiom(Pf,Symmetry,R);Applied.Reset();
         const int32 Target=Pf.MinRewrites+R.Below(Pf.MaxRewrites-Pf.MinRewrites+1);
         for(int32 Try=0;Try<Target*6 && Applied.Num()<Target;++Try)
         {
@@ -640,12 +642,48 @@ bool ERTacticalPlan::Generate(int32 Seed,const FERPlanProfile& Pf,EERTemplateSym
         if(Applied.Num()<Pf.MinRewrites)continue;
         FERTacticalPlan Whole=Mirror(Half);Finish(Whole,Pf);
         if(!Check(Whole,Pf,true).IsEmpty())continue;
-        Whole.Seed=Seed;Whole.Attempt=Attempt;Whole.Rules=MoveTemp(Applied);
-        Whole.Signature=Signature(Whole);
-        Out=MoveTemp(Whole);
+        Out=MoveTemp(Half);OutAttempt=Attempt;
         return true;
     }
     return false;
+}
+}
+
+bool ERTacticalPlan::Generate(int32 Seed,const FERPlanProfile& Pf,EERTemplateSymmetry Symmetry,FERTacticalPlan& Out)
+{
+    if(Symmetry!=EERTemplateSymmetry::HalfTurn && Symmetry!=EERTemplateSymmetry::Mirror)return false;
+    FERTacticalPlan Half;TArray<FName> Applied;int32 Attempt=0;
+    if(!GenerateHalf(Seed,Pf,Symmetry,Half,Applied,Attempt))return false;
+    FERTacticalPlan Whole=Mirror(Half);Finish(Whole,Pf);
+    Whole.Seed=Seed;Whole.Attempt=Attempt;Whole.Rules=MoveTemp(Applied);
+    Whole.Signature=Signature(Whole);
+    Out=MoveTemp(Whole);
+    return true;
+}
+
+bool ERTacticalPlan::Decode(const FERPlanGenome& Genome,const FERPlanProfile& Pf,EERTemplateSymmetry Symmetry,FERTacticalPlan& Out)
+{
+    if(Symmetry!=EERTemplateSymmetry::HalfTurn && Symmetry!=EERTemplateSymmetry::Mirror)return false;
+    const auto& All=RulesFor(Pf);
+    FERTacticalPlan Half;TArray<FName> Applied;int32 Attempt=0;
+    if(Genome.GameSeed>=0){if(!GenerateHalf(Genome.GameSeed,Pf,Symmetry,Half,Applied,Attempt))return false;}
+    else{FPlanRng R(Genome.Axiom);Half=Axiom(Pf,Symmetry,R);}
+    for(const auto& Gene:Genome.Genes)
+    {
+        const FRule* Rule=All.FindByPredicate([&](const FRule& X){return Gene.Key==FName(X.Name);});
+        if(!Rule)return false;
+        FERTacticalPlan Next=Half;FPlanRng R(Gene.Value);
+        if(!Rule->Apply(Next,Pf,R))continue;
+        FERTacticalPlan Whole=Mirror(Next);Finish(Whole,Pf);
+        if(!Check(Whole,Pf,false).IsEmpty())continue;
+        Half=MoveTemp(Next);Applied.Add(Gene.Key);
+    }
+    FERTacticalPlan Whole=Mirror(Half);Finish(Whole,Pf);
+    if(!Check(Whole,Pf,true).IsEmpty())return false;
+    Whole.Seed=FMath::Max(Genome.GameSeed,0);Whole.Attempt=Attempt;Whole.Rules=MoveTemp(Applied);
+    Whole.Signature=Signature(Whole);
+    Out=MoveTemp(Whole);
+    return true;
 }
 
 FString ERTacticalPlan::Validate(const FERTacticalPlan& Plan,const FERPlanProfile& Profile){return Check(Plan,Profile,true);}

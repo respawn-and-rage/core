@@ -1,6 +1,7 @@
 #include "ERProceduralMap.h"
 #include "ERLayoutSolids.h"
 #include "ERTacticalPlan.h"
+#include "ERPlanArchive.h"
 #include "Algo/Reverse.h"
 
 // The Planned family, shared by every template but the legacy assembly, each with its own theme and
@@ -20,8 +21,9 @@ constexpr double ShopMinLen=400,ShopMinDepth=400,ShopMaxDepth=1000,YardMaxDepth=
 // Alcoves that open a thin block off a way (BlockShops).
 constexpr double AlcoveMinLen=100,AlcoveMinDepth=50;
 // Fields: outcrop side, the rock ring kept around a base court, and the outcrop lattices from the
-// sparsest: a small arena that holds too much ground at its smallest pitch takes a denser one.
-constexpr double FieldRockSide=340,FieldRings[]={400,800,1200,1600},FieldLattices[]={900,700,550,450,380,320,280};
+// sparsest: a small arena that holds too much ground at its smallest pitch takes a denser one. The
+// sparsest is still 5.5 m: a field with fewer fins lets the middle see into the base courts.
+constexpr double FieldRockSide=340,FieldRings[]={400,800,1200,1600},FieldLattices[]={550,450,380,320,280};
 // Fields: the outline is an ellipse through the envelope, or a squarer superellipse when a small
 // arena cannot hold the budget inside an ellipse, FieldEdge clear of the open ground and at most
 // FieldOutlineAspect long, drawn in FieldSteps rock steps per
@@ -542,7 +544,7 @@ void Outcrops(FVector2D Min,FVector2D Max,double Lattice,TVisit Visit)
 
 // Fields: the shape the budget solve picks: the outline's power, the ring's reach round a base
 // court and the outcrop lattice.
-struct FFieldShape{double Power=2,Ring=400,Lattice=900;};
+struct FFieldShape{double Power=2,Ring=400,Lattice=550;};
 
 // Fields: where a point lies against the outline, 1 on it.
 double FieldOutline(FVector2D P,double HX,double HY,double Power)
@@ -610,7 +612,7 @@ bool ERProcedural::PlannedArchetype(EERMapArchetype Archetype)
 
 bool ERProcedural::PlannedSeed(const UERMapTemplate& T,int32 MatchSeed)
 {
-    return T.PlannedFamily && PlannedArchetype(T.Archetype) && !T.ReflectionBuild && uint32(MatchSeed)%3u==2u;
+    return T.PlannedFamily && PlannedArchetype(T.Archetype) && !T.ReflectionBuild;
 }
 
 FERUrbanTownRecipe ERProcedural::PlannedKit(const UERMapTemplate& T)
@@ -631,9 +633,10 @@ bool ERProcedural::PlannedConforms(const FERProceduralLayout& L,EERMapArchetype 
     return true;
 }
 
-// A plan whose budget does not fit the arena is replaced by another plan of the same seed, up to
-// PlanTries: the pitch solve rejects it before any geometry exists, so a try costs little, and a
-// seed whose own plan builds keeps exactly that plan.
+// The plan comes from the map lab's archive (ERPlanArchive) for the template's family and team
+// size: the seed picks an elite, and a plan whose budget does not fit the arena is replaced by the
+// next elite, up to PlanTries; the pitch solve rejects it before any geometry exists, so a try
+// costs little. Without an archive at that size, the grammar draws the plan from the seed itself.
 bool ERProcedural::BuildPlanned(const FERProceduralConfig& C,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
     constexpr int32 PlanTries=4;
@@ -649,8 +652,22 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
     const auto Profile=ERTacticalPlan::ProfileFor(Archetype,Team,ERTacticalPlan::PlannedGrammar);
     FERTacticalPlan Plan;FERPlanEmbedding Routes;
     auto Reject=[&](const TCHAR* Why){UE_LOG(LogTemp,Log,TEXT("ER_PLANNED_REJECT template=%s seed=%d try=%d team=%d reason=%s"),*T->TemplateId,C.Seed,PlanTry,Team,Why);return false;};
-    const int32 PlanSeed=PlanTry==0 ? C.Seed:int32(HashCombine(uint32(C.Seed),0x504c5452u+uint32(PlanTry)));
-    if(!ERTacticalPlan::Generate(PlanSeed,Profile,EERTemplateSymmetry::HalfTurn,Plan))return Reject(TEXT("plan"));
+    const auto Elites=ERPlanArchive::Elites(ERPlanArchive::FamilyFor(Archetype),Team);
+    if(!Elites.IsEmpty())
+    {
+        // A forced elite (the Archive test) gets no second try.
+        if(T->PlannedElite!=INDEX_NONE && PlanTry>0)return false;
+        const int32 Index=T->PlannedElite!=INDEX_NONE ? T->PlannedElite:ERPlanArchive::Pick(Elites.Num(),C.Seed,PlanTry);
+        if(!Elites.IsValidIndex(Index))return Reject(TEXT("elite"));
+        if(!ERTacticalPlan::Decode(ERPlanArchive::Genome(Elites[Index]),Profile,EERTemplateSymmetry::HalfTurn,Plan) || Plan.Signature!=Elites[Index].Signature)
+            return Reject(TEXT("elite decode"));
+        Plan.Seed=C.Seed;Plan.Elite=Index;
+    }
+    else
+    {
+        const int32 PlanSeed=PlanTry==0 ? C.Seed:int32(HashCombine(uint32(C.Seed),0x504c5452u+uint32(PlanTry)));
+        if(!ERTacticalPlan::Generate(PlanSeed,Profile,EERTemplateSymmetry::HalfTurn,Plan))return Reject(TEXT("plan"));
+    }
     if(!ERTacticalPlan::Embed(Plan,Routes))return Reject(TEXT("embedding"));
     const FPlannedStyle Style=StyleFor(Archetype);
     const float Street=R.StreetWidth*Style.WayScale;

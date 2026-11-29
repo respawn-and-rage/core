@@ -56,6 +56,7 @@ struct FERTacticalPlan
     TArray<FERPlanEdge> Edges;
     EERTemplateSymmetry Symmetry=EERTemplateSymmetry::HalfTurn;
     int32 Seed=0,Attempt=0;
+    int32 Elite=INDEX_NONE; // Index in its ERPlanArchive family and size, when the archive gave it.
     uint32 Signature=0;
     TArray<FName> Rules; // Rewrites applied, in order.
     int32 Find(int32 Col,int32 Row,EERPlanLevel Level=EERPlanLevel::Ground) const;
@@ -65,6 +66,15 @@ struct FERTacticalPlan
     bool OnGround(const FERPlanEdge& Edge) const;
     // The symmetric twin of an edge: same kind between the mates of its ends.
     int32 MateEdge(int32 Edge) const;
+};
+// A plan as the map lab's MAP-Elites archive keeps it (scripts/maplab/elites.py, ERPlanArchive):
+// the alpha half Generate makes for GameSeed, or the axiom drawn from Axiom when GameSeed is
+// negative, then each gene's rule applied with a stream of its own seed under the same rules.
+struct FERPlanGenome
+{
+    int32 GameSeed=INDEX_NONE;
+    uint32 Axiom=0;
+    TArray<TPair<FName,uint32>> Genes;
 };
 // Ground edges routed along grid lines: a straight run or one bend, no two sharing a point or a
 // unit segment except their own end nodes, mates routed as mates. Cells of raised nodes stay solid.
@@ -104,6 +114,8 @@ namespace ERTacticalPlan
     FERPlanProfile ProfileFor(EERMapArchetype Archetype,int32 ExpectedTeamSize,int32 Grammar=1);
     // Deterministic from the seed; false when every bounded attempt failed the rules.
     bool Generate(int32 Seed,const FERPlanProfile& Profile,EERTemplateSymmetry Symmetry,FERTacticalPlan& Out);
+    // The plan a genome stands for; false when it breaks a hard rule or names an unknown rule.
+    bool Decode(const FERPlanGenome& Genome,const FERPlanProfile& Profile,EERTemplateSymmetry Symmetry,FERTacticalPlan& Out);
     // Empty when the plan meets every hard rule, else the first broken rule.
     FString Validate(const FERTacticalPlan& Plan,const FERPlanProfile& Profile);
     bool Embed(const FERTacticalPlan& Plan,FERPlanEmbedding& Out);

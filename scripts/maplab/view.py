@@ -67,11 +67,11 @@ def plan_svg(p: P.Plan, rows: int, cols: int, unit: int = 20) -> str:
     return "".join(out)
 
 
-def radar_png(p: P.Plan, pf: P.Profile, size: int = 150) -> str:
+def radar_png(p: P.Plan, pf: P.Profile, size: int = 150, style: str = "corridors") -> str:
     """The plan as the lab measures it, coloured like a radar: floor grey on a dark surround."""
     from PIL import Image, ImageDraw
     from . import raster
-    r = raster.PlanRaster(p, pf, size)
+    r = raster.PlanRaster(p, pf, size, style=style)
     img = Image.new("RGB", r.mask.size, (20, 21, 24))
     floor = Image.new("RGB", r.mask.size, (128, 134, 142))
     img.paste(floor, (0, 0), r.mask)
@@ -184,7 +184,7 @@ def archive_html(doc: dict) -> str:
                 worst = max(e.get("zscores", {}).items(), key=lambda kv: abs(kv[1]), default=None)
                 extra = (f"<div class='meta'>like family {like:.2f}"
                          + (f" · worst {html.escape(worst[0])} {worst[1]:+.1f}σ" if worst else "") + "</div>") if like is not None else ""
-                out.append("<td><div class='pair'>" + plan_svg(p, rows, cols) + radar_png(p, pf) + "</div>" +
+                out.append("<td><div class='pair'>" + plan_svg(p, rows, cols) + radar_png(p, pf, style=doc.get("style", "corridors")) + "</div>" +
                            f"<div class='meta'><span class='fit'>{e['fitness']:.2f}</span> · {s['direct_m']:.0f} m · "
                            f"lat {s['lateral_ratio']:.2f} · {e['parts']['routes_within_bound']} routes</div>" + extra +
                            f"<div class='meta'>{html.escape(' '.join(r[:5] for r in p.rules))}</div></td>")

@@ -8,6 +8,8 @@
   python3 scripts/map-lab.py radars                      # traits of the reference radars
   python3 scripts/map-lab.py families                    # families of references, templates among them
   python3 scripts/map-lab.py calibrate                   # lab drawings against the layouts the Planned test built
+  python3 scripts/map-lab.py evolve --template Village --team 1-16   # every size of one family
+  python3 scripts/map-lab.py export                      # the archives the game plays (ERPlanArchiveData.inl)
 
 Output lands in Saved/Testing/MapLab/<profile>-<symmetry>/. See docs/TACTICAL_PLAN.md#map-lab.
 """
@@ -28,11 +30,12 @@ sys.path.insert(0, HERE)
 
 from maplab import elites as E  # noqa: E402
 from maplab import plan as P  # noqa: E402
+from maplab import raster as R  # noqa: E402
 from maplab import view as V  # noqa: E402
 
 PLANS_DIR = os.path.join(CORE, "Saved", "Testing", "TacticalPlans")
 LAB_DIR = os.path.join(CORE, "Saved", "Testing", "MapLab")
-ARCHIVE_VERSION = 1
+ARCHIVE_VERSION = 2
 REFERENCES = os.path.join(HERE, "maplab", "references.json")
 RADAR_DIR = os.path.join(CORE, "Saved", "References", "Radars")
 RADAR_OUT = os.path.join(LAB_DIR, "references")
@@ -95,8 +98,10 @@ def cmd_parity(args) -> int:
     return 0 if bad == 0 and rejected == 0 else 1
 
 
-def baseline(pf: P.Profile, symmetry: str, seeds: int, axes: tuple, target: dict | None = None) -> dict:
-    """Where the game's own seed generator lands in the descriptor grid."""
+def baseline(pf: P.Profile, symmetry: str, seeds: int, axes: tuple, target: dict | None = None,
+             style: str | None = None) -> dict:
+    """Where the game's own seed generator lands in the descriptor grid, over the seeds whose plan
+    the builder can lay."""
     best: dict[tuple, float] = {}
     for seed in range(seeds):
         p = P.generate(seed, pf, symmetry)
@@ -104,7 +109,10 @@ def baseline(pf: P.Profile, symmetry: str, seeds: int, axes: tuple, target: dict
             continue
         s = P.stats(p)
         cell = E.cell_of(E.descriptor_values(p, s), axes)
-        fit = E.evaluate(E.Genome(0, [], seed), pf, symmetry, axes, target)[0].fitness
+        elite = E.evaluate(E.Genome(0, [], seed), pf, symmetry, axes, target, style)[0]
+        if elite is None:
+            continue
+        fit = elite.fitness
         best[cell] = max(best.get(cell, 0.0), fit)
     return {"seeds": seeds, "cells": len(best), "mean_best": sum(best.values()) / max(1, len(best)),
             "best": {",".join(map(str, c)): round(v, 4) for c, v in sorted(best.items())}}
@@ -116,11 +124,26 @@ def lab_template(name: str) -> str:
     return merged[name]["into"] if name in merged else name
 
 
+def team_list(text: str) -> list[int]:
+    """'3', '1,2,8' or '1-16'."""
+    out = []
+    for part in str(text).split(","):
+        lo, _, hi = part.partition("-")
+        out += list(range(int(lo), int(hi or lo) + 1))
+    return out
+
+
 def cmd_evolve(args) -> int:
+    for team in team_list(args.team):
+        evolve_one(args, team)
+    return 0
+
+
+def evolve_one(args, team: int) -> int:
     template = lab_template(args.template)
     if template != args.template:
         print(f"{args.template} is merged into {template} in the lab")
-    pf = P.profile_for(template, args.team, args.grammar)
+    pf = P.profile_for(template, team, args.grammar)
     axes = tuple(args.axes.split(","))
     name = f"{pf.name}-{args.symmetry}" + (f"-g{args.grammar}" if args.grammar > 1 else "")
     if args.resemblance_weight != E.RESEMBLANCE_WEIGHT:
@@ -143,10 +166,11 @@ def cmd_evolve(args) -> int:
         else:
             print("  no reference family: run `radars` and `families` first, or pass --no-resemblance")
     start = time.time()
+    style = R.STYLE.get(template, "corridors")
     archive, counters = E.run(pf, args.symmetry, args.iterations, args.seed, axes,
-                               game_seeds=args.baseline_seeds, log=print, target=target, jobs=args.jobs)
+                               game_seeds=args.baseline_seeds, log=print, target=target, jobs=args.jobs, style=style)
     counters["seconds"] = time.time() - start
-    base = baseline(pf, args.symmetry, args.baseline_seeds, axes, target) if args.baseline_seeds else {}
+    base = baseline(pf, args.symmetry, args.baseline_seeds, axes, target, style) if args.baseline_seeds else {}
     if base:
         # Cells the game's seeds reach where they still beat the archive: the search missed them.
         base["better_than_archive"] = sorted(k for k, v in base["best"].items()
@@ -160,12 +184,13 @@ def cmd_evolve(args) -> int:
         elites.append({
             "cell": list(cell), "fitness": round(e.fitness, 4), "parts": {k: round(v, 4) for k, v in e.parts.items()},
             "values": {k: round(v, 4) for k, v in e.values.items()}, "stats": stats,
-            "genome": e.genome.to_dict(), "plan": e.plan.to_json(pf),
+            "genome": e.genome.to_dict(), "replay": e.plan.replay.to_dict(), "plan": e.plan.to_json(pf),
             "traits": {k: round(v, 4) for k, v in e.traits.items()},
             "zscores": {k: round(v, 2) for k, v in e.zscores.items()},
         })
     doc = {
-        "version": ARCHIVE_VERSION, "template": template, "team_size": args.team, "symmetry": args.symmetry,
+        "version": ARCHIVE_VERSION, "template": template, "team_size": team, "symmetry": args.symmetry,
+        "style": style,
         "profile": pf.to_dict(), "axes": list(axes),
         "descriptors": {a: {"edges": list(E.DESCRIPTORS[a][0]), "label": E.DESCRIPTORS[a][1]} for a in axes},
         "search": {"iterations": args.iterations, "seed": args.seed},
@@ -258,52 +283,133 @@ def cmd_families(args) -> int:
 
 def cmd_calibrate(args) -> int:
     """The lab's drawing of a plan against the layout the Planned builder made of it, from the
-    drawing data the `Planned` test writes, and the builder's column pitch per team size."""
+    drawing data the `Planned` test writes, per builder style: trait gaps, the builder's column
+    pitch per team size and the shop band that best matches the builds."""
     import glob
     import re
     import statistics as st
     from maplab import raster as R
     from maplab import families as F
     keys = list(F.RESEMBLANCE) + ["aspect"]
-    diffs, pitch, pairs, shops = {k: [] for k in keys}, {}, 0, {}
-    for path in sorted(glob.glob(os.path.join(PLANS_DIR, "planned-*-*v*-seed*.json"))):
+    ids = {"town": "Town", "alleys": "Alleys", "ruins": "Ruins", "central_building": "CentralBuilding",
+           "village": "Village", "fire_training": "FireTraining", "rocky": "Rocky"}
+    diffs, pitch, shops, pairs = {}, {}, {}, 0
+    for path in sorted(glob.glob(os.path.join(args.dir or PLANS_DIR, "planned-*-*v*-seed*.json"))):
         m = re.search(r"planned-(\w+)-(\d+)v\d+-seed(\d+)", path)
         d = json.load(open(path))
         pj = d.get("plan", {})
-        if pj.get("grammar") != 2 or (args.template and m[1] != args.template):
+        if pj.get("grammar") != 2 or (args.template and m[1] != args.template) or m[1] not in ids:
             continue
-        team = int(m[2])
+        team, style = int(m[2]), R.STYLE[ids[m[1]]]
         pf = P.profile_for("Town", team, 2)
         p = P.generate(pj["seed"], pf, P.HALF_TURN)
         if p is None or f"{p.signature:08x}" != pj["signature"]:
             print(f"  {os.path.basename(path)}: the lab does not make this plan")
             continue
         cols = max(1, max(abs(n.col) for n in p.nodes))
-        pitch.setdefault(team, []).append(d["arena"][0] / 100 / (2 * cols + 1))
-        lab = R.plan_traits(p, pf, P.stats(p))
+        pitch.setdefault(style, {}).setdefault(team, []).append(d["arena"][0] / 100 / (2 * cols + 1))
+        lab = R.plan_traits(p, pf, P.stats(p), style)
         mask, t, ct = R.realized_mask(d)
         real = R.shape_traits(mask)
-        shops.setdefault(team, []).append((p, pf, real))
+        shops.setdefault(style, {}).setdefault(team, []).append((p, pf, real))
         real["spawn_span_rel"] = math.dist(t, ct) / math.sqrt(real["_area"])
         for k in keys:
             if k in lab and k in real:
-                diffs[k].append((lab[k], real[k]))
+                diffs.setdefault(style, {k: [] for k in keys})[k].append((lab[k], real[k]))
         pairs += 1
     print(f"ER_MAP_LAB_CALIBRATE layouts={pairs}")
-    for k, v in diffs.items():
-        if v:
-            print(f"  {k:18s} lab {st.median(a for a, _ in v):7.3f}  built {st.median(b for _, b in v):7.3f}  "
-                  f"mean |lab-built| {sum(abs(a - b) for a, b in v) / len(v):6.3f}")
-    print("  column pitch m: " + ", ".join(f"{t}: {st.median(v):.1f}" for t, v in sorted(pitch.items())))
-    # The shop band depth whose enclosed and walkable shares come closest to the builds.
-    fit = {}
-    for team, v in sorted(shops.items()):
-        def miss(depth):
-            lab = [R.shape_traits(R.PlanRaster(p, pf, shop_m=depth).mask) for p, pf, _ in v]
-            return sum(abs(st.median(x[k] for x in lab) - st.median(r[k] for _, _, r in v))
-                       for k in ("block_share", "walk_share_bbox"))
-        fit[team] = min(range(0, 11), key=miss)
-    print("  shop band m: " + ", ".join(f"{t}: {d:.1f}" for t, d in fit.items()))
+    for style in diffs:
+        print(f" {style}")
+        for k, v in diffs[style].items():
+            if v:
+                print(f"  {k:18s} lab {st.median(a for a, _ in v):7.3f}  built {st.median(b for _, b in v):7.3f}  "
+                      f"mean |lab-built| {sum(abs(a - b) for a, b in v) / len(v):6.3f}")
+        print("  column pitch m: " + ", ".join(f"{t}: {st.median(v):.1f}" for t, v in sorted(pitch[style].items())))
+        if style == "open":
+            continue
+        # The shop band depth whose enclosed and walkable shares come closest to the builds.
+        fit = {}
+        for team, v in sorted(shops[style].items()):
+            def miss(depth):
+                lab = [R.shape_traits(R.PlanRaster(p, pf, shop_m=depth, style=style).mask) for p, pf, _ in v]
+                return sum(abs(st.median(x[k] for x in lab) - st.median(r[k] for _, _, r in v))
+                           for k in ("block_share", "walk_share_bbox"))
+            fit[team] = min(range(0, 21), key=miss)
+        print("  shop band m: " + ", ".join(f"{t}: {d:.1f}" for t, d in fit.items()))
+    return 0
+
+
+# The lab template whose archive each builder family plays (ERPlanArchive::FamilyFor), and the
+# family's order in EERPlanFamily.
+FAMILY_TEMPLATE = {"corridors": "Town", "yards": "Village", "open": "Rocky"}
+FAMILY_ENUM = {"corridors": "Corridors", "yards": "Yards", "open": "Open"}
+ARCHIVE_INL = os.path.join(CORE, "Source", "fdm", "ERPlanArchiveData.inl")
+ARCHIVE_BUILT = os.path.join(LAB_DIR, "archive-built*.csv")
+
+
+def cmd_export(args) -> int:
+    """The archives the game plays, as ERPlanArchiveData.inl: per family and team size, the best
+    `--per-archive` elites by score; with the Archive test's tables (archive-built*.csv), only those
+    it built on every template of their family."""
+    import glob
+    # Per elite, the templates of its family that built it; any failure drops it.
+    failed, built, tested = set(), {}, 0
+    for table in sorted(glob.glob(args.built)) if args.built else []:
+        for row in csv.DictReader(open(table)):
+            tested += 1
+            key = (row["family"], int(row["team"]), row["signature"])
+            if row["built"] != "1" or row["conforms"] != "1":
+                failed.add(key)
+            else:
+                built.setdefault(key, set()).add(row["template"])
+    family_templates = {}
+    for key, ts in built.items():
+        family_templates.setdefault(key[0], set()).update(ts)
+    names = [name for name, _, _ in P.RULES_V2]
+    genes, elites, dropped, missing = [], [], 0, []
+    for family, template in FAMILY_TEMPLATE.items():
+        for team in range(1, 17):
+            path = os.path.join(LAB_DIR, f"{template}-{team}v{team}-half_turn-g2", "archive.json")
+            if not os.path.exists(path):
+                missing.append(f"{template} {team}v{team}")
+                continue
+            doc = json.load(open(path))
+            if doc.get("version") != ARCHIVE_VERSION or doc.get("style") != family:
+                missing.append(f"{template} {team}v{team} (old archive)")
+                continue
+            kept = []
+            for e in sorted(doc["elites"], key=lambda e: -e["fitness"]):
+                key = (family, team, e["plan"]["signature"])
+                # With tables, only an elite every template of its family built: an untested one stays out.
+                if key in failed or (tested and built.get(key, set()) != family_templates.get(family, set())):
+                    dropped += 1
+                    continue
+                kept.append(e)
+            # Archive order: by descriptor cell, so a re-export with the same elites keeps every index.
+            for e in sorted(kept[: args.per_archive], key=lambda e: e["cell"]):
+                r = e["replay"]
+                first = len(genes)
+                genes += [(names.index(rule), seed) for rule, seed in r["genes"]]
+                elites.append((family, team, int(e["plan"]["signature"], 16),
+                               -1 if r["game_seed"] is None else r["game_seed"], r["axiom"], first, len(r["genes"])))
+    if not elites:
+        print("no archives to export: run `evolve` first")
+        return 1
+    lines = ["// Generated by scripts/map-lab.py export. Do not edit.",
+             "const TCHAR* const ArchiveRules[]={" + ",".join(f'TEXT("{n}")' for n in names) + "};",
+             "const FGene ArchiveGenes[]={"]
+    lines += [f"{{{i},{seed}u}}," for i, seed in (genes or [(0, 0)])]
+    lines.append("};")
+    lines.append("const FERPlanElite ArchiveElites[]={")
+    for family, team, sig, game_seed, axiom, first, n in elites:
+        lines.append(f"{{EERPlanFamily::{FAMILY_ENUM[family]},{team},0x{sig:08x}u,{game_seed},{axiom}u,{first},{n}}},")
+    lines.append("};")
+    with open(args.out, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    print(f"ER_MAP_LAB_EXPORT elites={len(elites)} genes={len(genes)} tested_builds={tested} dropped={dropped} missing={len(missing)}")
+    for m in missing:
+        print(f"  missing {m}")
+    print(f"  {os.path.relpath(args.out, CORE)}")
     return 0
 
 
@@ -325,7 +431,7 @@ def main() -> int:
     a.set_defaults(fn=cmd_parity)
     a = sub.add_parser("evolve", help="MAP-Elites archive and HTML view for one template, size and symmetry")
     a.add_argument("--template", default="Town")
-    a.add_argument("--team", type=int, default=3)
+    a.add_argument("--team", default="3", help="team size, list (1,2,8) or range (1-16)")
     a.add_argument("--symmetry", choices=[P.HALF_TURN, P.MIRROR], default=P.HALF_TURN)
     a.add_argument("--iterations", type=int, default=6000)
     a.add_argument("--seed", type=int, default=1, help="search seed; the archive is deterministic from it")
@@ -347,8 +453,14 @@ def main() -> int:
     a.add_argument("--k", type=int, default=6, help="number of families")
     a.set_defaults(fn=cmd_families)
     a = sub.add_parser("calibrate", help="lab drawings of plans against the layouts the Planned test built")
-    a.add_argument("--template", default="", help="town, alleys or ruins; default all")
+    a.add_argument("--template", default="", help="file id of one template (town, village, rocky...); default all")
+    a.add_argument("--dir", default="", help="folder of the Planned test's drawings; default Saved/Testing/TacticalPlans")
     a.set_defaults(fn=cmd_calibrate)
+    a = sub.add_parser("export", help="write the archives the game plays to Source/fdm/ERPlanArchiveData.inl")
+    a.add_argument("--per-archive", type=int, default=32, help="best elites kept per family and team size")
+    a.add_argument("--built", default=ARCHIVE_BUILT, help="the Archive test's tables (a glob); elites they could not build are left out; '' keeps all")
+    a.add_argument("--out", default=ARCHIVE_INL)
+    a.set_defaults(fn=cmd_export)
     a = sub.add_parser("view", help="rewrite index.html from an archive.json")
     a.add_argument("archive")
     a.set_defaults(fn=cmd_view)

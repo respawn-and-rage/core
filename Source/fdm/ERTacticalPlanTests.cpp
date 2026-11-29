@@ -1,4 +1,5 @@
 #include "ERTacticalPlan.h"
+#include "ERPlanArchive.h"
 #include "ERMapPlayability.h"
 #include "ERProceduralMap.h"
 #include "HAL/FileManager.h"
@@ -286,23 +287,24 @@ static FString PlannedTownDrawing(const FERProceduralLayout& L,const FERPlanProf
         *ERTacticalPlan::ToJson(L.TacticalPlan,Profile));
 }
 
-// Each generated template with the Planned family on: every planned match seed builds at
-// every size, within the area budget and the mandatory spawn screening that ERProcedural::Build
-// enforces, the same twice, and the realized ground still has the plan's independent ways. Other
-// seeds keep their family. -ERPlannedTemplates=town,alleys,ruins,central_building,village,fire_training,rocky,
+// Every generated template, each tested on a transient copy with the Planned family on.
+struct FPlannedCase{const TCHAR* Id;const TCHAR* Asset;};
+const FPlannedCase PlannedCases[]={{TEXT("town"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Town")},
+    {TEXT("alleys"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys")},
+    {TEXT("ruins"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Ruins")},
+    {TEXT("central_building"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_CentralBuilding")},
+    {TEXT("village"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Village")},
+    {TEXT("fire_training"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_FireTraining")},
+    {TEXT("rocky"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rocky")}};
+
+// Each generated template with the Planned family on: every match seed builds at every size from
+// the elite its seed picks, within the area budget and the mandatory spawn screening that
+// ERProcedural::Build enforces, the same twice, and the realized ground still has the plan's
+// independent ways. -ERPlannedTemplates=town,alleys,ruins,central_building,village,fire_training,rocky,
 // -ERPlannedSeeds=, -ERPlannedTeams=.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERTacticalPlanPlannedTest,"EclipseRecoil.Maps.TacticalPlan.Planned",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERTacticalPlanPlannedTest::RunTest(const FString&)
 {
-    // Every generated template, each on a transient copy with the Planned family on.
-    struct FCase{const TCHAR* Id;const TCHAR* Asset;};
-    static const FCase Cases[]={{TEXT("town"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Town")},
-        {TEXT("alleys"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys")},
-        {TEXT("ruins"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Ruins")},
-        {TEXT("central_building"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_CentralBuilding")},
-        {TEXT("village"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Village")},
-        {TEXT("fire_training"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_FireTraining")},
-        {TEXT("rocky"),TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rocky")}};
     FString Only;FParse::Value(FCommandLine::Get(),TEXT("ERPlannedTemplates="),Only,false);
     const int32 Seeds=IntegerFlag(TEXT("ERPlannedSeeds="),96);
     const auto Teams=IntegerList(TEXT("ERPlannedTeams="),TEXT("1,2,3,4,8,16"));
@@ -315,7 +317,7 @@ bool FERTacticalPlanPlannedTest::RunTest(const FString&)
     };
     const FString Directory=PlanDirectory();IFileManager::Get().MakeDirectory(*Directory,true);
     bool bSaved=true;
-    for(const FCase& Case:Cases)
+    for(const FPlannedCase& Case:PlannedCases)
     {
         if(!Only.IsEmpty() && !Only.Contains(Case.Id))continue;
         auto* Plain=LoadObject<UERMapTemplate>(nullptr,Case.Asset);
@@ -332,20 +334,6 @@ bool FERTacticalPlanPlannedTest::RunTest(const FString&)
             {
                 FERProceduralConfig C;C.TemplateAsset=Planned.Get();C.ExpectedTeamSize=Team;C.Seed=Seed;FERBlockRoomConfig B;
                 const FString Name=FString::Printf(TEXT("Planned %s %dv%d seed%d"),Case.Id,Team,Team,Seed);
-                if(Seed%3!=2)
-                {
-                    // The flag only takes one match seed in three: the others are exactly the template's own families.
-                    if(Seed<12)
-                    {
-                        FERProceduralLayout L,Was;
-                        const bool Ok=ERProcedural::Build(C,B,L);
-                        FERProceduralConfig Old=C;Old.TemplateAsset=Plain;
-                        const bool Before=ERProcedural::Build(Old,B,Was);
-                        TestEqual(*(Name+TEXT(": same build result as without the flag")),Ok,Before);
-                        if(Ok && Before)TestEqual(*(Name+TEXT(": same geometry as without the flag")),Fingerprint(L),Fingerprint(Was));
-                    }
-                    continue;
-                }
                 ++Tried;
                 FERProceduralLayout L;
                 if(!ERProcedural::Build(C,B,L)){AddError(Name+TEXT(" did not build"));Csv+=FString::Printf(TEXT("%d,%d,0\n"),Team,Seed);continue;}
@@ -378,10 +366,66 @@ bool FERTacticalPlanPlannedTest::RunTest(const FString&)
                     ERProcedural::PlayableAreaM2(L),ERProcedural::PlannedAreaM2(Team),L.FixedPieces.Num(),L.Panels.Num(),L.Ladders.Num(),
                     L.TacticalPlan.Signature,PlanStats.DisjointPaths,Real.DisjointPaths,Real.Upper,Fit.PlannedWays,Fit.RealizedWays,*Rules);
             }
-            UE_LOG(LogTemp,Display,TEXT("ER_PLANNED template=%s team=%d built=%d/%d distinct_plans=%d"),Case.Id,Team,Built,Tried,Signatures.Num());
+            UE_LOG(LogTemp,Display,TEXT("ER_PLANNED template=%s team=%d built=%d/%d distinct_plans=%d archive=%d"),Case.Id,Team,Built,Tried,Signatures.Num(),
+                ERPlanArchive::Elites(ERPlanArchive::FamilyFor(Archetype),Team).Num());
         }
         bSaved&=FFileHelper::SaveStringToFile(Csv,*(Directory/FString::Printf(TEXT("planned-%s.csv"),Case.Id)),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
     }
     return TestTrue(TEXT("planned tables saved"),bSaved);
+}
+// Every elite of the compiled archive (ERPlanArchive): it decodes to the plan the lab kept, and
+// every template of its family builds it at its team size through ERProcedural::Build, as a match
+// does, with the realized ground the plan's. Writes Saved/Testing/MapLab/archive-built.csv (with
+// the template filter in its name when there is one), which `map-lab.py export` reads to leave out
+// what did not build. -ERArchiveTemplates= (file ids, as
+// -ERPlannedTemplates), -ERArchiveTeams=, -ERArchiveDrawings (one drawing per build, for the lab).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERTacticalPlanArchiveTest,"EclipseRecoil.Maps.TacticalPlan.Archive",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERTacticalPlanArchiveTest::RunTest(const FString&)
+{
+    FString Only;FParse::Value(FCommandLine::Get(),TEXT("ERArchiveTemplates="),Only,false);
+    const auto Teams=IntegerList(TEXT("ERArchiveTeams="),TEXT("1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16"));
+    const bool Drawings=FParse::Param(FCommandLine::Get(),TEXT("ERArchiveDrawings"));
+    const FString Directory=FPaths::ProjectSavedDir()/TEXT("Testing/MapLab");
+    IFileManager::Get().MakeDirectory(*(Directory/TEXT("archive")),true);
+    FString Csv=TEXT("family,team,elite,signature,template,built,conforms\n");
+    int32 Total=0;
+    for(const FPlannedCase& Case:PlannedCases)
+    {
+        if(!Only.IsEmpty() && !Only.Contains(Case.Id))continue;
+        auto* Plain=LoadObject<UERMapTemplate>(nullptr,Case.Asset);
+        if(!TestNotNull(Case.Asset,Plain))continue;
+        TStrongObjectPtr<UERMapTemplate> Planned(DuplicateObject<UERMapTemplate>(Plain,GetTransientPackage()));
+        Planned->PlannedFamily=true;
+        const EERMapArchetype Archetype=Plain->Archetype;const EERPlanFamily Family=ERPlanArchive::FamilyFor(Archetype);
+        for(const int32 Team:Teams)
+        {
+            const auto Elites=ERPlanArchive::Elites(Family,Team);
+            const auto Profile=ERTacticalPlan::ProfileFor(Archetype,Team,ERTacticalPlan::PlannedGrammar);
+            int32 Built=0;
+            for(int32 Index=0;Index<Elites.Num();++Index)
+            {
+                const FString Name=FString::Printf(TEXT("Archive %s %dv%d elite%d"),Case.Id,Team,Team,Index);
+                FERTacticalPlan Plan;
+                if(!TestTrue(*(Name+TEXT(": decodes")),ERTacticalPlan::Decode(ERPlanArchive::Genome(Elites[Index]),Profile,EERTemplateSymmetry::HalfTurn,Plan)))continue;
+                TestEqual(*(Name+TEXT(": the lab's plan")),Plan.Signature,Elites[Index].Signature);
+                Planned->PlannedElite=Index;
+                // The seed follows the plan, not its index, so a re-export that moves the elite builds it alike.
+                FERProceduralConfig C;C.TemplateAsset=Planned.Get();C.ExpectedTeamSize=Team;C.Seed=int32(Elites[Index].Signature&0x7fffffffu);FERBlockRoomConfig B;
+                FERProceduralLayout L;
+                const bool Ok=ERProcedural::Build(C,B,L) && L.FeatureNames.Contains(TEXT("Planned")) && L.TacticalPlan.Signature==Elites[Index].Signature;
+                const bool Conforms=Ok && ERProcedural::PlannedConforms(L,Archetype,Team);
+                TestTrue(*(Name+TEXT(": builds")),Ok);
+                if(Ok)TestTrue(*(Name+TEXT(": realized ground is the plan")),Conforms);
+                Built+=Ok && Conforms;++Total;
+                Csv+=FString::Printf(TEXT("%s,%d,%d,%08x,%s,%d,%d\n"),ERPlanArchive::FamilyName(Family),Team,Index,Elites[Index].Signature,Case.Id,Ok ? 1:0,Conforms ? 1:0);
+                if(Ok && Drawings)FFileHelper::SaveStringToFile(PlannedTownDrawing(L,Profile),*(Directory/TEXT("archive")/FString::Printf(TEXT("planned-%s-%dv%d-seed%d.json"),Case.Id,Team,Team,Index)),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+            }
+            UE_LOG(LogTemp,Display,TEXT("ER_ARCHIVE template=%s team=%d built=%d/%d"),Case.Id,Team,Built,Elites.Num());
+        }
+    }
+    TestTrue(TEXT("archive holds elites"),Total>0);
+    // One table per template filter, so runs over different templates can go side by side.
+    const FString Table=Only.IsEmpty() ? FString(TEXT("archive-built.csv")):FString::Printf(TEXT("archive-built-%s.csv"),*Only.Replace(TEXT(","),TEXT("-")));
+    return TestTrue(TEXT("archive table saved"),FFileHelper::SaveStringToFile(Csv,*(Directory/Table),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
 }
 #endif
