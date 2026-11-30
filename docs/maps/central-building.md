@@ -5,10 +5,11 @@ Shared rules are in [MAPS.md](../MAPS.md).
 **Code:** `ERCircularCentralBuilding.cpp`, `ERCentralTerrain.cpp`, `ERMapSymmetry.cpp`,
 `ERCentralBuilding.cpp`, `ERIndustrialFence`.
 
-`UERMapTemplate::PlannedFamily` is on in the shipped template: every match seed is built from a tactical plan of the
-[plan archive](../TACTICAL_PLAN.md#archive) by the
-shared [Planned family](town.md#planned-family) builder instead, in its Yards district style, with this
-template's theme and the street area budget (`ERProcedural::PlannedAreaM2`). The families below are what the template builds with the flag off.
+`UERMapTemplate::PlannedFamily` is off in the shipped template, so every match seed plays the
+families below. With it on, the template plays a tactical plan of the
+[plan archive](../TACTICAL_PLAN.md#archive) through the shared
+[Planned family](town.md#planned-family) builder instead, in its Yards district style, with this template's theme and the
+street area budget (`ERProcedural::PlannedAreaM2`).
 
 The playable ground mirrors teams across Y=0. In seeded 3v3 and 4v4 play each consecutive aligned group of three unsigned match seeds produces one of each family in a shuffled order. Candidate selection and geometry retries keep the same family.
 

@@ -4,10 +4,11 @@ Shared rules are in [MAPS.md](../MAPS.md).
 
 **Code:** `ERAlleyDistrict.cpp`, `ERAlleyHouseModule.cpp`, `ERAlleyCover.cpp`, `ERAlleyUnderpass.cpp`, `ERAlleyDestruction`, `ERDustTown.cpp`.
 
-`UERMapTemplate::PlannedFamily` is on in the shipped template: every match seed is built from a tactical plan of the
-[plan archive](../TACTICAL_PLAN.md#archive) by the
-shared [Planned family](town.md#planned-family) builder instead, with this template's theme and the
-street area budget (`ERProcedural::PlannedAreaM2`). The families below are what the template builds with the flag off.
+`UERMapTemplate::PlannedFamily` is off in the shipped template, so every match seed plays the
+families below. With it on, the template plays a tactical plan of the
+[plan archive](../TACTICAL_PLAN.md#archive) through the shared
+[Planned family](town.md#planned-family) builder instead, with this template's theme and the
+street area budget (`ERProcedural::PlannedAreaM2`).
 
 Original seeded districts informed by a user minimap and *Making of Dust 2*. Generates 2–4 main
 approaches, winding streets, plazas, and 0–2 central walls with 2–4 arches. Separators have narrow firing slits below a walkable crown. Access is paired at the lateral

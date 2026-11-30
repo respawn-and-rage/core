@@ -20,8 +20,10 @@ the [archive](#archive) for its template's style and team size, takes the street
 it.
 `ERProcedural::PlannedKit` gives Town's street, alley and door
 widths and storey height, and the shared defaults elsewhere. `UERMapTemplate::PlannedFamily`
-defaults to `false`; `scripts/setup_planned_family.py` turns it on in all seven shipped templates.
-Tests of a template's own families build a transient copy with it off.
+defaults to `false` and is off in all seven shipped templates (`scripts/setup_planned_family_off.py`);
+`scripts/setup_planned_family.py` turns it on in all of them.
+Tests of a template's own families take the recipe with it off (`ERFamilyRecipe`), and the Planned
+tests a transient copy with it on.
 
 ## Plan
 

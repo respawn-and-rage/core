@@ -14,9 +14,9 @@ inline TArray<FString> ERMapTestTemplates()
     return {TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Rocky"),TEXT("Ruins")};
 }
 
-// The shipped templates play the Planned family (UERMapTemplate::PlannedFamily). Tests of what a
-// template builds by itself, its own families, take this transient copy with the flag off; it
-// lives for the rest of the run.
+// Tests of what a template builds by itself, its own families, take the recipe with
+// UERMapTemplate::PlannedFamily off: the shipped one when its flag is off, else a transient copy
+// with it off that lives for the rest of the run.
 inline UERMapTemplate* ERFamilyRecipe(UERMapTemplate* Shipped)
 {
     if(!Shipped || !Shipped->PlannedFamily)return Shipped;
