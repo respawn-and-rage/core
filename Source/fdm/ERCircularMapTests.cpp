@@ -449,7 +449,8 @@ bool FERTemplateMirrorTest::RunTest(const FString& Parameters)
     {
         const FString Path=FString::Printf(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_%s.DA_%s"),*Name,*Name);
         auto* Asset=LoadObject<UERMapTemplate>(nullptr,*Path);if(!TestNotNull(*Name,Asset))continue;
-        auto* T=DuplicateObject<UERMapTemplate>(Asset,GetTransientPackage());T->Symmetry=EERTemplateSymmetry::Mirror;
+        // The families' own reflection: Planned layouts always pair by half-turn.
+        auto* T=DuplicateObject<UERMapTemplate>(Asset,GetTransientPackage());T->Symmetry=EERTemplateSymmetry::Mirror;T->PlannedFamily=false;
         FERProceduralConfig C;C.TemplateAsset=T;C.ExpectedTeamSize=2;
         UWorld::InitializationValues Values;Values.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
         auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&Values);if(!World)return false;

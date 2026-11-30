@@ -63,8 +63,8 @@ new third-party assets are imported.
 
 `UERMapTemplate::PlannedFamily` replaces a template's own families with one drawn from a
 [tactical plan](../TACTICAL_PLAN.md); the same builder serves every generated template (see
-[District styles](#district-styles)). It is off in every
-shipped template; turning it on needs a versioned setup script and an `AERBlockRoom::Protocol` bump. With it on, every
+[District styles](#district-styles)). `scripts/setup_planned_family.py` turns it on in every
+shipped template (with `ERCellProtocol` 138); changing it again needs another versioned setup script and a protocol bump. With it on, every
 composition seed builds the Planned family from the elite it picks in the
 [plan archive](../TACTICAL_PLAN.md#archive).
 
@@ -109,7 +109,7 @@ opposing base and back along the plan.
 | --- | --- | --- |
 | Corridors | Town, Alleys, Ruins | Ways carved out of solid blocks two or three storeys high, 4 m of mass between unrelated ways, shops fronting them. |
 | Yards | Central Building, Village, Fire Training | Ways three quarters of the kit's width, kept apart by a 3 m wall. Every block is opened from the ways round it (`BlockShops`): a shop where it is deep enough, with a yard behind when deeper, an alcove that widens the way where it is thin, and shops reach back into any mass behind them. Only mass the envelope closes stays, as the district's outline, so the ground reads as broad floor with buildings standing in it. The budget keeps the inner floor first. |
-| Open | Rocky | No buildings: one round field inside a rock outline (`FieldRocks`), the bases near its ends and rows stretched from 3v3 up. The blocks between the plan's lanes hold rocks on one lattice: one in two a thin tall fin, the rest crouch rocks below chest height. A ring of rock round the sides and back of each base court joins the outline, with a thin screen across its front. The budget solve picks the roundest outline, then the narrowest ring, then the sparsest lattice (5.5 m at most, so fins stand between the middle and the base courts) that holds the smallest arena; small arenas fall back to squarer outlines and wider rings. |
+| Open | Rocky | No buildings: one round field inside a rock outline (`FieldRocks`), the bases near its ends and rows stretched from 3v3 up. The blocks between the plan's lanes hold rocks on one lattice: one in two a thin tall fin, the rest crouch rocks below chest height. A ring of rock round the sides and back of each base court joins the outline, with a thin screen across its front; the starts' screen has wings back along its ends, since the field sees into the court through the ways that leave by its sides, and both exits walk round behind the wings. The budget solve picks the roundest outline, then the narrowest ring, then the sparsest lattice (5.5 m at most, so fins stand between the middle and the base courts) that holds the smallest arena; small arenas fall back to squarer outlines and wider rings. |
 
 In the Open style the fields join lanes the plan keeps apart, so a Planned layout there conforms when
 every planned way is walkable (`FERPlanConformance::Conforms(true)`, feature `Planned.Fields`), and

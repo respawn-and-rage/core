@@ -8,11 +8,12 @@
 #include "ERLadder.h"
 #include "ERWeapon.h"
 #include "EngineUtils.h"
+#include "ERMapTestTemplates.h"
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERAlleysLayoutTest,"EclipseRecoil.Destruction.MiddleEasternAlleysLayout",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERAlleysLayoutTest::RunTest(const FString& Parameters)
 {
-    auto* T=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys"));
+    auto* T=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys")));
     if(!TestNotNull(TEXT("saved alley recipe"),T))return false;
     FERProceduralConfig C;C.TemplateAsset=T;FERBlockRoomConfig B;FERProceduralLayout L,Again;
     int32 RoofTransferSeeds=0;
@@ -111,7 +112,7 @@ bool FERAlleysLayoutTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERAlleysCollisionTest,"EclipseRecoil.Destruction.MiddleEasternAlleysCollision",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERAlleysCollisionTest::RunTest(const FString& Parameters)
 {
-    auto* T=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys"));
+    auto* T=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys")));
     if(!TestNotNull(TEXT("saved alley recipe"),T))return false;
     UWorld::InitializationValues V;V.AllowAudioPlayback(false).RequiresHitProxies(false).CreatePhysicsScene(true).CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(false).EnableTraceCollision(true);
     auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!World)return false;

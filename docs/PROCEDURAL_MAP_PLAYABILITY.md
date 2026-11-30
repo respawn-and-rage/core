@@ -202,6 +202,9 @@ during play; each new seed or round selects once, sharing the result with the ea
 | Village | 6 | No spawn sight | No spawn sight, two paths, a lateral route, a partly open crossing |
 | Fire Training | 1 | No spawn sight | None: it keeps the plain seed and pays nothing |
 
+A template that plays the [plan archive](TACTICAL_PLAN.md#archive) (`PlannedFamily`) tries at most
+3 candidates: its elite is already chosen, and a Planned build takes up to 1.5 s from 8v8 up.
+
 Spawn occlusion applies to all archetypes, even when selection is disabled or has one
 candidate. The common generator rejects a plan that depends only on unknown art or terrain
 for cover. Real-collision validation remains mandatory before gameplay readiness.

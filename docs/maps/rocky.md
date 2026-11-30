@@ -3,10 +3,10 @@
 **Code** — `ERRockyGround.cpp`, `ERBoulders.cpp`, `ERTerrainField.cpp`,
 `ERTraversal.cpp`, `scripts/setup_rocky.py`.
 
-With `UERMapTemplate::PlannedFamily` on, every match seed is built from a tactical plan of the
+`UERMapTemplate::PlannedFamily` is on in the shipped template: every match seed is built from a tactical plan of the
 [plan archive](../TACTICAL_PLAN.md#archive) by the
 shared [Planned family](town.md#planned-family) builder instead, in its Open district style, with this
-template's theme and the street area budget (`ERProcedural::PlannedAreaM2`). It is off in the shipped template.
+template's theme and the street area budget (`ERProcedural::PlannedAreaM2`). The families below are what the template builds with the flag off.
 
 `DA_Rocky` and `L_Rocky` generate a circular arena inspired by the rocky cover and
 elevation changes in the supplied Lunacy reference. The divide runs from rim to rim
@@ -18,8 +18,8 @@ break up the faces and form ledges on the divide and near the bases. The two sid
 tunnels turn sharply within the same formation. A tall, continuous rock ring
 blocks escape even from the high ridge.
 
-Larger arenas select their terrain from the seed. A high saddle joins the ridge
-across the middle. In the gorge, two banks surround a winding ford. Offset Hills
+Larger arenas select their terrain from the match seed; composition retries change only
+its details. A high saddle joins the ridge across the middle. In the gorge, two banks surround a winding ford. Offset Hills
 places two climbable summits on opposite diagonals, with a low saddle between
 them. Terraced Basin drops roughly six metres below the spawn courts through concentric rock
 terraces, with routes to raised flanks. Diagonal Ridge joins opposite sides of
@@ -27,6 +27,9 @@ the arena along an oblique crest with low cuts. Central Massif has a traversable
 rock cavity with two lateral mouths. Broken Plateaus places four mesas in pairs,
 with two elevated stone connections. Rock ribs interrupt the direct centre line.
 The two side tunnels and the perimeter remain available across these layouts.
+The crest trail never walks down: where it crosses a terrace of the ridge from above, the ground
+round it rises until the trail's own climb meets it again. Every recorded route stands high enough
+over the slope under it for a standing capsule to clear the ground (`DrapeRoute`).
 Hold Space and move into an inclined rock face to climb it with hands free.
 The enclosing rock wall remains unclimbable.
 

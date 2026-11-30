@@ -4,6 +4,7 @@
 #include "Misc/AutomationTest.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "ERMapTestTemplates.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERUrbanTownLayoutTest,"EclipseRecoil.Maps.Town.Layout",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -65,7 +66,7 @@ bool FERUrbanTownLayoutTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERUrbanTownPhysicsTest,"EclipseRecoil.Maps.Town.Physics",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERUrbanTownPhysicsTest::RunTest(const FString&)
 {
-    auto* T=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Town"));if(!TestNotNull(TEXT("Town recipe"),T))return false;
+    auto* T=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Town")));if(!TestNotNull(TEXT("Town recipe"),T))return false;
     UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
     auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!World)return false;
     GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);

@@ -45,7 +45,18 @@ float GroundHeight(const FERProceduralLayout& L,FVector2D P)
 void DrapeRoute(const FERProceduralLayout& L,TArray<FVector>& Path,float Height)
 {
     TArray<FVector> Out;
-    auto Lift=[&](FVector P){P.Z=GroundHeight(L,FVector2D(P))+Height;return P;};
+    // A standing pawn's capsule, 34 cm round and 92.5 cm half high, centred Height over the ground.
+    // On a slope its lower sphere would dip into the ground ahead of it, so the route rises until
+    // the sphere clears the slope's plane by a centimetre.
+    constexpr double PawnRadius=34,PawnHalf=92.5,Probe=5;
+    auto Lift=[&](FVector P)
+    {
+        const FVector2D XY(P);const double Floor=GroundHeight(L,XY);
+        const double DX=(GroundHeight(L,XY+FVector2D(Probe,0))-GroundHeight(L,XY-FVector2D(Probe,0)))/(2*Probe);
+        const double DY=(GroundHeight(L,XY+FVector2D(0,Probe))-GroundHeight(L,XY-FVector2D(0,Probe)))/(2*Probe);
+        const double Clear=PawnRadius*FMath::Sqrt(1+DX*DX+DY*DY)+PawnHalf-PawnRadius+1;
+        P.Z=Floor+FMath::Max(double(Height),Clear);return P;
+    };
     for(int32 I=0;I<Path.Num();++I)
     {
         if(I>0)

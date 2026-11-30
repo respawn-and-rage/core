@@ -1033,8 +1033,15 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
     }
     L.Spawn=L.AlphaSpawns[0].GetLocation();
     Wall(FVector(Base.X-350,Base.Y-330,0),700,0,R.StoreyHeight,EERBlockMaterial::Brick,{});
-    const TArray<FVector> Exit{L.Spawn,{Base.X-500,Base.Y-640,100},{Base.X-500,Base.Y,100},{Base.X,Base.Y,100}};
-    const TArray<FVector> OtherExit{L.Spawn,{Base.X,Base.Y-460,100},{Base.X+500,Base.Y-460,100},{Base.X+500,Base.Y,100},{Base.X,Base.Y,100}};
+    // An open field sees into the court through the ways that leave it by its sides: wings run
+    // back from both ends of the screen, so a view across the field past an end meets a wing
+    // before the starts. The walks round each end stay outside them.
+    if(Style.Fields)for(const double X:{-350.,350.})Wall(FVector(Base.X+X,Base.Y-650,0),320,90,R.StoreyHeight,EERBlockMaterial::Brick,{});
+    // With wings the walks leave the starts behind the wings' ends.
+    const TArray<FVector> Exit=Style.Fields ? TArray<FVector>{L.Spawn,{Base.X-500,Base.Y-740,100},{Base.X-500,Base.Y,100},{Base.X,Base.Y,100}}
+        :TArray<FVector>{L.Spawn,{Base.X-500,Base.Y-640,100},{Base.X-500,Base.Y,100},{Base.X,Base.Y,100}};
+    const TArray<FVector> OtherExit=Style.Fields ? TArray<FVector>{L.Spawn,{Base.X+500,Base.Y-740,100},{Base.X+500,Base.Y,100},{Base.X,Base.Y,100}}
+        :TArray<FVector>{L.Spawn,{Base.X,Base.Y-460,100},{Base.X+500,Base.Y-460,100},{Base.X+500,Base.Y,100},{Base.X,Base.Y,100}};
     Route(Exit);Route(OtherExit);
     L.SpawnExitRoutes={Exit,L.RoomAccessRoutes[L.RoomAccessRoutes.Num()-3],OtherExit,L.RoomAccessRoutes.Last()};
 

@@ -445,11 +445,21 @@ void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
     // ways that the intact map keeps apart. Dense templates get their hidden ways from this rule.
     const int32 Own=L.GroundPanelStart;int32 Breaches=0;TArray<FVector> Cuts;
     auto Sym=[&](FVector P){return Mirror ? FVector(P.X,-P.Y,P.Z):FVector(-P.X,-P.Y,P.Z);};
+    // A district tower stands on its thin walls alone: a board anchored in one would carry the
+    // deck once the walls fall, so towers take no breach. Its box is the building its ladder leans on.
+    TArray<FBox> Towers;
+    for(const FTransform& Ladder:L.DistrictTowers)
+    {
+        const FVector Inside=Ladder.TransformPosition(FVector(-60,0,0));
+        for(const FBox& Building:L.TownBuildings)if(Building.IsInsideOrOnXY(Inside)){Towers.Add(Building.ExpandBy(FVector(30,30,0)));break;}
+    }
     auto Span=[&](int32 Index,double Along)
     {
         const auto& P=L.Panels[Index];
         if(!P.Skin.IsEmpty() || P.bPane || P.bIndestructible || !P.bAnchorBottom || P.Strength!=1 || (P.Material!=M::Brick && P.Material!=M::Concrete) ||
            P.Transform.GetRotation().GetAxisZ().Z<.999 || P.Size.X<400 || P.Size.Z<220 || P.Size.Y>45 || Along<150 || Along>P.Size.X-150)return false;
+        const FVector Mid=P.Transform.TransformPosition(P.Size*.5);
+        for(const FBox& Tower:Towers)if(Tower.IsInsideOrOnXY(Mid))return false;
         for(const auto& Hole:P.Holes)if(Along>Hole.Min.X-300 && Along<Hole.Max.X+300)return false;
         return true;
     };

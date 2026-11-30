@@ -20,7 +20,8 @@ the [archive](#archive) for its template's style and team size, takes the street
 it.
 `ERProcedural::PlannedKit` gives Town's street, alley and door
 widths and storey height, and the shared defaults elsewhere. `UERMapTemplate::PlannedFamily`
-defaults to `false` and no shipped template turns it on; only the tests do, on a transient copy.
+defaults to `false`; `scripts/setup_planned_family.py` turns it on in all seven shipped templates.
+Tests of a template's own families build a transient copy with it off.
 
 ## Plan
 
@@ -123,8 +124,8 @@ only plans the Planned builder can lay in the template's style (`builder.py`, a 
 unrelated parts, and outside open fields the ways alone, at the smallest pitch, must stay within the
 budget's slack; open fields must hold their smallest field (`field_share`: the field, rooms, ring,
 outcrops and steps of `FieldRocks`, painted at 25 cm, with the widest ring and densest lattice).
-Spawn screening is not ported: the `Archive` test drops the elites whose spawns a landmark view
-reaches, which on open fields are most of them at some sizes. Each elite also keeps its `replay`, the genome cut to the genes that applied: a gene
+Spawn screening is not ported: the `Archive` test drops the elites whose spawns a street's middle
+can see. Each elite also keeps its `replay`, the genome cut to the genes that applied: a gene
 draws from its own seed and one that does not apply changes nothing, so the cut genome decodes to the
 same plan. `--team` takes a size, a list or a range (`1-16`).
 

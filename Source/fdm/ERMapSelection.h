@@ -45,7 +45,8 @@ struct FERMapSelection
 namespace ERMapSelection
 {
     constexpr int32 MaxCandidates=16;
-    FERMapSelectionProfile ProfileFor(EERMapArchetype Archetype,int32 ExpectedTeamSize);
+    // Planned: the template plays the plan archive (UERMapTemplate::PlannedFamily).
+    FERMapSelectionProfile ProfileFor(EERMapArchetype Archetype,int32 ExpectedTeamSize,bool Planned=false);
     // Hard rules and ranges for one analysed candidate.
     void Judge(FERMapCandidate& Candidate,const FERPlayabilityReport& Report,const FERMapSelectionProfile& Profile);
     // Best preference among clean candidates. The plain seed keeps any tie, so a map only moves

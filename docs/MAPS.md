@@ -85,8 +85,8 @@ geometry or layout is imported. What each template should tend to:
   `chunks=` in `ER_BLOCK_GENERATED` when a template changes.
 - All peers rebuild the same layout behind the loading gate. See [DESTRUCTION.md](DESTRUCTION.md).
 - Gameplay generation distributes the existing player slots over 1–3 paired spawn zones.
-  The seed requests the count; bounded fitting may keep fewer where the map has no safe
-  space. Secondary zones sit at least 10m apart, in screened brick pockets beside existing
+  The seed requests the count; up to seven valid compositions (geometry-rejected attempts do
+  not count) look for it, and the best fit may keep fewer where the map has no safe space. Secondary zones sit at least 10m apart, in screened brick pockets beside existing
   standing routes, with checked rear exits. They stand at most `SpawnPocketReach` of the way
   towards the opposing starts (35% unless the builder sets less) and outside the layout's
   `SpawnPocketExcluded` boxes. A pocket is 4×3m with starts 130cm apart where the
@@ -121,7 +121,8 @@ geometry or layout is imported. What each template should tend to:
   side, a compound yard gets a level slab, and a ladder stands on that finished floor; lookouts
   accept 90cm of fall, cover 30cm, compounds 20cm, terraces 10cm. Houses and yards are declared to
   the interior kit. The same pass then cuts **boarded breaches**: a 110cm gap through a builder's
-  ground-level Brick or Concrete wall at least 4m long, closed by timber boards, where both sides
+  ground-level Brick or Concrete wall at least 4m long (never a district tower's: a board would carry
+  its deck once the thin walls fall), closed by timber boards, where both sides
   are standing floor within 3m of a recorded route, 15m from every start and 12m from another
   breach; 1–4 pairs by area, each with its mate gap in the mate wall. A gap is kept only if the
   open hole, without its boards, still leaves every opposing pair of starts screened. Breaking the

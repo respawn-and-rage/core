@@ -3,6 +3,7 @@
 #include "ERMapSelection.h"
 #include "Misc/AutomationTest.h"
 #include "Engine/World.h"
+#include "ERMapTestTemplates.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERInitialSpawnRuleTest,"EclipseRecoil.Maps.InitialSpawnOcclusion",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -72,7 +73,9 @@ bool FERSpawnZonesTest::RunTest(const FString&)
 {
     for(const TCHAR* Id:{TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village")})
     {
-        auto* Template=LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id));
+        // The families' secondary pockets: like Town, a Planned street district rarely holds a
+        // pocket screened from every street's middle, so it plays mostly one zone.
+        auto* Template=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id)));
         if(!TestNotNull(Id,Template))return false;
         TSet<int32> Counts;
         for(int32 Seed=0;Seed<18;++Seed)

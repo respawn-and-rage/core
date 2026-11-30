@@ -69,9 +69,10 @@ bool ERProcedural::BuildRocky(const FERProceduralConfig& C,const FERBlockRoomCon
     const double SpawnY=-Radius+330,ScreenY=-Radius+755,JoinY=-Radius+1240;
     const FVector2D BaseShelf(-1110,ScreenY+100);
     // Keep the topology independent of the detail stream so decoration does not
-    // decide whether the two banks join into a high saddle.
-    const uint32 RidgeVariant=HashCombineFast(uint32(C.Seed),0x79d94b13u)%3u;
+    // decide whether the two banks join into a high saddle: both follow the match seed,
+    // and a composition retry (another C.Seed) changes only the details.
     const int32 LandformSeed=Recipe->SizingTeamSize>0 ? Recipe->CompositionSeed:C.Seed;
+    const uint32 RidgeVariant=HashCombineFast(uint32(LandformSeed),0x79d94b13u)%3u;
     const uint32 Landform=HashCombine(uint32(LandformSeed),0x1527a0dfu)%7u;
     const bool OffsetHills=Radius>=3750. && Landform==3;
     const bool TerracedBasin=Radius>=3750. && Landform==4;
@@ -311,6 +312,49 @@ bool ERProcedural::BuildRocky(const FERProceduralConfig& C,const FERBlockRoomCon
         const double GorgeClearance=HasGully ? FMath::Max(0.,FMath::Abs(P.X-GullyAxis(P.Y))-GullyWidth(P.Y))*.67+GullyBed(FMath::Abs(P.Y))-Court:Bed;
         int16& Height=L.TerrainHeights[Y*Grid+X];
         Height=FMath::Max(Height,int16(FMath::RoundToInt32(Court+FMath::Min3(Bed,SideClearance,GorgeClearance)*FMath::Min(Bank,OutpostClearance))));
+    }
+    // The trail never walks down. Where it crosses a terrace of the ridge from above, the ground
+    // round it rises by what the trail would lose, the highest ground met so far along the trail
+    // (every 25 cm) less the ground under it: the trail stays level until its own rise reaches the
+    // ground again, no riser lies across it, and the slopes beside it keep their grade.
+    {
+        constexpr double Step=25.;
+        const int32 Samples=FMath::CeilToInt32(TrailRuns.Last()/Step)+1;
+        TArray<double> Level;Level.SetNum(Samples);double Highest=-1e9;
+        for(int32 S=0;S<Samples;++S)
+        {
+            const double Run=FMath::Min(S*Step,TrailRuns.Last());
+            int32 I=1;while(I<Trail.Num()-1 && TrailRuns[I]<Run)++I;
+            const double T=FMath::Clamp((Run-TrailRuns[I-1])/FMath::Max(1.,TrailRuns[I]-TrailRuns[I-1]),0.,1.);
+            const double Under=TerrainFieldHeight(L,FMath::Lerp(FVector2D(Trail[I-1]),FVector2D(Trail[I]),T));
+            Highest=FMath::Max(Highest,Under);
+            Level[S]=Highest-Under;
+        }
+        TArray<int16> Lifted=L.TerrainHeights;
+        for(int32 Y=0;Y<Grid;++Y)for(int32 X=0;X<Grid;++X)
+        {
+            FVector2D P=L.TerrainOrigin+FVector2D(X,Y)*L.TerrainCell;
+            if(P.Y>0){P.Y=-P.Y;if(!Mirror)P.X=-P.X;}
+            if(TerracedBasin && FVector2D(P.X*.81,P.Y*1.09).Size()<1070.)continue;
+            double Distance=900.,Run=0.;
+            for(int32 I=1;I<Trail.Num();++I)
+            {
+                const FVector2D From(Trail[I-1]),Delta=FVector2D(Trail[I])-From;
+                const double T=FMath::Clamp(FVector2D::DotProduct(P-From,Delta)/Delta.SizeSquared(),0.,1.);
+                const double Off=FVector2D::Distance(P,From+T*Delta);
+                if(Off>=Distance)continue;
+                Distance=Off;Run=FMath::Lerp(TrailRuns[I-1],TrailRuns[I],T);
+            }
+            const double LedgeEdge=220.+36*FMath::Sin(Run/137.),Width=HasGully ? 455.:480.;
+            if(Distance>=LedgeEdge+Width)continue;
+            const double Bank=Blend((P.Y-ScreenY-330.)/410.);
+            const double OutpostClearance=Blend((FVector2D::Distance(P,Outpost)-335.)/480.);
+            const double Loss=Level[FMath::Clamp(FMath::RoundToInt32(Run/Step),0,Samples-1)];
+            if(Loss<=0)continue;
+            int16& Height=Lifted[Y*Grid+X];
+            Height=int16(Height+FMath::RoundToInt32(Loss*(1-Blend((Distance-LedgeEdge)/Width))*FMath::Min(Bank,OutpostClearance)));
+        }
+        L.TerrainHeights=MoveTemp(Lifted);
     }
     if(CentralMassif)
     {

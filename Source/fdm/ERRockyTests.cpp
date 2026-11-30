@@ -13,6 +13,7 @@
 #include "Engine/World.h"
 #include "Collision.h"
 #include "Components/PrimitiveComponent.h"
+#include "ERMapTestTemplates.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 namespace
@@ -307,7 +308,7 @@ bool FERRockyLayoutTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERRockyPhysicsTest,"EclipseRecoil.Maps.Rocky.Physics",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERRockyPhysicsTest::RunTest(const FString&)
 {
-    auto* T=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rocky"));if(!TestNotNull(TEXT("Rocky recipe"),T))return false;
+    auto* T=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rocky")));if(!TestNotNull(TEXT("Rocky recipe"),T))return false;
     UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
     auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!World)return false;
     GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
@@ -392,13 +393,18 @@ bool FERRockyPhysicsTest::RunTest(const FString&)
                 World->LineTraceSingleByChannel(Hit,Lookout,Lookout-FVector(0,0,155),ECC_Visibility,Q) &&
                 Hit.GetComponent() && Hit.GetComponent()->GetFName()==TEXT("RidgeBedrock"));
         }
-        TArray<TArray<FVector>> Paths=L.RoomAccessRoutes;Paths.Append(L.GroundRoutes);Paths.Append(L.SpawnExitRoutes);Paths.Append(L.RooftopRoutes);Paths.Append(L.RockScrambles);
-        for(const auto& Path:Paths)for(int32 I=1;I<Path.Num();++I)
+        TArray<TArray<FVector>> Paths;TArray<const TCHAR*> Kinds;
+        for(const auto& Set:{TPair<const TArray<TArray<FVector>>*,const TCHAR*>(&L.RoomAccessRoutes,TEXT("access")),TPair<const TArray<TArray<FVector>>*,const TCHAR*>(&L.GroundRoutes,TEXT("ground")),
+            TPair<const TArray<TArray<FVector>>*,const TCHAR*>(&L.SpawnExitRoutes,TEXT("spawn exit")),TPair<const TArray<TArray<FVector>>*,const TCHAR*>(&L.RooftopRoutes,TEXT("climb")),
+            TPair<const TArray<TArray<FVector>>*,const TCHAR*>(&L.RockScrambles,TEXT("scramble"))})
+            for(const auto& Path:*Set.Key){Paths.Add(Path);Kinds.Add(Set.Value);}
+        for(int32 P=0;P<Paths.Num();++P)for(int32 I=1;I<Paths[P].Num();++I)
         {
+            const auto& Path=Paths[P];
             ++Routes;
             const bool Blocked=World->SweepSingleByChannel(Hit,Path[I-1],Path[I],FQuat::Identity,ECC_Pawn,Capsule,Q);
             const bool Walkable=Blocked && Hit.GetComponent() && (Hit.GetComponent()->GetFName()==TEXT("AlleyTerrain") || Hit.GetComponent()->GetFName()==TEXT("RidgeBedrock")) && Hit.ImpactNormal.Z>=.72;
-            if(Blocked && !Walkable)AddError(FString::Printf(TEXT("%s: route %s -> %s blocked by %s normal=%s at %s"),*Case,*Path[I-1].ToString(),*Path[I].ToString(),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactNormal.ToString(),*Hit.ImpactPoint.ToString()));
+            if(Blocked && !Walkable)AddError(FString::Printf(TEXT("%s: %s route %d point %d/%d %s -> %s blocked by %s normal=%s at %s"),*Case,Kinds[P],P,I,Path.Num(),*Path[I-1].ToString(),*Path[I].ToString(),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactNormal.ToString(),*Hit.ImpactPoint.ToString()));
         }
         for(const auto& Crag:L.Crags)
         {
@@ -468,7 +474,7 @@ bool FERRockyPhysicsTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERRockClimbTest,"EclipseRecoil.Maps.Rocky.RockClimb",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERRockClimbTest::RunTest(const FString&)
 {
-    auto* Recipe=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rocky"));
+    auto* Recipe=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rocky")));
     if(!TestNotNull(TEXT("Rocky recipe"),Recipe))return false;
     UWorld::InitializationValues Values;
     Values.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);

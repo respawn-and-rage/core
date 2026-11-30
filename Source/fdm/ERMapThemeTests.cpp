@@ -92,9 +92,11 @@ bool FERMapThemeTest::RunTest(const FString& Parameters)
                 if(!TestTrue(TEXT("construction geometry, calibration, openings and support unchanged"),A.Id==D.Id && A.Material==D.Material && A.Strength==D.Strength && A.Transform.Equals(D.Transform) && A.Size==D.Size && A.Cell==D.Cell && A.Holes==D.Holes && A.bAnchorBottom==D.bAnchorBottom && A.bAnchored==D.bAnchored && A.bIndestructible==D.bIndestructible && A.SkinCRC==D.SkinCRC && A.Skin.Num()==D.Skin.Num()))return false;
                 if(Palette.PreserveCargoPaint && D.Material==EERBlockMaterial::Metal && D.Strength>1)
                     TestEqual(TEXT("reinforced cargo keeps its authored paint"),D.Surface,A.Surface);
-                else TestTrue(TEXT("finish follows physical material or ladder role"),D.SkinName.ToString().StartsWith(TEXT("AlleyModule_")) || D.Surface==Palette.Materials[uint8(D.Material)] ||
+                else TestTrue(*FString::Printf(TEXT("%s: finish follows physical material or ladder role (material %d, skin %s, surface %s)"),Name,int32(D.Material),*D.SkinName.ToString(),D.Surface ? *D.Surface->GetName():TEXT("none")),D.SkinName.ToString().StartsWith(TEXT("AlleyModule_")) || D.Surface==Palette.Materials[uint8(D.Material)] ||
                     (Palette.LadderSteel && D.Material==EERBlockMaterial::Metal && D.Surface==Palette.LadderSteel) ||
-                    (Palette.CargoSteel && D.Material==EERBlockMaterial::Metal && D.Strength>1 && D.Surface==Palette.CargoSteel));
+                    (Palette.CargoSteel && D.Material==EERBlockMaterial::Metal && D.Strength>1 && D.Surface==Palette.CargoSteel) ||
+                    // Town gives each building one of the catalog's brick finishes (ApplyMapTheme).
+                    (Saved->Archetype==EERMapArchetype::UrbanTown && D.Material==EERBlockMaterial::Brick && D.Surface && D.Surface->GetName().Contains(TEXT("Brick")) && Shared->Contains(D.Surface)));
                 TestTrue(TEXT("panel has no legacy surface fallback"),Shared->Contains(D.Surface));
                 if(!D.Skin.IsEmpty())TestTrue(TEXT("skin interior is from the shared catalog"),Shared->Contains(D.InteriorSurface));
             }

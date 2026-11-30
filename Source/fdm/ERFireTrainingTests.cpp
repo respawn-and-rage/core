@@ -9,6 +9,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/Material.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "ERMapTestTemplates.h"
 #if WITH_DEV_AUTOMATION_TESTS
 namespace ERProcedural { bool BuildTemplate(const FERProceduralConfig&,const FERBlockRoomConfig&,FERProceduralLayout&,const FERCellSettings&); }
 namespace
@@ -80,7 +81,7 @@ bool FERFireTrainingLayoutTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERFireTrainingPhysicsTest,"EclipseRecoil.Destruction.FireTrainingPhysics",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERFireTrainingPhysicsTest::RunTest(const FString& Parameters)
 {
-    auto* Asset=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_FireTraining.DA_FireTraining"));
+    auto* Asset=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_FireTraining.DA_FireTraining")));
     if(!TestNotNull(TEXT("Fire Training template asset"),Asset))return false;
     TestEqual(TEXT("asset archetype"),Asset->Archetype,EERMapArchetype::FireTraining);
     TestTrue(TEXT("warehouse mesh references unbound"),Asset->FireTraining.Widths.IsEmpty() && !Asset->FireTraining.SideWallBay && !Asset->FireTraining.ParapetModule);

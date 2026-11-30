@@ -8,6 +8,7 @@
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
+#include "ERMapTestTemplates.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERVillageLayoutTest,"EclipseRecoil.Destruction.VillageLayout",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -162,7 +163,7 @@ bool FERVillageLayoutTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("seeded Village builds closed loops"),Loops>0);
     TestTrue(TEXT("seeded Village builds transverse streams"),Streams>0);
     AddInfo(FString::Printf(TEXT("ER_VILLAGE_WATERCOURSES loops=%d transverse=%d"),Loops,Streams));
-    auto* Saved=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Village"));
+    auto* Saved=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Village")));
     if(TestNotNull(TEXT("saved Village recipe"),Saved))
     {
         FERProceduralConfig Gameplay=C;
@@ -203,7 +204,7 @@ bool FERVillageLayoutTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERVillagePhysicsTest,"EclipseRecoil.Destruction.VillagePhysics",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERVillagePhysicsTest::RunTest(const FString& Parameters)
 {
-    auto* Saved=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Village"));
+    auto* Saved=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Village")));
     auto* Asset=Saved ? DuplicateObject<UERMapTemplate>(Saved,GetTransientPackage()):nullptr;
     if(!TestNotNull(TEXT("saved Village recipe"),Asset))return false;
     UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);

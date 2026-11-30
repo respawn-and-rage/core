@@ -414,7 +414,7 @@ bool FERMapSizingTest::RunTest(const FString&)
 
     for(const auto& Id:Ids)
     {
-        auto* T=LoadObject<UERMapTemplate>(nullptr,*(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_")+Id));if(!TestNotNull(*Id,T))return false;
+        auto* T=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,*(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_")+Id)));if(!TestNotNull(*Id,T))return false;
         const auto OriginalCentral=T->CentralBuilding.ArenaMin,OriginalTown=T->Town.ArenaMin;const auto OriginalBlocks=T->Village.MaxCentralBlocks;
         FERProceduralConfig C;C.TemplateAsset=T;C.ExpectedTeamSize=TeamSize;FERBlockRoomConfig B;FERProceduralLayout L,Again;
         TArray<int32> Cases=Seeds;for(int32 I=0;I<Count;++I)Cases.AddUnique(I);Cases.Append({-17,INT32_MIN,INT32_MAX});
@@ -581,7 +581,7 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
     TArray<FString> SeedWords;SeedString.ParseIntoArray(SeedWords,TEXT(","));TArray<int32> Seeds;for(const auto& S:SeedWords)Seeds.Add(FCString::Atoi(*S));
     for(const auto& Id:Ids)
     {
-        auto* T=LoadObject<UERMapTemplate>(nullptr,*(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_")+Id));if(!TestNotNull(*Id,T))return false;
+        auto* T=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,*(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_")+Id)));if(!TestNotNull(*Id,T))return false;
         UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
         auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!World)return false;
         GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
@@ -1149,7 +1149,7 @@ bool FERMapDensityBudgetTest::RunTest(const FString&)
     const auto Ids=ERMapTestTemplates();
     for(const auto& Id:Ids)
     {
-        auto* T=LoadObject<UERMapTemplate>(nullptr,*(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_")+Id));if(!TestNotNull(*Id,T))return false;
+        auto* T=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,*(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_")+Id)));if(!TestNotNull(*Id,T))return false;
         for(int32 N=1;N<=16;++N)for(int32 Seed:{0,1,2,3,7,42,73,7919,-17,INT32_MIN,INT32_MAX})
         {
             FERProceduralConfig C;C.TemplateAsset=T;C.ExpectedTeamSize=N;C.Seed=Seed;FERBlockRoomConfig B;FERProceduralLayout L;

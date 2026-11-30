@@ -267,7 +267,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
         const int32 Attempts=C.TemplateAsset->Archetype==EERMapArchetype::MiddleEasternAlleys ? 1024:16;
         const uint32 Plan=C.MapCandidate ? HashCombine(uint32(C.Seed),uint32(C.MapCandidate)*0x2f0b4a87u):uint32(C.Seed);
         int32 GeometryRejected=0,SpawnRejected=0;
-        FERProceduralLayout BestSpawnFit;int32 BestSpawnZones=0;
+        FERProceduralLayout BestSpawnFit;int32 BestSpawnZones=0,ZoneTries=0;
         const int32 RequestedZones=1+uint32(C.Seed)%3;
         for(int32 Attempt=0;Attempt<Attempts;++Attempt)
         {
@@ -331,8 +331,10 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
                 if(!Next.VillageGeography)PlanVillageGeography(Next,C.Seed);
                 if(!Next.VillageGeography){++GeometryRejected;continue;}
             }
+            // Up to seven valid compositions look for the requested zones: a template that rejects
+            // most attempts for its geometry still gets its seven tries at more pockets.
             const int32 Zones=Next.SpawnZones.Num()/2;
-            if(Zones<RequestedZones && Attempt<7)
+            if(Zones<RequestedZones && ZoneTries++<7)
             {
                 if(Zones>BestSpawnZones){BestSpawnFit=MoveTemp(Next);BestSpawnZones=Zones;}
                 continue;
@@ -631,7 +633,7 @@ void AERProceduralMap::ResolveMapCandidate()
     if(!bSelectMapCandidates || !LayoutConfig.TemplateAsset){LayoutConfig.MapCandidate=0;return;}
     const FIntPoint Request(LayoutConfig.Seed,LayoutConfig.ExpectedTeamSize);
     if(SelectedFor.IsSet() && SelectedFor.GetValue()==Request)return;
-    const auto Profile=ERMapSelection::ProfileFor(LayoutConfig.TemplateAsset->Archetype,LayoutConfig.ExpectedTeamSize);
+    const auto Profile=ERMapSelection::ProfileFor(LayoutConfig.TemplateAsset->Archetype,LayoutConfig.ExpectedTeamSize,LayoutConfig.TemplateAsset->PlannedFamily);
     const auto Selection=ERMapSelection::Select(LayoutConfig,Config,CellSettings,Profile);
     LayoutConfig.MapCandidate=FMath::Max(0,Selection.Chosen);SelectedFor=Request;
     UE_LOG(LogTemp,Display,TEXT("ER_MAP_SELECTION seed=%d template=%s %s"),LayoutConfig.Seed,*LayoutConfig.TemplateAsset->TemplateId,*Selection.Line());
