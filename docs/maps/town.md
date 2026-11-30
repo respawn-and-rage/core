@@ -64,7 +64,7 @@ new third-party assets are imported.
 `UERMapTemplate::PlannedFamily` replaces a template's own families with one drawn from a
 [tactical plan](../TACTICAL_PLAN.md); the same builder serves every generated template (see
 [District styles](#district-styles)). It is off in every shipped template, so they play their own
-families: `scripts/setup_planned_family_off.py` turns it off (with `ERCellProtocol` 139) and
+families: `scripts/setup_planned_family_off.py` turns it off and
 `scripts/setup_planned_family.py` turns it on; changing it needs one of the two and a protocol bump.
 With it on, every composition seed builds the Planned family from the elite it picks in the
 [plan archive](../TACTICAL_PLAN.md#archive).

@@ -86,7 +86,8 @@ geometry or layout is imported. What each template should tend to:
 - All peers rebuild the same layout behind the loading gate. See [DESTRUCTION.md](DESTRUCTION.md).
 - Gameplay generation distributes the existing player slots over 1–3 paired spawn zones.
   The seed requests the count; up to seven valid compositions (geometry-rejected attempts do
-  not count) look for it, and the best fit may keep fewer where the map has no safe space. Secondary zones sit at least 10m apart, in screened brick pockets beside existing
+  not count) look for it, stopping once two in a row hold no more zones than the best, and the
+  best fit may keep fewer where the map has no safe space. Secondary zones sit at least 10m apart, in screened brick pockets beside existing
   standing routes, with checked rear exits. They stand at most `SpawnPocketReach` of the way
   towards the opposing starts (35% unless the builder sets less) and outside the layout's
   `SpawnPocketExcluded` boxes. A pocket is 4×3m with starts 130cm apart where the

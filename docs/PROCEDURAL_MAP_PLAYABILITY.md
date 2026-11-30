@@ -86,7 +86,9 @@ the physical stage still confirms that connector.
 On Fire Training and Village's continuous primary floor, the bounded connector search also tries
 route endpoints and two orthogonal detours around known collision, preserving the entire polyline.
 It can search up to twice the normal link radius on that floor, and can join ground-level ladder feet.
-This extension does not create walks between elevated landings, across graded terrain or underpasses.
+This extension does not create walks between elevated landings or underpasses. On graded ground
+(Village water or slopes) the floor is only where the ground under a pawn's footprint lies at grade,
+and every join that only the extension allows must stay on it all the way.
 Duplicate recorded routes share the same search budget. Unknown mesh collision still needs the physical stage.
 
 Missing metadata reads `not_evaluated` with a reason, never `pass`. An `exact` graph that loses a

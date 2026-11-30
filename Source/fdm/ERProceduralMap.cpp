@@ -267,7 +267,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
         const int32 Attempts=C.TemplateAsset->Archetype==EERMapArchetype::MiddleEasternAlleys ? 1024:16;
         const uint32 Plan=C.MapCandidate ? HashCombine(uint32(C.Seed),uint32(C.MapCandidate)*0x2f0b4a87u):uint32(C.Seed);
         int32 GeometryRejected=0,SpawnRejected=0;
-        FERProceduralLayout BestSpawnFit;int32 BestSpawnZones=0,ZoneTries=0;
+        FERProceduralLayout BestSpawnFit;int32 BestSpawnZones=0,ZoneTries=0,ZoneStalls=0;
         const int32 RequestedZones=1+uint32(C.Seed)%3;
         for(int32 Attempt=0;Attempt<Attempts;++Attempt)
         {
@@ -332,9 +332,13 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
                 if(!Next.VillageGeography){++GeometryRejected;continue;}
             }
             // Up to seven valid compositions look for the requested zones: a template that rejects
-            // most attempts for its geometry still gets its seven tries at more pockets.
+            // most attempts for its geometry still gets its seven tries at more pockets. Two valid
+            // compositions in a row that hold no more zones than the best end the search, so a map
+            // with no room for another pocket does not build seven in vain.
+            constexpr int32 ZonePatience=2;
             const int32 Zones=Next.SpawnZones.Num()/2;
-            if(Zones<RequestedZones && ZoneTries++<7)
+            ZoneStalls=Zones>BestSpawnZones ? 0:ZoneStalls+1;
+            if(Zones<RequestedZones && ZoneTries++<7 && ZoneStalls<ZonePatience)
             {
                 if(Zones>BestSpawnZones){BestSpawnFit=MoveTemp(Next);BestSpawnZones=Zones;}
                 continue;

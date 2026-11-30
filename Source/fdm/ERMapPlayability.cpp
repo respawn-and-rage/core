@@ -76,7 +76,7 @@ TArray<FVector> ThinRoute(const TArray<FVector>& Dense)
 class FRouteGraph
 {
 public:
-    FRouteGraph(FERTacticalGraph& InGraph,const FERProceduralLayout& InLayout,const FERPlayabilityPolicy& InPolicy,bool InFlatGround):G(InGraph),L(InLayout),P(InPolicy),Solids(InLayout),bFlatGround(InFlatGround && !InLayout.GradedTerrain && InLayout.RoomShell.IsEmpty() && InLayout.UnderpassBreaches.IsEmpty()){}
+    FRouteGraph(FERTacticalGraph& InGraph,const FERProceduralLayout& InLayout,const FERPlayabilityPolicy& InPolicy,bool InFlatGround):G(InGraph),L(InLayout),P(InPolicy),Solids(InLayout),bFlatGround(InFlatGround && InLayout.RoomShell.IsEmpty() && InLayout.UnderpassBreaches.IsEmpty()){}
     void Add(const TArray<FVector>& Path,const FString& Source,EERTacticalMove Move=EERTacticalMove::Walk,bool Confirmed=true,bool Closed=false)
     {
         if(Path.Num()<2)return;
@@ -172,6 +172,26 @@ private:
     FERTacticalGraph& G;const FERProceduralLayout& L;const FERPlayabilityPolicy& P;FLayoutSolids Solids;
     bool bFlatGround=false;
     TArray<FRoute> Routes;TArray<FLink> Links;TSet<uint64> Known;
+    // Graded ground keeps the primary floor only where it lies at grade: a pond, bank or rise
+    // under a pawn's footprint is not level floor, whatever the line between two ends crosses.
+    bool AtGrade(FVector2D Point) const
+    {
+        if(!L.GradedTerrain)return true;
+        for(const FVector2D Offset:{FVector2D(0,0),FVector2D(PawnRadius,0),FVector2D(-PawnRadius,0),FVector2D(0,PawnRadius),FVector2D(0,-PawnRadius)})
+            if(FMath::Abs(ERProcedural::GroundHeight(L,Point+Offset))>=3)return false;
+        return true;
+    }
+    bool Level(const TArray<FVector>& Walk) const
+    {
+        if(!L.GradedTerrain)return true;
+        for(int32 I=1;I<Walk.Num();++I)
+        {
+            const FVector2D A(Walk[I-1]),B(Walk[I]);
+            const int32 Steps=FMath::Max(1,FMath::CeilToInt32(FVector2D::Distance(A,B)/25));
+            for(int32 Step=0;Step<=Steps;++Step)if(!AtGrade(FMath::Lerp(A,B,double(Step)/Steps)))return false;
+        }
+        return true;
+    }
     static bool Walkable(const FRoute& R){return R.Move==EERTacticalMove::Walk || R.Move==EERTacticalMove::Ramp;}
     static int32 SegmentCount(const FRoute& R){return R.Points.Num()-(R.bClosed ? 0:1);}
     static FVector Segment(const FRoute& R,int32 I,FVector& End){End=R.Points[(I+1)%R.Points.Num()];return R.Points[I];}
@@ -210,15 +230,15 @@ private:
     }
     void StitchEnd(FVector End,int32 Self,float Radius,const FString& Source)
     {
-        struct FCandidate{float Distance;int32 Route,Segment;float Along;FVector Point;};
+        struct FCandidate{float Distance;int32 Route,Segment;float Along;FVector Point;bool bFloorOnly;};
         TArray<FCandidate> Candidates;
-        auto Ground=[&](FVector Point){return bFlatGround && FMath::Abs(Point.Z-100)<3;};
-        auto Candidate=[&](int32 Route,int32 SegmentIndex,float Along,FVector Point)
+        auto Ground=[&](FVector Point){return bFlatGround && FMath::Abs(Point.Z-100)<3 && AtGrade(FVector2D(Point));};
+        auto Candidate=[&](int32 Route,int32 SegmentIndex,float Along,FVector Point,bool FloorOnly=false)
         {
             const float Distance=FVector::Dist2D(End,Point);
             const bool Floor=Ground(End) && Ground(Point);
             if(Distance<=(Floor ? Radius*2:Radius) && FMath::Abs(Point.Z-End.Z)<=P.MergeRadius+.2f*Distance)
-                Candidates.Add({Distance,Route,SegmentIndex,Along,Point});
+                Candidates.Add({Distance,Route,SegmentIndex,Along,Point,FloorOnly || Distance>Radius});
         };
         for(int32 I=0;I<Routes.Num();++I)if(I!=Self && Walkable(Routes[I]))
             for(int32 S=0;S<SegmentCount(Routes[I]);++S)
@@ -228,13 +248,13 @@ private:
                 const float Along=Squared>0 ? FMath::Clamp(FVector2D::DotProduct(FVector2D(End-A0),Flat)/Squared,0.,1.):0;
                 Candidate(I,S,Along,FMath::Lerp(A0,A1,Along));
                 if(Ground(End) && Ground(A0) && Ground(A1))
-                {if(Along>0)Candidate(I,S,0,A0);if(Along<1)Candidate(I,S,1,A1);}
+                {if(Along>0)Candidate(I,S,0,A0,true);if(Along<1)Candidate(I,S,1,A1,true);}
             }
         // Ladder feet on the continuous primary floor can join each other.
         // Never create a horizontal walk between arbitrary elevated landings.
         if(Ground(End))for(int32 I=0;I<Routes.Num();++I)if(I!=Self && !Walkable(Routes[I]))
             for(int32 J:{0,Routes[I].Points.Num()-1})if(Ground(Routes[I].Points[J]))
-                Candidate(I,J==0 ? 0:Routes[I].Points.Num()-2,J==0 ? 0.f:1.f,Routes[I].Points[J]);
+                Candidate(I,J==0 ? 0:Routes[I].Points.Num()-2,J==0 ? 0.f:1.f,Routes[I].Points[J],true);
         Candidates.Sort([](const FCandidate& A,const FCandidate& B){return A.Distance!=B.Distance ? A.Distance<B.Distance:A.Route!=B.Route ? A.Route<B.Route:A.Segment<B.Segment;});
         // Cover may hide the nearest point of a lane, so a few further spans are tried.
         TArray<int32> Joined;TArray<FVector> TriedPoints;int32 Tries=0;
@@ -252,10 +272,12 @@ private:
                 // two orthogonal detours around furniture, never through it.
                 if(Ground(End) && Ground(C.Point))for(const FVector Corner:{FVector(End.X,C.Point.Y,100),FVector(C.Point.X,End.Y,100)})
                     if(FVector::Dist(End,Corner)+FVector::Dist(Corner,C.Point)<=Radius*2 &&
-                       Solids.PawnClear(End,Corner) && Solids.PawnClear(Corner,C.Point))
+                       Solids.PawnClear(End,Corner) && Solids.PawnClear(Corner,C.Point) && Level({End,Corner,C.Point}))
                     {Walk={End,Corner,C.Point};Found=true;break;}
                 if(!Found)continue;
             }
+            // A join only the primary floor allows must stay on it.
+            else if(C.bFloorOnly && !Level(Walk))continue;
             Routes[C.Route].Cuts.Add({C.Segment,C.Along,C.Point});
             if(C.Distance>P.MergeRadius)Links.Add({End,C.Point,Source+TEXT(".link"),MoveTemp(Walk)});
             Joined.Add(C.Route);
