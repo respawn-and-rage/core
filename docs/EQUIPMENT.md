@@ -65,10 +65,12 @@ Fire starts a server 2.2s placement (deposit at 1.3s, rise at 1.6s), 65cm ahead 
 feet, blocking movement and selection. It is consumed once, on valid deposit.
 Mines belong to the session PlayerState, survive death, arm after 2s, expire 60s
 after arming, with no count cap. Trigger radius is `damage radius × TriggerPercent`
-(8m × 25% = 2m), 60° sector, capped by the 3D blast radius, with collision-free
-team-colored rays stopping at cover. Damage is 140 peak with ordinary quadratic falloff,
-110° forward cone, cover and armor: no guaranteed kill, zero rear damage. Surface loss
-disarms; logout, team change, round end and regeneration clear mines.
+(8m × 37.5% = 3m), 60° sector, capped by the 3D blast radius, with collision-free
+team-colored rays stopping at cover. Damage peaks at 300 HP with quadratic falloff
+and extends through a 110° forward cone. Cover and armor still apply, so a fully
+armored target at full health can survive near the edge of the activation sector.
+A bullet hit detonates the mine with the same blast, even during arming. Surface
+loss disarms; logout, team change, round end and regeneration clear mines.
 
 ## Verify
 

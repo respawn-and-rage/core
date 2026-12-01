@@ -27,7 +27,10 @@ for keys, units and ranges. Numbers below describe Standard values.
   0s unless `-ERMatchCountdown=<s>` is given.
 - Server voting and rotation use production maps only. Rounds consume every template
   once in random order before reshuffling, avoiding a repeat across the boundary.
-- A lobby READY needs a strict majority of humans present (`Match.ReadyPercent`).
+- Listen and dedicated lobbies unlock READY after at least two humans have been
+  present for 30 uninterrupted seconds. Dropping below two resets the timer and
+  clears READY votes. Starting still requires a strict majority of humans present
+  (`Match.ReadyPercent`).
 - Respawn is requested by the player after 3s (fire or jump; the press is consumed). On
   procedural maps the server avoids exposed starts: see
   [PROCEDURAL_MAP_PLAYABILITY.md](PROCEDURAL_MAP_PLAYABILITY.md#spawn-scoring).
@@ -159,8 +162,8 @@ only; it adds no slots or systems. Material rules travel in the cell descriptor.
 Hosted and dedicated servers roll the lighting when loading an outdoor map. See
 [MAPS.md](MAPS.md#outdoor-backdrop) for the probabilities.
 
-`Map.ExpectedTeamSize` (1–16, default 3) is fixed at creation and shown read-only in
-the lobby. See [MAPS.md](MAPS.md).
+The lobby displays the map budget for the current human roster. The team-size budget
+is carried into map rotation. See [MAPS.md](MAPS.md).
 
 ## Gameplay messages
 

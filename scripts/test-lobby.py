@@ -11,7 +11,7 @@ parser.add_argument('--industrial', action='store_true', help='Vote for the gene
 parser.add_argument('--village', action='store_true', help='Vote for Village and verify its generated geometry on every peer')
 parser.add_argument('--ruins', action='store_true', help='Vote for Ruins and verify its generated geometry on every peer')
 parser.add_argument('--rocky', action='store_true', help='Vote for Rocky and verify its generated geometry on every peer')
-parser.add_argument('--map-sizing', action='store_true', help='Creation-time sizing, frozen lobby snapshot, independent capacity and travel descriptor')
+parser.add_argument('--map-sizing', action='store_true', help='Roster-based sizing, odd-player rounding and travel descriptor')
 parser.add_argument('--skull-hunt', action='store_true', help='Verify the mode vote and Skull Hunt scoring over LAN')
 parser.add_argument('--direct', action='store_true', help='Join via hostname and IPv4 on a custom port instead of LAN discovery')
 parser.add_argument('--timeout', action='store_true', help='Also check the real 30-second no-server timeout')
@@ -94,6 +94,8 @@ try:
             output = log(role)
             assert 'ER_LOBBY_FAIL' not in output, role
             print('\n'.join(line for line in output.splitlines() if 'ER_LOBBY_' in line or 'ER_LAN_FOUND' in line), flush=True)
+        assert 'ER_LOBBY_PASS ready_rpc_blocked_during_lobby_wait' in log('host')
+        assert 'ER_LOBBY_PASS ready_rpc_accepted_after_lobby_wait' in log('host')
         assert 'one_of_three_ready_does_not_start' in log('host')
         assert f'ER_LOBBY_START humans=3 ready=2 map={voted_map}' in log('host')
         joined = 'ER_LOBBY_PASS direct_travel_requested' if args.direct else 'ER_LAN_FOUND'

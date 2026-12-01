@@ -106,10 +106,10 @@ const TArray<FERServerSetting>& ERServer::Settings()
         Add(TEXT("Smoke.ShotLifetime"),TEXT("Smoke"),TEXT("Bullet wake recovery"),TEXT("s"),2.f,0.1f,10.f,true,false);
         Add(TEXT("Smoke.BlastRadius"),TEXT("Smoke"),TEXT("Blast dispersal radius"),TEXT("×"),1.f,0.1f,3.f,true,false);
         Add(TEXT("Claymore.DamageRadius"),TEXT("Claymore"),TEXT("Damage radius"),TEXT("m"),8.f,0.25f,30.f,false,false);
-        Add(TEXT("Claymore.TriggerPercent"),TEXT("Claymore"),TEXT("Trigger radius / damage radius"),TEXT("%"),25.f,1.f,90.f,false,false);
+        Add(TEXT("Claymore.TriggerPercent"),TEXT("Claymore"),TEXT("Trigger radius / damage radius"),TEXT("%"),37.5f,1.f,90.f,false,false);
         Add(TEXT("Claymore.DetectionAngle"),TEXT("Claymore"),TEXT("Trigger sector opening"),TEXT("degrees"),60.f,1.f,180.f,false,false);
         Add(TEXT("Claymore.DamageAngle"),TEXT("Claymore"),TEXT("Damage sector opening"),TEXT("degrees"),110.f,1.f,180.f,true,false);
-        Add(TEXT("Claymore.Damage"),TEXT("Claymore"),TEXT("Peak player damage"),TEXT("HP"),140.f,0.f,2000.f,false,false);
+        Add(TEXT("Claymore.Damage"),TEXT("Claymore"),TEXT("Peak player damage"),TEXT("HP"),300.f,0.f,2000.f,false,false);
         Add(TEXT("Claymore.ArmorRatio"),TEXT("Claymore"),TEXT("Armor penetration ratio"),TEXT(""),1.6f,0.f,2.f,true,false);
         Add(TEXT("Claymore.ArmDelay"),TEXT("Claymore"),TEXT("Arming delay"),TEXT("s"),2.f,0.1f,30.f,false,false);
         Add(TEXT("Claymore.Lifetime"),TEXT("Claymore"),TEXT("Lifetime after arming"),TEXT("s"),60.f,1.f,600.f,false,false);

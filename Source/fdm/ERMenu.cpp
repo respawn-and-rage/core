@@ -352,14 +352,15 @@ void AERPlayerController::ShowMenu(bool bShow)
             {
                 auto* GS = GetWorld()->GetGameState<AERGameState>();
                 int32 Humans = 0, Ready = 0;
-                if (GS) for (auto Item : GS->PlayerArray) if (const auto* PS = Cast<AERPlayerState>(Item); PS && !PS->IsABot() && !PS->IsInactive())
+                if (GS) for (auto Item : GS->PlayerArray) if (const auto* PS = Cast<AERPlayerState>(Item); PS && PS->CanVoteInLobby())
                 { ++Humans; Ready += PS->bLobbyReady; }
                 return FText::FromString(GS && GS->bLobbyStarting ? FString::Printf(TEXT("Starting %s · generating map..."), ERMatchModes::Label(GS->MatchMode)) : FString::Printf(TEXT("%s · %d / %d players    |    READY %d / %d needed"), GS && GS->bOnline ? TEXT("INTERNET") : TEXT("LAN"), Humans, GS ? GS->ServerMaxPlayers : GI->MaxPlayers, Ready, ERLobby::RequiredReady(Humans,ERServer::Get(GetWorld(),"Match.ReadyPercent"))));
             });
             Add(Panel, Status);
             Add(Panel,SNew(STextBlock).Font(MenuFont(22)).Text_Lambda([this]()
             {
-                const int32 N=FMath::RoundToInt(ERServer::Get(GetWorld(),"Map.ExpectedTeamSize"));
+                const auto* GS = GetWorld()->GetGameState<AERGameState>();
+                const int32 N = GS ? GS->LobbyMapTeamSize : 1;
                 return FText::FromString(FString::Printf(TEXT("Map sizing: %d vs %d · base budget %.0f m² · final area depends on template and family"),N,N,ERProcedural::TargetAreaM2(N,EERMapArchetype::CentralBuilding)));
             }));
             auto Body = SNew(SHorizontalBox);
@@ -421,8 +422,26 @@ void AERPlayerController::ShowMenu(bool bShow)
             }
             
             Add(Actions, Text(TEXT("Ties, including no votes: random choice among the leading maps."), 20));
-            Add(Actions, SNew(SButton).ContentPadding(12).OnClicked_Lambda([this]() { const auto* PS = GetPlayerState<AERPlayerState>(); if (PS) ServerLobbyReady(!PS->bLobbyReady); return FReply::Handled(); })
-                [SNew(STextBlock).Font(MenuFont(32)).Text_Lambda([this]() { const auto* PS = GetPlayerState<AERPlayerState>(); return FText::FromString(PS && PS->bLobbyReady ? TEXT("READY ✓ · click to cancel") : TEXT("READY")); })]);
+            Add(Actions, SNew(SButton).ContentPadding(12)
+                .IsEnabled_Lambda([this]()
+                {
+                    const auto* GS = GetWorld()->GetGameState<AERGameState>();
+                    const auto* PS = GetPlayerState<AERPlayerState>();
+                    return GS && GS->CanReadyInLobby() && PS && PS->CanVoteInLobby();
+                })
+                .OnClicked_Lambda([this]() { const auto* PS = GetPlayerState<AERPlayerState>(); if (PS) ServerLobbyReady(!PS->bLobbyReady); return FReply::Handled(); })
+                [SNew(STextBlock).Font(MenuFont(32)).Text_Lambda([this]()
+                {
+                    const auto* GS = GetWorld()->GetGameState<AERGameState>();
+                    const auto* PS = GetPlayerState<AERPlayerState>();
+                    if (GS && !GS->bLobbyStarting && !GS->CanReadyInLobby())
+                    {
+                        if (GS->LobbyReadyServerTime <= 0) return FText::FromString(TEXT("Waiting for at least 2 players"));
+                        const int32 Seconds = FMath::Max(1, FMath::CeilToInt32(GS->LobbyReadyServerTime - GS->GetServerWorldTimeSeconds()));
+                        return FText::FromString(FString::Printf(TEXT("READY available in %ds"), Seconds));
+                    }
+                    return FText::FromString(PS && PS->bLobbyReady ? TEXT("READY ✓ · click to cancel") : TEXT("READY"));
+                })]);
             Body->AddSlot().FillWidth(1).Padding(0,0,28,0)[Teams];
             Body->AddSlot().FillWidth(1.1f)[Actions];
             Add(Panel, Body);
@@ -488,13 +507,6 @@ void AERPlayerController::ShowMenu(bool bShow)
                 .Value_Lambda([GI]() { return TOptional<int32>(GI->MaxPlayers); })
                 .OnValueChanged_Lambda([GI](int32 Value) { GI->MaxPlayers = ERServer::ValidMaxPlayers(Value); })
                 .OnValueCommitted_Lambda([GI](int32 Value, ETextCommit::Type) { GI->MaxPlayers = ERServer::ValidMaxPlayers(Value); GI->SaveServerSettings(); }));
-            auto Sizing=Field();
-            Add(Sizing,Text(TEXT("Expected players per team (map sizing only)")));
-            Add(Sizing,SNew(SNumericEntryBox<int32>).Font(MenuFont(25)).MinValue(1).MaxValue(16).AllowSpin(true)
-                .Value_Lambda([GI](){return TOptional<int32>(FMath::RoundToInt(GI->ServerRules.Get("Map.ExpectedTeamSize")));})
-                .OnValueChanged_Lambda([GI](int32 N){GI->ServerRules.Set("Map.ExpectedTeamSize",N);})
-                .OnValueCommitted_Lambda([GI](int32 N,ETextCommit::Type){GI->ServerRules.Set("Map.ExpectedTeamSize",N);GI->SaveServerSettings();}));
-            Add(Sizing,Text(TEXT("1000 m² per expected player on open ground (±10%). Fixed when the server is created; capacity is independent."),18));
             Choice(Field(), TEXT("Connection"), {TEXT("Internet (Epic Online Services)"), TEXT("LAN")},
                 [GI]() { return GI->bInternetMenu ? 0 : 1; },
                 [GI, Online](int32 I) { Online->Cancel(); GI->CancelLANSearch(); GI->bInternetMenu = I == 0; });
@@ -933,9 +945,9 @@ void AERPlayerController::ShowMenu(bool bShow)
     {
         static const FSlateDynamicImageBrush Logo(FName(*FPaths::ConvertRelativePathToFull(
             FPaths::ProjectDir() / TEXT("Branding/logo.png"))), FVector2D(1024, 414));
-        Overlay->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(48, 28)
+        Overlay->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(24, 22)
         [
-            SNew(SBox).WidthOverride(380).HeightOverride(154).Visibility(EVisibility::HitTestInvisible)
+            SNew(SBox).WidthOverride(540).HeightOverride(218).Visibility(EVisibility::HitTestInvisible)
             [SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SImage).Image(&Logo)]]
         ];
     }

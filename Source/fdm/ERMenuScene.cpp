@@ -12,6 +12,7 @@
 #include "Components/ChildActorComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/CameraComponent.h"
+#include "Components/DecalComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -44,6 +45,9 @@ AERMenuScene::AERMenuScene()
     static const ConstructorHelpers::FObjectFinder<UMaterialInterface> CoverAsset(TEXT("/Game/EclipseRecoil/Art/SharedMaterials/Source/Materials/Metal/MI_CortenSteel01.MI_CortenSteel01"));
     static const ConstructorHelpers::FObjectFinder<UMaterialInterface> LampAsset(TEXT("/Game/EclipseRecoil/Art/Lighting/M_OfficeCeilingWhite.M_OfficeCeilingWhite"));
     static const ConstructorHelpers::FObjectFinder<UMaterialInterface> ConcreteAsset(TEXT("/Game/EclipseRecoil/Art/SharedMaterials/Source/Materials/Concrete/MI_PouredConcrete01.MI_PouredConcrete01"));
+    static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> WallIconAsset(
+        TEXT("/Game/EclipseRecoil/Art/Menu/M_MenuWallIcon.M_MenuWallIcon"));
+    WallIcon = WallIconAsset.Get();
     ConcreteFinish = ConcreteAsset.Object;
     Cube = CubeAsset.Object;
     Fence = FenceAsset.Object;
@@ -53,9 +57,9 @@ AERMenuScene::AERMenuScene()
 #endif
     bReplicates = false;
     auto* Lens = GetCameraComponent();
-    Lens->SetRelativeLocation(FVector(-810, 12, 181));
-    Lens->SetRelativeRotation(FRotator(-7, 0, 0));
-    Lens->SetFieldOfView(62);
+    Lens->SetRelativeLocation(FVector(-622, 87, 67));
+    Lens->SetRelativeRotation(FRotator(8, 0, 0));
+    Lens->SetFieldOfView(61);
     Lens->bConstrainAspectRatio = false;
     Lens->bOverrideAspectRatioAxisConstraint = true;
     Lens->AspectRatioAxisConstraint = AspectRatio_MaintainYFOV;
@@ -64,16 +68,22 @@ AERMenuScene::AERMenuScene()
     Lens->PostProcessSettings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
     Lens->PostProcessSettings.AutoExposureApplyPhysicalCameraExposure = false;
     Lens->PostProcessSettings.bOverride_AutoExposureBias = true;
-    Lens->PostProcessSettings.AutoExposureBias = -2;
+    Lens->PostProcessSettings.AutoExposureBias = -2.55f;
     Lens->PostProcessSettings.bOverride_MotionBlurAmount = true;
     Lens->PostProcessSettings.MotionBlurAmount = 0;
     Lens->PostProcessSettings.bOverride_VignetteIntensity = true;
-    Lens->PostProcessSettings.VignetteIntensity = .45f;
+    Lens->PostProcessSettings.VignetteIntensity = .50f;
+    Lens->PostProcessSettings.bOverride_DepthOfFieldFocalDistance = true;
+    Lens->PostProcessSettings.DepthOfFieldFocalDistance = 540.f;
+    Lens->PostProcessSettings.bOverride_DepthOfFieldFstop = true;
+    Lens->PostProcessSettings.DepthOfFieldFstop = 3.2f;
+    Lens->PostProcessSettings.bOverride_BloomIntensity = true;
+    Lens->PostProcessSettings.BloomIntensity = .8f;
 }
 
 void AERMenuScene::Build(const AERCharacter& Catalog)
 {
-    // X goes into the set, Y goes across frame. Leave the right third dark for Slate.
+    // X goes into the set, Y goes across frame. Keep the squad clear of the right-hand menu.
     FRandomStream Random(static_cast<int32>(GetTypeHash(FGuid::NewGuid())));
     EROutdoorBackdrop::AddNightSky(*this, Random);
     AddProp(Cube, FloorFinish, FVector(280, 0, -18), FVector(100, 100, .36));
@@ -102,28 +112,44 @@ void AERMenuScene::Build(const AERCharacter& Catalog)
     Crate(FVector(520, -90, 119), FVector(105, 125, 78), 0);
     Crate(FVector(320, -380, 40), FVector(140, 120, 80), 0);
     AddProp(Fence, nullptr, FVector(530, 186, 0), FVector::OneVector, 90);
-    for (const double Y : {-325., -55., 225.})
+    AddProp(Fence, nullptr, FVector(355, -645, 0), FVector::OneVector, 0);
+    AddProp(Cube, CoverFinish, FVector(438, 225, 233), FVector(.48, 4.5, .15));
+    if (WallIcon)
     {
-        AddProp(Cube, CoverFinish, FVector(565, Y, 192), FVector(.22, .27, 3.84));
-        AddProp(Cube, CoverFinish, FVector(542, Y, 267), FVector(.46, .75, .32));
-        for (const double Offset : {-15., 15.})
-            AddProp(Cube, LampLens, FVector(517, Y + Offset, 267), FVector(.03, .21, .15));
+        AddProp(Cube, ConcreteFinish, FVector(270, 122, 150), FVector(.28, 2.26, 3));
+        auto* Mark = NewObject<UDecalComponent>(this);
+        Mark->SetupAttachment(GetRootComponent());
+        // Decal U follows local Z and V follows local Y.
+        Mark->SetRelativeLocationAndRotation(FVector(255, 122, 198), FRotator(0, 0, 90));
+        Mark->DecalSize = FVector(4, 87, 87);
+        Mark->SetFadeScreenSize(0);
+        Mark->SetDecalMaterial(WallIcon);
+        Mark->RegisterComponent();
+        AddLight(FVector(100, 305, 275), FVector(255, 122, 198), FLinearColor(1.f, .82f, .63f), 100, 34, false);
+    }
+    for (const double Y : {-410., 365.})
+    {
+        AddProp(Cube, CoverFinish, FVector(355, Y, 185), FVector(.22, .27, 3.7));
+        AddProp(Cube, CoverFinish, FVector(332, Y, 325), FVector(.42, .88, .68));
+        for (const double OffsetY : {-19., 19.})
+            for (const double OffsetZ : {-15., 15.})
+                AddProp(Cube, LampLens, FVector(310, Y + OffsetY, 325 + OffsetZ), FVector(.04, .28, .22));
     }
 
-    AddLight(FVector(-210, -95, 240), FVector(35, -353, 96), FLinearColor(.65f, .79f, 1.f), 1050, 36, true);
-    AddLight(FVector(-190, 115, 205), FVector(218, 152, 72), FLinearColor(.63f, .74f, 1.f), 340, 40, false);
-    AddLight(FVector(290, -175, 256), FVector(5, -75, 85), FLinearColor(1.f, .28f, .05f), 2550, 50, false);
-    AddLight(FVector(425, 110, 88), FVector(568, -138, 75), FLinearColor(1.f, .19f, .025f), 2760, 66, false);
-    AddLight(FVector(500, -320, 270), FVector(320, -170, 55), FLinearColor(.53f, .7f, 1.f), 375, 45, false);
+    // Frame the squad with cover and leave the foreground rifles unobstructed.
+    AddProp(Cube, ConcreteFinish, FVector(-125, -350, 47), FVector(.48, 1.55, .94), -12);
+    AddProp(Cube, ConcreteFinish, FVector(-90, 405, 56), FVector(.62, 1.62, 1.12), 14);
+    Crate(FVector(-410, -34, 15), FVector(72, 86, 30), -16);
+    Crate(FVector(-390, 242, 19), FVector(78, 100, 38), 15);
+    Crate(FVector(65, 120, 35), FVector(92, 80, 70), 8);
 
-    const FVector PronePosition(124, 176, 0);
-    const FVector StandingPosition(148, -415, 0);
-    const FVector ScopedPosition(295, 167, 0);
-    const FVector KneelingPosition(-36, -305, 0);
-    // Low cargo cases on opposite sides of the yard leave the weapons visible above the lids.
-    Crate(StandingPosition + FVector(-23, 78, 47), FVector(116, 72, 94), -6);
-    Crate(ScopedPosition + FVector(-38, -69, 30), FVector(100, 62, 60), 8);
-    AddLight(FVector(-235, -40, 114), PronePosition + FVector(-14, -4, 32), FLinearColor(.66f, .76f, 1.f), 120, 28, false);
+    AddLight(FVector(-285, -285, 250), FVector(-34, -112, 90), FLinearColor(.72f, .83f, 1.f), 1450, 42, true);
+    AddLight(FVector(-255, 75, 182), FVector(-40, -15, 75), FLinearColor(.63f, .74f, 1.f), 540, 32, false);
+    AddLight(FVector(-220, 205, 132), FVector(-121, 151, 83), FLinearColor(.74f, .82f, 1.f), 65, 29, false);
+    AddLight(FVector(195, -345, 160), FVector(-95, -140, 80), FLinearColor(1.f, .24f, .055f), 2500, 47, false);
+    AddLight(FVector(230, 160, 177), FVector(-115, -15, 64), FLinearColor(1.f, .20f, .045f), 2350, 52, false);
+    AddLight(FVector(310, -380, 325), FVector(140, -205, 0), FLinearColor(.69f, .8f, 1.f), 5500, 39, false);
+    AddLight(FVector(310, 335, 325), FVector(165, 235, 0), FLinearColor(.68f, .78f, 1.f), 2400, 39, false);
 
     auto* Haze = NewObject<UExponentialHeightFogComponent>(this);
     Haze->SetupAttachment(GetRootComponent());
@@ -133,43 +159,42 @@ void AERMenuScene::Build(const AERCharacter& Catalog)
     Haze->SetStartDistance(485.f);
     Haze->RegisterComponent();
 
-    TArray<UERWeaponData*> Primaries;
-    for (const auto& Weapon : Catalog.ReferenceArsenal)
+    TArray<UERWeaponData*, TInlineAllocator<5>> Primaries;
+    for (int32 Slot = 3; Slot <= 7; ++Slot)
     {
-        if (!Weapon || !Weapon->Mesh || !Weapon->bWorldReferencePose) continue;
-        // The five primary slots are shotgun, assault, marksman, sniper and launcher.
-        for (int32 Slot = 3; Slot <= 7; ++Slot)
-            if (Weapon->GetFName() == ERLoadouts::WeaponAssetName(Slot))
+        const FName AssetName = ERLoadouts::WeaponAssetName(Slot);
+        for (const auto& Weapon : Catalog.ReferenceArsenal)
+        {
+            if (Weapon && Weapon->Mesh && Weapon->bWorldReferencePose && Weapon->GetFName() == AssetName)
             {
-                Primaries.AddUnique(Weapon.Get());
+                Primaries.Add(Weapon.Get());
                 break;
             }
-    }
-    const auto Draw = [&Primaries, &Random](EStance Stance) -> UERWeaponData*
-    {
-        TArray<int32, TInlineAllocator<5>> Eligible;
-        for (int32 Index = 0; Index < Primaries.Num(); ++Index)
-        {
-            const auto* Weapon = Primaries[Index];
-            if (Stance == EStance::KneelingScoped && Weapon->ScopeMode != 2) continue;
-            if (Stance == EStance::Prone && Weapon->Payload != EERPayload::Bullet) continue;
-            Eligible.Add(Index);
         }
+    }
+
+    const auto DrawWeapon = [&Primaries, &Random](bool bScoped) -> UERWeaponData*
+    {
+        TArray<UERWeaponData*, TInlineAllocator<5>> Eligible;
+        for (auto* Weapon : Primaries)
+            if (!bScoped || Weapon->ScopeMode == 2)
+                Eligible.Add(Weapon);
         if (Eligible.IsEmpty()) return nullptr;
-        const int32 Pick = Eligible[Random.RandRange(0, Eligible.Num() - 1)];
-        auto* Weapon = Primaries[Pick];
-        Primaries.RemoveAtSwap(Pick);
-        return Weapon;
+
+        auto* Pick = Eligible[Random.RandRange(0, Eligible.Num() - 1)];
+        Primaries.RemoveAll([Pick](const UERWeaponData* Candidate) { return Candidate->Mesh == Pick->Mesh; });
+        return Pick;
     };
 
-    // Resolve the restricted poses first, then draw freely from the remaining catalog.
-    AddOperator(Catalog.OmegaAppearance, Draw(EStance::KneelingScoped), ScopedPosition, StandingPosition + FVector(0, 0, 135),
-        EStance::KneelingScoped, 2.4f, 4.8f);
-    AddOperator(Catalog.OmegaAppearance, Draw(EStance::Prone), PronePosition, KneelingPosition + FVector(0, 0, 95),
-        EStance::Prone, 1.2f, 5.1f);
-    AddOperator(Catalog.AlphaAppearance, Draw(EStance::Standing), StandingPosition, ScopedPosition + FVector(0, 0, 95),
+    // Reserve a scoped weapon before drawing for the three unrestricted poses.
+    auto* ScopedWeapon = DrawWeapon(true);
+    AddOperator(Catalog.AlphaAppearance, DrawWeapon(false), FVector(10, -178, 0), FVector(-950, -461, 135),
         EStance::Standing, .1f, 4.2f);
-    AddOperator(Catalog.AlphaAppearance, Draw(EStance::Kneeling), KneelingPosition, PronePosition + FVector(0, 0, 35),
+    AddOperator(Catalog.OmegaAppearance, DrawWeapon(false), FVector(30, 4, 0), FVector(-965, 450, 145),
+        EStance::Standing, 1.2f, 5.1f);
+    AddOperator(Catalog.AlphaAppearance, ScopedWeapon, FVector(-170, -60, 0), FVector(-1020, 142, 66),
+        EStance::KneelingScoped, 2.4f, 4.8f);
+    AddOperator(Catalog.OmegaAppearance, DrawWeapon(false), FVector(-121, 151, 0), FVector(-865, 814, -140),
         EStance::Kneeling, 4.2f, 4.5f);
 }
 
@@ -177,9 +202,8 @@ void AERMenuScene::AddOperator(const FERTeamAppearance& Appearance, UERWeaponDat
     FVector Position, FVector Target, EStance Stance, float BreathPhase, float BreathPeriod)
 {
     if (!Appearance.Mesh || !Appearance.AnimationClass) return;
-    const bool bProne = Stance == EStance::Prone;
     const bool bKneeling = Stance == EStance::Kneeling || Stance == EStance::KneelingScoped;
-    const double AimHeight = bProne ? 40. : bKneeling ? 95. : 135.;
+    const double AimHeight = bKneeling ? 95. : 135.;
     const FRotator Aim = (Target - Position - FVector(0, 0, AimHeight)).Rotation();
     auto* Stand = NewObject<UChildActorComponent>(this);
     Stand->SetupAttachment(GetRootComponent());
@@ -209,17 +233,8 @@ void AERMenuScene::AddOperator(const FERTeamAppearance& Appearance, UERWeaponDat
     OperatorMesh->PreviewAimRotation = Aim;
     OperatorMesh->bPreviewKneeling = bKneeling;
     OperatorMesh->bPreviewScoped = Stance == EStance::KneelingScoped;
-    OperatorMesh->bPreviewProne = bProne;
     OperatorMesh->PreviewAimTarget = GetActorTransform().TransformPosition(Target);
-    if (bProne)
-    {
-        float FloorOffset = 0;
-        GConfig->GetFloat(TEXT("RespawnAndRage.ProneGrounding"), *Appearance.Mesh->GetPathName(), FloorOffset, GGameIni);
-        OperatorMesh->PreviewFloorZ = Stand->GetComponentLocation().Z - 92.5;
-        OperatorMesh->SetRelativeLocation(FVector(-85, 0, 17 + FMath::Clamp(FloorOffset, 0.f, 30.f) - 92.5));
-        OperatorMesh->SetRelativeRotation(FQuat(FVector::YAxisVector, PI * .5f) * FRotator(0, -90, 0).Quaternion());
-    }
-    else if (bKneeling)
+    if (bKneeling)
     {
         float FloorOffset = 0;
         GConfig->GetFloat(TEXT("RespawnAndRage.CrouchGrounding"), *Appearance.Mesh->GetPathName(), FloorOffset, GGameIni);

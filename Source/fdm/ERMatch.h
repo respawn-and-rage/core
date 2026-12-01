@@ -93,6 +93,10 @@ public:
     UPROPERTY(Replicated, BlueprintReadOnly) bool bOnline = false;
     UPROPERTY(Replicated, BlueprintReadOnly) bool bLobby = false;
     UPROPERTY(Replicated, BlueprintReadOnly) bool bLobbyStarting = false;
+    UPROPERTY(Replicated) double LobbyReadyServerTime = 0;
+    UPROPERTY(Replicated) int32 LobbyMapTeamSize = 1;
+    bool CanReadyInLobby() const;
+
     UPROPERTY(Replicated, BlueprintReadOnly) int32 LobbyAlphaBots = 0;
     UPROPERTY(Replicated, BlueprintReadOnly) int32 LobbyOmegaBots = 0;
     UPROPERTY(Replicated, BlueprintReadOnly) EERMatchMode MatchMode = EERMatchMode::TeamDeathmatch;
@@ -157,7 +161,7 @@ public:
     bool HasOpenPlayerSlot();
     bool IsLobby() const { return bLobby; }
     bool IsSpawningPresetPawn() const { return bSpawningPresetPawn; }
-    void CheckLobby();
+    void CheckLobby(const APlayerState* LeavingPlayer = nullptr);
     static FString SanitizeName(const FString& Name);
 private:
     FERMatchStats MatchStats;
@@ -168,6 +172,7 @@ private:
     EERMatchMode MatchMode = EERMatchMode::TeamDeathmatch;
     friend class AERIndustrialMapProbe;
     friend class AERCapacityProbe;
+    int32 LobbyMatchTeamSize = 0;
     int32 MaxHumanPlayers = ERServer::DefaultMaxPlayers;
     TWeakObjectPtr<class AERProceduralMap> PreparedSpawnMap;
     uint32 PreparedSpawnEpoch = MAX_uint32;

@@ -41,7 +41,7 @@ void AERLobbyProbe::SampleMenuScene(const AERPlayerController& PC)
     GalleryScene = Scene;
     TInlineComponentArray<UERPostureMesh*> Operators(Scene, true);
     TSet<const USkeletalMesh*> WeaponMeshes;
-    int32 Kneeling = 0, Scoped = 0, Prone = 0, AimingAtOpponent = 0, BotAimGraphs = 0;
+    int32 Kneeling = 0, Scoped = 0, AimingOutward = 0, BotAimGraphs = 0;
     for (auto* OperatorMesh : Operators)
     {
         const auto* Pawn = Cast<AERMenuPosePawn>(OperatorMesh->GetOwner());
@@ -49,7 +49,6 @@ void AERLobbyProbe::SampleMenuScene(const AERPlayerController& PC)
             Pawn && Pawn->GetController() && Anim && Anim->IsA(OperatorMesh->PreviewAppearance.AnimationClass))
             ++BotAimGraphs;
         Kneeling += OperatorMesh->bPreviewKneeling ? 1 : 0;
-        Prone += OperatorMesh->bPreviewProne ? 1 : 0;
         if (OperatorMesh->bPreviewScoped && OperatorMesh->bPreviewKneeling &&
             OperatorMesh->PreviewWeapon && OperatorMesh->PreviewWeapon->ScopeMode == 2)
             ++Scoped;
@@ -61,29 +60,20 @@ void AERLobbyProbe::SampleMenuScene(const AERPlayerController& PC)
                 WeaponPart && WeaponPart->GetAttachSocketName() == TEXT("ER_Palm_R") && WeaponPart->GetSkeletalMeshAsset())
             {
                 WeaponMeshes.Add(WeaponPart->GetSkeletalMeshAsset());
-                for (const auto* Other : Operators)
+                if (OperatorMesh->PreviewAimTarget.IsSet())
                 {
-                    // The two teams can wear different materials on the same skin mesh.
-                    const bool bOtherOmega = Other->bPreviewScoped || Other->bPreviewProne;
-                    const bool bShooterOmega = OperatorMesh->bPreviewScoped || OperatorMesh->bPreviewProne;
-                    if (bOtherOmega == bShooterOmega ||
-                        !OperatorMesh->PreviewAimTarget.IsSet()) continue;
                     const FVector Target = OperatorMesh->PreviewAimTarget.GetValue();
-                    const FVector Base = Other->GetOwner()->GetActorLocation() - FVector(0, 0, 92.5);
                     const FVector Direction = (Target - WeaponPart->GetComponentLocation()).GetSafeNormal();
-                    if (FVector::Dist2D(Base, Target) < 1 && Target.Z > Base.Z && Target.Z < Base.Z + 180 &&
+                    if (FVector::DotProduct(Scene->GetActorForwardVector(), Direction) < -.5 &&
                         FVector::DotProduct(WeaponPart->GetForwardVector(), Direction) > .995)
-                    {
-                        ++AimingAtOpponent;
-                        break;
-                    }
+                        ++AimingOutward;
                 }
             }
     }
     Check(GalleryStillOperators.Num() == 4, TEXT("menu_four_breathing_operators"));
     Check(WeaponMeshes.Num() == 4, TEXT("menu_four_distinct_weapon_meshes"));
-    Check(Kneeling == 2 && Scoped == 1 && Prone == 1, TEXT("menu_standing_kneeling_scoped_and_prone"));
-    Check(AimingAtOpponent == 4, TEXT("menu_all_weapons_aim_at_opponents"));
+    Check(Kneeling == 2 && Scoped == 1, TEXT("menu_two_standing_and_two_kneeling"));
+    Check(AimingOutward == 4, TEXT("menu_all_weapons_aim_out_of_the_set"));
     Check(BotAimGraphs == 4, TEXT("menu_all_operators_use_bot_aim_graph"));
 }
 
@@ -306,15 +296,6 @@ void AERLobbyProbe::Tick(float DeltaTime)
             PC->ServerLobbyTeam(Host ? 0 : 1);
             // Ordinary sessions choose a preset kit; per-item RPCs are ERLegacyArsenal fixtures only.
             PC->ServerSetLoadout(FName(TEXT("marksman")), FName(TEXT("defense")));
-            if(FParse::Param(FCommandLine::Get(),TEXT("ERMapSizingLobbyTest")))
-            {
-                Check(GS->ServerRules.Get("Map.ExpectedTeamSize")==3,TEXT("creation_sizing_replicates_in_lobby"));
-                Check(GS->ServerMaxPlayers==GI->MaxPlayers || !Host,TEXT("sizing_independent_of_capacity"));
-                if(Host)PC->GetPlayerState<AERPlayerState>()->bLobbyReady=true;
-                GI->ServerRules.Set("Map.ExpectedTeamSize",8);
-                if(Host){Check(PC->GetPlayerState<AERPlayerState>()->bLobbyReady,TEXT("creation_only_setting_never_resets_ready"));PC->GetPlayerState<AERPlayerState>()->bLobbyReady=false;}
-                Check(GS->ServerRules.Get("Map.ExpectedTeamSize")==3,TEXT("draft_changes_do_not_mutate_lobby_snapshot"));
-            }
             PC->ServerLobbyVote(VotedMap);
             if (bSkullHuntProbe) PC->ServerLobbyMatchModeVote(int32(Host || Client == 1 ? EERMatchMode::SkullHunt : EERMatchMode::TeamDeathmatch));
             Phase = 1; Deadline = Now + 1;
@@ -322,6 +303,13 @@ void AERLobbyProbe::Tick(float DeltaTime)
         if (Phase == 1 && Now > Deadline && Host && GS->PlayerArray.Num() == 3)
         {
             PC->ServerLobbyReady(true);
+            Check(!PC->GetPlayerState<AERPlayerState>()->bLobbyReady, TEXT("ready_rpc_blocked_during_lobby_wait"));
+            Phase = 10;
+        }
+        if (Phase == 10 && GS->CanReadyInLobby())
+        {
+            PC->ServerLobbyReady(true);
+            Check(PC->GetPlayerState<AERPlayerState>()->bLobbyReady, TEXT("ready_rpc_accepted_after_lobby_wait"));
             Check(!GS->bLobbyStarting, TEXT("one_of_three_ready_does_not_start"));
             Phase = 2; Deadline = Now + 2;
         }
@@ -358,10 +346,10 @@ void AERLobbyProbe::Tick(float DeltaTime)
         if (!PS) return;
         if(FParse::Param(FCommandLine::Get(),TEXT("ERMapSizingLobbyTest")))
         {
-            Check(GS->ServerRules.Get("Map.ExpectedTeamSize")==3,TEXT("creation_sizing_survives_travel"));
+            Check(GS->ServerRules.Get("Map.ExpectedTeamSize")==2,TEXT("odd_lobby_sizes_map_for_four_players"));
             TActorIterator<AERProceduralMap> Map(GetWorld());
-            Check(Map && Map->LayoutConfig.ExpectedTeamSize==3,TEXT("sizing_reaches_initial_client_geometry_descriptor"));
-            Check(GS->ServerRules.Get("Map.ExpectedTeamSize")==3,TEXT("match_sizing_frozen"));
+            Check(Map && Map->LayoutConfig.ExpectedTeamSize==2,TEXT("sizing_reaches_initial_client_geometry_descriptor"));
+            Check(GS->ServerRules.Get("Map.ExpectedTeamSize")==2,TEXT("match_sizing_frozen"));
         }
         if (ERMaps::At(VotedMap).Procedural) Check(true, TEXT("generated_geometry_ready_on_all_peers"));
         Check(GetWorld()->GetMapName().Contains(FPaths::GetBaseFilename(ERMaps::At(VotedMap).Package)), TEXT("voted_map_loaded"));

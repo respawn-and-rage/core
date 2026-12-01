@@ -25,7 +25,7 @@ public:
     void Build(const class AERCharacter& Catalog);
 
 private:
-    enum class EStance { Standing, KneelingScoped, Prone, Kneeling };
+    enum class EStance { Standing, KneelingScoped, Kneeling };
     void AddOperator(const struct FERTeamAppearance& Appearance, class UERWeaponData* Weapon,
         FVector Position, FVector Target, EStance Stance, float BreathPhase, float BreathPeriod);
     void AddProp(UStaticMesh* Geometry, UMaterialInterface* Material, FVector Position,
@@ -38,4 +38,5 @@ private:
     UPROPERTY() TObjectPtr<UMaterialInterface> FloorFinish;
     UPROPERTY() TObjectPtr<UMaterialInterface> CoverFinish;
     UPROPERTY() TObjectPtr<UMaterialInterface> LampLens;
+    UPROPERTY() TObjectPtr<UMaterialInterface> WallIcon;
 };

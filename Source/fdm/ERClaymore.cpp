@@ -13,6 +13,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
+#include "Engine/DamageEvents.h"
 #include "Engine/OverlapResult.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -195,8 +196,8 @@ void AERClaymore::Terminate()
 }
 void AERClaymore::Detonate()
 {
-    if(!HasAuthority() || State!=EERClaymoreState::Armed)return;
-    if(GetWorld()->GetTimeSeconds()>=ExpiresAt) { Terminate();return; }
+    if(!HasAuthority() || (State!=EERClaymoreState::Armed && State!=EERClaymoreState::Arming))return;
+    if(State==EERClaymoreState::Armed && GetWorld()->GetTimeSeconds()>=ExpiresAt) { Terminate();return; }
     State=EERClaymoreState::Triggered;ForceNetUpdate();
     auto* Controller=SessionOwner?Cast<AController>(SessionOwner->GetOwner()):nullptr;
     TArray<FOverlapResult> Candidates;FCollisionQueryParams Q(SCENE_QUERY_STAT(ERClaymoreDamage),false,this);
@@ -217,8 +218,18 @@ void AERClaymore::Detonate()
     if(State==EERClaymoreState::Triggered)AERBlockRoom::ApplyWorldExplosion(GetWorld(),GetActorLocation()+GetActorForwardVector()*StructuralRadius,FERBlockExplosionProfile::Linear(StructuralRadius,StructuralDamage),this);
     Terminate();
 }
-float AERClaymore::TakeDamage(float Amount,const FDamageEvent&,AController*,AActor*)
-{ if(HasAuthority() && Amount>0)Terminate();return Amount; }
+float AERClaymore::TakeDamage(float Amount,const FDamageEvent& Event,AController*,AActor* Causer)
+{
+    if(!HasAuthority() || Amount<=0 || (State!=EERClaymoreState::Armed && State!=EERClaymoreState::Arming))return 0;
+
+    const auto* Gun=Cast<AERWeapon>(Causer);
+    const auto* Round=Cast<AERProjectile>(Causer);
+    const auto* GunData=Gun?Gun->Tuned():nullptr;
+    const bool bBullet=(GunData && GunData->Payload==EERPayload::Bullet) || (Round && Round->Payload==EERPayload::Bullet);
+    if(bBullet && Event.IsOfType(FPointDamageEvent::ClassID))Detonate();
+    else Terminate();
+    return Amount;
+}
 void AERClaymore::RemoveFor(UWorld* World,AERPlayerState* Owner)
 { for(TActorIterator<AERClaymore> It(World);It;++It)if(!Owner || It->SessionOwner==Owner)It->Terminate(); }
 void AERClaymore::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

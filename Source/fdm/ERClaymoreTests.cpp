@@ -4,6 +4,7 @@
 #include "ERRecon.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ERCharacter.h"
+#include "ERWeapon.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -64,13 +65,13 @@ bool FERClaymoreLifecycleTest::RunTest(const FString&)
     TestEqual(TEXT("Sixty seconds from arm completion"),A->ExpiresAt-W->GetTimeSeconds(),60.);
     auto* Target=W->SpawnActor<AERCharacter>(FVector(300,0,92.5),FRotator::ZeroRotator);
     Target->SetPlayerState(Owner);
-    TestEqual(TEXT("Trigger range is two metres"),A->DetectionRange,200.f);
+    TestEqual(TEXT("Trigger range is three metres"),A->DetectionRange,300.f);
     TestEqual(TEXT("Trigger opening is sixty degrees"),A->DetectionHalfAngle*2,60.f);
-    for(const auto& Sample : {FVector(80,0,92.5),FVector(199,0,92.5),FVector(173.205,100,92.5)})
+    for(const auto& Sample : {FVector(80,0,92.5),FVector(300,0,92.5),FVector(259.8076,150,92.5)})
     {
         Target->SetActorLocation(Sample);TestTrue(TEXT("Inside trigger sector including close standing target and edge"),A->TriggerTarget(Target));
     }
-    for(const auto& Sample : {FVector(201,0,92.5),FVector(170,105,92.5),FVector(-80,0,92.5),FVector(0,80,92.5),FVector(80,0,350)})
+    for(const auto& Sample : {FVector(301,0,92.5),FVector(255,157.5,92.5),FVector(-80,0,92.5),FVector(0,80,92.5),FVector(80,0,350)})
     {
         Target->SetActorLocation(Sample);TestFalse(TEXT("Outside trigger sector"),A->TriggerTarget(Target));
     }
@@ -80,7 +81,7 @@ bool FERClaymoreLifecycleTest::RunTest(const FString&)
     for(auto* Laser : {A->LaserLeft.Get(),A->LaserRight.Get()})
     {
         TestTrue(TEXT("Laser follows thirty degree boundary"),FMath::IsNearlyEqual(FVector::DotProduct(Laser->GetUpVector(),A->GetActorForwardVector()),FMath::Cos(PI/6),.001f));
-        TestTrue(TEXT("Laser length matches two metres"),FMath::IsNearlyEqual(Laser->GetComponentScale().Z*100,200.f,.01f));
+        TestTrue(TEXT("Laser length matches three metres"),FMath::IsNearlyEqual(Laser->GetComponentScale().Z*100,300.f,.01f));
     }
     if(TestNotNull(TEXT("Emissive beam material"),A->LaserMaterial.Get()))
     {
@@ -99,11 +100,10 @@ bool FERClaymoreLifecycleTest::RunTest(const FString&)
     A->UpdateLasers();
     TestTrue(TEXT("Both lasers stop at intact cover"),A->LaserLeft->GetComponentScale().Z*100<200 && A->LaserRight->GetComponentScale().Z*100<200);
     TestFalse(TEXT("Intact cover blocks trigger and damage"),A->VisibleTarget(Target));
-    Target->SetActorLocation(FVector(190,0,92.5));
-    TestFalse(TEXT("Cover blocks activation within two metres"),A->TriggerTarget(Target));
+    Target->SetActorLocation(FVector(290,0,92.5));
+    TestFalse(TEXT("Cover blocks activation within three metres"),A->TriggerTarget(Target));
     Target->SetActorLocation(FVector(80,0,92.5));
     Wall->DestroyComponent();A->Tick(.1f);TestTrue(TEXT("Ally cannot trigger"),A->State==EERClaymoreState::Armed);
-    Target->Destroy();
     const double AExpiry=A->ExpiresAt;B->ExpiresAt+=10;C->ExpiresAt+=20;
     Owner->LoadoutPreset="sniper";Owner->LoadoutVariant="gunner";
     TestEqual(TEXT("Selection cannot reset first timer"),A->ExpiresAt,AExpiry);
@@ -112,8 +112,22 @@ bool FERClaymoreLifecycleTest::RunTest(const FString&)
     A->ExpiresAt=W->GetTimeSeconds();A->Detonate();
     TestTrue(TEXT("Expiry beats trigger without explosion"),A->State==EERClaymoreState::Terminal);
     TestTrue(TEXT("Other mine remains armed"),B->State==EERClaymoreState::Armed);
-    B->TakeDamage(1,FDamageEvent(),nullptr,nullptr);B->TakeDamage(1,FDamageEvent(),nullptr,nullptr);
-    TestTrue(TEXT("Neutralization idempotent"),B->State==EERClaymoreState::Terminal);
+    Target->SetPlayerState(Other);
+    Target->SetActorLocation(FVector(400,0,92.5));
+    Target->Health->ProtectionEndServerTime=0;
+    auto* Gun=W->SpawnActor<AERWeapon>();
+    Gun->Data=NewObject<UERWeaponData>(Gun);
+    Gun->Data->Payload=EERPayload::Bullet;
+    const FPointDamageEvent BulletHit;
+    Target->LastHitDirection=FVector::ZeroVector;
+    B->TakeDamage(1,BulletHit,nullptr,Gun);
+    TestTrue(TEXT("Bullet detonates armed mine"),B->State==EERClaymoreState::Terminal);
+    const FVector BlastDirection=(Target->GetActorLocation()-B->GetActorLocation()).GetSafeNormal();
+    TestTrue(TEXT("Shot mine delivers blast damage outside its detection range"),Target->LastHitDirection.Equals(BlastDirection));
+    Target->LastHitDirection=FVector::ZeroVector;
+    B->TakeDamage(1,BulletHit,nullptr,Gun);
+    TestTrue(TEXT("Repeated hit cannot deliver the blast again"),Target->LastHitDirection.IsZero());
+    Target->Destroy();
     // No pool, per-player cap, or oldest-instance replacement even at high counts.
     for(int32 I=3;I<259;++I)Make(Owner,I);
     TestTrue(TEXT("Existing third mine survives256 more placements"),C->State==EERClaymoreState::Armed);

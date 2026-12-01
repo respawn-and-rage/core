@@ -3,8 +3,8 @@
 
 namespace ERNetworkProtocol
 {
-// Player controllers can request and receive completed match graphs.
-constexpr uint32 Version=5;
+// The lobby replicates its READY deadline and roster-based map budget.
+constexpr uint32 Version=6;
 inline FString BuildSignature(const FString& Build){return FString::Printf(TEXT("%s-net%u"),*Build,Version);}
 }
 

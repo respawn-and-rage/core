@@ -20,7 +20,7 @@
 namespace
 {
     const FVector DrywallGrenade(-100, -240, 110), BrickGrenade(240, 0, 110), WoodGrenade(-130, -155, 110);
-    constexpr int32 Final = 13;
+    constexpr int32 FinalProbePhase = 13;
     int64 RemovedOf(const AERBlockRoom* Room) { return Room->GetCellWorld().GetRemovedCount(); }
     AERBlockRoom* FindLabRoom(UWorld* World)
     {
@@ -256,7 +256,7 @@ void AERCellNetworkProbe::Complete()
     auto* Room = Map.Get();
     UE_LOG(LogTemp, Display, TEXT("ER_CELL_NET_PROBE_COMPLETE result=%s epoch=%u grenades=%d cells=%lld chunks=%d"), bFailed ? TEXT("FAIL") : TEXT("PASS"),
         Room ? Room->GetMapEpoch() : 0, Grenades, Room ? Room->GetCellWorld().GetCellCount() : 0, Room ? Room->GetCellWorld().GetChunks().Num() : 0);
-    Phase = Final + 1; SetActorTickEnabled(false);
+    Phase = FinalProbePhase + 1; SetActorTickEnabled(false);
     FPlatformMisc::RequestExitWithStatus(false, bFailed ? 1 : 0);
 }
 void AERCellNetworkProbe::LogBytes(AERBlockRoom* Room, const TCHAR* Label) const
@@ -294,7 +294,7 @@ void AERCellNetworkProbe::ClientTick(float DeltaSeconds)
         UE_LOG(LogTemp, Display, TEXT("ER_CELL_NET_TRACE client phase=%d pos=%s crouched=%d wants=%d mode=%d vel=%s"), Phase, *C->GetActorLocation().ToString(), C->bIsCrouched,
             C->GetCharacterMovement()->bWantsToCrouch, int32(C->GetCharacterMovement()->MovementMode), *C->GetVelocity().ToString());
     }
-    if (!Reporter || !C || !Room || Phase <= 0 || Phase > Final || !Room->IsSnapshotCurrent() || Room->GetMapEpoch() != ExpectedEpoch ||
+    if (!Reporter || !C || !Room || Phase <= 0 || Phase > FinalProbePhase || !Room->IsSnapshotCurrent() || Room->GetMapEpoch() != ExpectedEpoch ||
         Room->GetMapSequence() != ExpectedSequence || Room->GetStateDigest() != ExpectedDigest) return;
     if (ClientPhase != Phase) { ClientPhase = Phase; PhaseElapsed = 0; bWalking = false; }
     PhaseElapsed += DeltaSeconds;
@@ -392,11 +392,11 @@ void AERCellNetworkProbe::Tick(float DeltaSeconds)
         Check(Room->GetNetworkPageCount() == FMath::DivideAndRoundUp(Cells.GetChunks().Num(), AERCellNetShard::Capacity) && Room->GetMapEpoch() > 0, TEXT("protocol7_shard_manifest"));
         Advance(1, 60);
     }
-    else if (GetWorld()->GetTimeSeconds() > Deadline && Phase <= Final)
+    else if (GetWorld()->GetTimeSeconds() > Deadline && Phase <= FinalProbePhase)
     {
         Check(false, TEXT("phase_timeout"));
         UE_LOG(LogTemp, Display, TEXT("ER_CELL_NET_PROBE_COMPLETE result=FAIL"));
-        FPlatformMisc::RequestExitWithStatus(false, 1); Phase = Final + 1;
+        FPlatformMisc::RequestExitWithStatus(false, 1); Phase = FinalProbePhase + 1;
         return;
     }
     else if (Phase == 1 && Reported(TEXT("initial"), 1))
@@ -465,7 +465,7 @@ void AERCellNetworkProbe::Tick(float DeltaSeconds)
         Check(Blast(TEXT("wood_board_epoch3"), WoodGrenade).Destroyed > 500, TEXT("regenerated_epoch_accepts_grenade"));
         Advance(13);
     }
-    else if (Phase == Final && Reported(TEXT("initial"), Final) && Reported(TEXT("late"), Final)) Complete();
+    else if (Phase == FinalProbePhase && Reported(TEXT("initial"), FinalProbePhase) && Reported(TEXT("late"), FinalProbePhase)) Complete();
     LogPublished();
 #endif
 }

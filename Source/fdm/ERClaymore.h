@@ -25,11 +25,11 @@ public:
     UPROPERTY(Config,EditDefaultsOnly) float ArmDelay = 2;
     UPROPERTY(Config,EditDefaultsOnly) float Lifetime = 60;
     UPROPERTY(Config,EditDefaultsOnly) float PlacementRange = 180;
-    UPROPERTY(Config,EditDefaultsOnly,Replicated) float DetectionRange = 200;
+    UPROPERTY(Config,EditDefaultsOnly,Replicated) float DetectionRange = 300;
     UPROPERTY(Config,EditDefaultsOnly,Replicated) float DetectionHalfAngle = 30;
     UPROPERTY(Config,EditDefaultsOnly) float ConeHalfAngle = 55;
     UPROPERTY(Config,EditDefaultsOnly) float DamageRadius = 800;
-    UPROPERTY(Config,EditDefaultsOnly) float PeakDamage = 140;
+    UPROPERTY(Config,EditDefaultsOnly) float PeakDamage = 300;
     UPROPERTY(Config,EditDefaultsOnly) float ArmorRatio = 1.6f;
     UPROPERTY(Config,EditDefaultsOnly) float StructuralRadius = 150;
     UPROPERTY(Config,EditDefaultsOnly) float StructuralDamage = 30;

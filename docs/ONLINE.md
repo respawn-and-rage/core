@@ -63,7 +63,8 @@ drivers shut down. Late async completions after cancel destroy their session.
 ## Dedicated server
 
 `-EROnlineServer` (the default of `run-server-linux.py` and the container) makes a dedicated
-server advertise an EOS session; `--direct-ip` turns it off.
+server advertise an EOS session; `--direct-ip` turns it off. A default launch opens
+the lobby. An explicit arena URL starts on that map.
 
 - **Credential:** the server reads only `RR_EOS_PRODUCT_ID`, `RR_EOS_SANDBOX_ID`,
   `RR_EOS_DEPLOYMENT_ID`, `RR_EOS_CLIENT_ID` and `RR_EOS_CLIENT_SECRET`. When none is set,

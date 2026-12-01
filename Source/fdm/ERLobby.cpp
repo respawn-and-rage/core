@@ -23,9 +23,15 @@ void AERPlayerState::CopyProperties(APlayerState* Target)
         PS->SmokeCount = SmokeCount; PS->StunCount = StunCount;
     }
 }
-void AERGameMode::CheckLobby()
+bool AERGameState::CanReadyInLobby() const
 {
-    if (!bLobby || bLobbyTravelPending) return;
+    return bLobby && !bLobbyStarting && LobbyReadyServerTime > 0 &&
+        GetServerWorldTimeSeconds() >= LobbyReadyServerTime;
+}
+
+void AERGameMode::CheckLobby(const APlayerState* LeavingPlayer)
+{
+    if (!bLobby) return;
     auto* State = GetGameState<AERGameState>();
     if (!State) return;
     int32 Humans = 0, Ready = 0;
@@ -34,11 +40,25 @@ void AERGameMode::CheckLobby()
     for (auto Item : State->PlayerArray)
     {
         auto* PS = Cast<AERPlayerState>(Item);
-        if (!PS || !PS->CanVoteInLobby()) continue;
+        if (!PS || PS == LeavingPlayer || !PS->CanVoteInLobby()) continue;
         ++Humans; Ready += PS->bLobbyReady; Votes.Add(PS->MapVote);
         DeathmatchVotes += PS->MatchModeVote == int32(EERMatchMode::TeamDeathmatch);
         SkullHuntVotes += PS->MatchModeVote == int32(EERMatchMode::SkullHunt);
     }
+    State->LobbyMapTeamSize = FMath::Clamp(Humans / 2 + Humans % 2, 1, 16);
+    if (Humans < 2)
+    {
+        State->LobbyReadyServerTime = 0;
+        State->bLobbyStarting = false;
+        bLobbyTravelPending = false;
+        State->MatchMode = EERMatchMode::TeamDeathmatch;
+        for (APlayerState* Item : State->PlayerArray)
+            if (auto* PS = Cast<AERPlayerState>(Item)) PS->bLobbyReady = false;
+        return;
+    }
+    if (State->LobbyReadyServerTime <= 0)
+        State->LobbyReadyServerTime = State->GetServerWorldTimeSeconds() + 30.0;
+    if (bLobbyTravelPending || !State->CanReadyInLobby()) return;
     if (!ERLobby::HasQuorum(Humans, Ready,ERServer::Get(GetWorld(),"Match.ReadyPercent"))) return;
     const auto Leaders = ERMaps::LobbyLeaders(Votes,&ERServer::Rules(GetWorld()));
     if (Leaders.IsEmpty()) return;
@@ -53,10 +73,12 @@ void AERGameMode::CheckLobby()
     FTimerHandle TravelTimer;
     GetWorldTimerManager().SetTimer(TravelTimer, FTimerDelegate::CreateWeakLambda(this, [this, Map, WinningMode]()
     {
+        auto* LobbyState = GetGameState<AERGameState>();
+        if (!bLobbyTravelPending || !LobbyState) return;
         const auto& Entry = ERMaps::At(Map);
         FString URL = FString(Entry.Package) + FString::Printf(TEXT("?listen?ERAlphaBots=%d?EROmegaBots=%d?ERBotMode=Patrol?ERMaxPlayers=%d?MaxPlayers=%d"), AlphaBotCount, OmegaBotCount, MaxHumanPlayers, MaxHumanPlayers);
-        URL += FString::Printf(TEXT("?ERMatchMode=%d"), int32(WinningMode));
-        if (GetGameState<AERGameState>()->bOnline) URL += TEXT("?EROnline=1");
+        URL += FString::Printf(TEXT("?ERMatchMode=%d?ERLobbyTeamSize=%d"), int32(WinningMode), LobbyState->LobbyMapTeamSize);
+        if (GetNetMode() == NM_ListenServer && LobbyState->bOnline) URL += TEXT("?EROnline=1");
         if (Entry.Procedural) URL += FString::Printf(TEXT("?MapSeed=%d"), ERServer::Get(GetWorld(),"Map.FixedSeed")>0?int32(ERServer::Get(GetWorld(),"Map.Seed")):FMath::Rand());
         if (!GetWorld()->ServerTravel(URL, true))
         {
@@ -104,7 +126,10 @@ void AERPlayerController::ServerLobbyReady_Implementation(bool Ready)
     auto* Mode = GetWorld()->GetAuthGameMode<AERGameMode>();
     const auto* State = GetWorld()->GetGameState<AERGameState>();
     if (!Mode || !Mode->IsLobby() || !State || State->bLobbyStarting) return;
-    if (auto* PS = GetPlayerState<AERPlayerState>()) { PS->bLobbyReady = Ready; PS->ForceNetUpdate(); }
+    auto* PS = GetPlayerState<AERPlayerState>();
+    if (!PS || !PS->CanVoteInLobby() || (Ready && !State->CanReadyInLobby())) return;
+    PS->bLobbyReady = Ready;
+    PS->ForceNetUpdate();
     Mode->CheckLobby();
 }
 void AERPlayerController::ServerSetSupplies_Implementation(int32 Magazines, int32 HE, int32 Smoke, int32 Stun)

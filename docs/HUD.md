@@ -21,7 +21,8 @@ without pixel caps, recomputed from the live viewport. Font: Teko SemiBold throu
   period below the timer; pending destruction adds snapshot age. Synchronization shows
   verified-page progress before entering combat.
 - **Pre-match countdown** (`ERMatchHUD`): "MATCH STARTS IN", the remaining seconds and the
-  unlock hint stack above the reticle. The guide below it shows outlined keys on translucent rows;
+  unlock hint stack above the reticle. The guide below it groups current bindings into three translucent panels
+  with smaller Teko Light text;
   the inventory shows the exact shortcuts for the current kit. The scoreboard or respawn prompt
   takes precedence over the countdown. Combat notices give way during the countdown, and the top
   timer holds the full match duration until the match starts.

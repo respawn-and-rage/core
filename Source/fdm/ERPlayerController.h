@@ -402,6 +402,7 @@ private:
         float Scale, FVector2D Anchor);
     UPROPERTY() TArray<TObjectPtr<class UTexture2D>> VitalsTextures;
     UPROPERTY(Transient) TObjectPtr<class UFont> HUDTypeface;
+    UPROPERTY(Transient) TObjectPtr<class UFont> ControlsTypeface;
     TWeakObjectPtr<class AERWeapon> ReticleWeapon;
     float ReticleRadius = 0; // Fraction of viewport width, so resizing has no pixel lag.
     double NextReticleAuditAt = 0;

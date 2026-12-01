@@ -9,6 +9,7 @@ public class fdm : ModuleRules
         RuntimeDependencies.Add("$(ProjectDir)/Branding/Credits.txt", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/Build/GameVersion.txt", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/Branding/Fonts/Teko/Fonts/Teko-SemiBold.ttf", StagedFileType.NonUFS);
+        RuntimeDependencies.Add("$(ProjectDir)/Branding/Fonts/Teko/Fonts/Teko-Variable.ttf", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/Branding/Fonts/Teko/ThirdPartyLicenses/Teko-OFL.txt", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/Branding/Fonts/Teko/CREDITS.txt", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/Config/GameplayMessages/respawn-and-rage-gameplay-messages.en-US.json", StagedFileType.NonUFS);

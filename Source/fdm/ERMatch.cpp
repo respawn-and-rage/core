@@ -106,6 +106,7 @@ void AERGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(AERGameState, ServerMaxPlayers);
     DOREPLIFETIME(AERGameState, bOnline);
     DOREPLIFETIME(AERGameState, bLobby); DOREPLIFETIME(AERGameState, bLobbyStarting);
+    DOREPLIFETIME(AERGameState, LobbyReadyServerTime); DOREPLIFETIME(AERGameState, LobbyMapTeamSize);
     DOREPLIFETIME(AERGameState, LobbyAlphaBots); DOREPLIFETIME(AERGameState, LobbyOmegaBots);
     DOREPLIFETIME(AERGameState, MatchMode);
     DOREPLIFETIME(AERGameState, AlphaScore); DOREPLIFETIME(AERGameState, OmegaScore);
@@ -150,7 +151,9 @@ void AERGameMode::InitGame(const FString& MapName, const FString& Options, FStri
     const auto& Rules=ERServer::Rules(GetWorld());
     ScoreLimit=FMath::RoundToInt(Rules.Get("Match.ScoreLimit"));
     MatchDuration=Rules.Get("Match.Duration");
-    bLobby = MapName.Contains(TEXT("L_MainMenu")) && UGameplayStatics::HasOption(Options, TEXT("ERLobby"));
+    bLobby = MapName.Contains(TEXT("L_MainMenu")) &&
+        (GetNetMode() == NM_DedicatedServer || UGameplayStatics::HasOption(Options, TEXT("ERLobby")));
+    LobbyMatchTeamSize = FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("ERLobbyTeamSize"), 0), 0, 16);
     bUseSeamlessTravel = bLobby;
     if (!bLobby && UGameplayStatics::GetIntOption(Options, TEXT("ERMatchMode"), 0) == int32(EERMatchMode::SkullHunt))
         MatchMode = EERMatchMode::SkullHunt;
@@ -163,7 +166,7 @@ void AERGameMode::InitGame(const FString& MapName, const FString& Options, FStri
     for (TActorIterator<AERProceduralMap> It(GetWorld()); It; ++It)
         {
             It->LayoutConfig.OutdoorLighting=OutdoorLighting;
-            It->LayoutConfig.ExpectedTeamSize=FMath::RoundToInt(Rules.Get("Map.ExpectedTeamSize"));
+            It->LayoutConfig.ExpectedTeamSize = LobbyMatchTeamSize > 0 ? LobbyMatchTeamSize : FMath::RoundToInt(Rules.Get("Map.ExpectedTeamSize"));
             It->LayoutConfig.Seed = UGameplayStatics::GetIntOption(Options, TEXT("MapSeed"), Rules.Get("Map.FixedSeed")>0?int32(Rules.Get("Map.Seed")):It->LayoutConfig.Seed);
             FParse::Value(FCommandLine::Get(), TEXT("ERMapSeed="), It->LayoutConfig.Seed);
             It->LayoutConfig.CrossingOverride=0;
@@ -257,7 +260,13 @@ void AERGameMode::FillBots()
 void AERGameMode::BeginPlay()
 {
     if(auto* State=GetGameState<AERGameState>())
-    { State->MatchMode = MatchMode; State->ServerRules=ERServer::Rules(GetWorld());State->ServerRules.Normalize();State->ServerRules.Ready=true; }
+    {
+        State->MatchMode = MatchMode;
+        State->ServerRules = ERServer::Rules(GetWorld());
+        if (LobbyMatchTeamSize > 0) State->ServerRules.Set("Map.ExpectedTeamSize", LobbyMatchTeamSize);
+        State->ServerRules.Normalize();
+        State->ServerRules.Ready = true;
+    }
     Super::BeginPlay();
     if(auto* GI=GetGameInstance<UERGameInstance>())
     {
@@ -352,6 +361,7 @@ void AERGameMode::PostLogin(APlayerController* Player)
     Super::PostLogin(Player);
     GetGameState<AERGameState>()->bOnline = GetGameInstance()->GetSubsystem<UEROnline>()->IsOnline();
     GetGameInstance()->GetSubsystem<UEROnline>()->RegisterPlayer(Player);
+    CheckLobby();
 }
 void AERGameMode::Logout(AController* Player)
 {
@@ -359,6 +369,7 @@ void AERGameMode::Logout(AController* Player)
     if (auto* Character = Cast<AERCharacter>(Player->GetPawn())) if (Character->Weapon) Character->Weapon->Cancel();
     GetWorld()->GetSubsystem<UERGameplayMessages>()->Forget(Player->GetPlayerState<AERPlayerState>());
     GetGameInstance()->GetSubsystem<UEROnline>()->UnregisterPlayer(Player);
+    CheckLobby(Player->PlayerState);
     Super::Logout(Player);
     UE_LOG(LogTemp,Display,TEXT("ER_PLAYER_LEFT players=%d"),GetNumPlayers());
 }

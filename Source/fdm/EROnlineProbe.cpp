@@ -138,9 +138,8 @@ bool UEROnlineProbe::Tick(float Delta)
         if (Phase == 5)
         {
             Check(true, TEXT("rehost_after_destroy_and_cancel"));
-            Phase = 6; Deadline = Now + 90;
-            PC->ServerLobbyVote(0);
-            PC->ServerLobbyReady(true);
+            Check(!GS->CanReadyInLobby(), TEXT("solo_eos_host_cannot_ready"));
+            GI->ReturnToMenu(); Phase = 7; Deadline = Now + 60;
         }
         else
         {
@@ -191,14 +190,6 @@ bool UEROnlineProbe::Tick(float Delta)
         if (Online->IsBusy()) return true;
         Check(!Online->IsOnline() && !Sessions->GetNamedSession(NAME_GameSession) && World->GetNetMode() == NM_Standalone, TEXT("cancel_inflight_create_cleans_up_without_travel"));
         Online->Host(); Phase = 5; Deadline = Now + 90;
-    }
-    else if (Phase == 6)
-    {
-        if (!World->GetMapName().Contains(TEXT("L_CentralBuilding")) || !PC->GetPawn()) return true;
-        const auto* GS = World->GetGameState<AERGameState>();
-        const auto* Driver = Cast<UERNetDriverEOS>(World->GetNetDriver());
-        Check(Online->IsOnline() && GS && GS->bOnline && Driver && !Driver->bIsPassthrough, TEXT("online_ready_travel_to_gameplay_keeps_p2p"));
-        GI->ReturnToMenu(); Phase = 7; Deadline = Now + 60;
     }
     else if (Phase == 7)
     {

@@ -1787,7 +1787,13 @@ void AERCharacter::UpdateWeaponPresentation()
         Component->SetSkeletalMeshAsset(Data->Mesh);
         Component->EmptyOverrideMaterials();
         if(Component==WorldRifle && Data->bWorldReferencePose)Component->SetRelativeTransform(ERWorldWeaponPose::Attachment(*Data,GetMesh()->GetSocketTransform(TEXT("ER_Palm_R")).GetScale3D().X));
-        else Component->SetRelativeTransform(Component==FirstPersonRifle && Data->bFirstPersonPalmGrip ? Data->FirstPersonGripTransform : Data->GripTransform);
+        else
+        {
+            FTransform Grip=Component==FirstPersonRifle && Data->bFirstPersonPalmGrip ? Data->FirstPersonGripTransform : Data->GripTransform;
+            if(Component==FirstPersonRifle && Data->Payload==EERPayload::Claymore)
+                Grip.MultiplyScale3D(FVector(.75f));
+            Component->SetRelativeTransform(Grip);
+        }
         Component->SetAnimationMode(EAnimationMode::AnimationSingleNode);
         Component->SetAnimation(nullptr);
         if (Data->WeaponIdleAnimation) Component->PlayAnimation(Data->WeaponIdleAnimation, true);

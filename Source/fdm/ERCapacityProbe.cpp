@@ -65,7 +65,7 @@ void AERCapacityProbe::Tick(float DeltaTime)
             PC->ServerLobbyVote(Map);
             Phase = 1;
         }
-        if (GS->PlayerArray.Num() != Limit) return;
+        if (GS->PlayerArray.Num() != Limit || !GS->CanReadyInLobby()) return;
         AERPlayerState* HostState = nullptr;
         int32 Ready = 0;
         for (auto Item : GS->PlayerArray) if (auto* ItemPS = Cast<AERPlayerState>(Item))

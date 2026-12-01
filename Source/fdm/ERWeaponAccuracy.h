@@ -35,9 +35,9 @@ inline float Recover(float Amount, double Seconds, float RecoveryTime)
 inline float Recovery(const FERWeaponAccuracyMode& P,float Low,int32 Shots)
 {
     // Selected workbook rows: AK's 4th/5th bullets interpolate by 1/3 and 2/3.
-    const float Final=FMath::Clamp((Shots-2)/3.f,0.f,1.f);
-    return FMath::Lerp(FMath::Lerp(P.RecoveryStand,P.RecoveryStandFinal,Final),
-        FMath::Lerp(P.RecoveryCrouch,P.RecoveryCrouchFinal,Final),FMath::Clamp(Low,0.f,1.f));
+    const float RecoveryBlend=FMath::Clamp((Shots-2)/3.f,0.f,1.f);
+    return FMath::Lerp(FMath::Lerp(P.RecoveryStand,P.RecoveryStandFinal,RecoveryBlend),
+        FMath::Lerp(P.RecoveryCrouch,P.RecoveryCrouchFinal,RecoveryBlend),FMath::Clamp(Low,0.f,1.f));
 }
 inline float Base(const FERWeaponAccuracyMode& P,float Low,float SpeedCm,bool Ladder,bool Air,float VerticalCm,float JumpCm)
 {

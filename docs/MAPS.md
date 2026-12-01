@@ -223,7 +223,9 @@ It never scales characters, portals, stairs, ladders, kit meshes, material thick
 Zero keeps geometry-only authored editor studies, not gameplay approval. Hosted games always
 apply the server’s positive team-size rule and mandatory spawn validation. The size travels
 in the protocol descriptor.
-Admission, capacity and bot counts are independent of it.
+When starting from a lobby, the server uses half the human roster rounded up, capped
+at 16 per team. The budget stays fixed across rotation. Direct map launches use
+`Map.ExpectedTeamSize`. Admission, capacity and bot counts are independent of sizing.
 
 ```sh
 python3 scripts/preview-map-sizing.py --team-size 2 --seeds 42 73 7919 --verify-seeds 512

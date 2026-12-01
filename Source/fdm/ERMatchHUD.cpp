@@ -6,8 +6,14 @@
 #include "ERRecon.h"
 #include "ERHUDLayout.h"
 #include "Engine/Canvas.h"
+#include "Engine/Font.h"
 #include "Engine/Texture2D.h"
 #include "CanvasItem.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Fonts/FontMeasure.h"
+#include "Rendering/SlateRenderer.h"
+#include "Fonts/CompositeFont.h"
+#include "Misc/Paths.h"
 
 namespace
 {
@@ -69,68 +75,92 @@ void AERHUD::DrawPreMatchCountdown(const AERGameState* GS)
     if (bDefaultNumberKeys) SlotLabels.Add(TEXT("1-8"));
     for (int32 Index = bDefaultNumberKeys ? 8 : 0; Index < 11; ++Index)
         SlotLabels.Add(Label(FERControls::SlotKey(Index)));
-    struct FControl { FString Keys; const TCHAR* Action = nullptr; };
-    const FControl Rows[][5] = {
-        {{Forward + TEXT(" ") + Label(EKeys::A) + TEXT(" ") + Backward + TEXT(" ") + Label(EKeys::D), TEXT("MOVE")},
-         {TEXT("MOUSE"), TEXT("LOOK")}, {Walk, TEXT("WALK")},
-         {Label(EKeys::E) + TEXT(" + ") + Forward + TEXT(" / ") + Forward + TEXT(" x2"), TEXT("SPRINT")}},
-        {{Jump, TEXT("JUMP / CLIMB")}, {Forward + TEXT(" / ") + Backward, TEXT("USE LADDER")},
-         {Crouch, TEXT("CROUCH")}, {Crouch, TEXT("DOUBLE-TAP TO GO PRONE")}},
-        {{Fire, TEXT("FIRE / USE ITEM")}, {Label(EKeys::RightMouseButton), TEXT("AIM / ZOOM")},
-         {Label(EKeys::R), TEXT("RELOAD")}, {Fire + TEXT(" / ") + Jump, TEXT("RESPAWN")}},
-        {{FString::Join(SlotLabels, TEXT(" / ")), TEXT("SELECT ITEM (IF CARRIED)")}, {Cycle, TEXT("CYCLE ITEMS")}},
-        {{Label(EKeys::Tab), TEXT("SCOREBOARD")}, {Label(EKeys::Escape), TEXT("MENU")}, {Label(EKeys::P), TEXT("SCREENSHOTS")}, {Label(EKeys::X), TEXT("FLASHLIGHT")}},
+    struct FControl { const TCHAR* Action; FString Keys; };
+    const FControl Movement[] = {
+        {TEXT("Move"), Forward + TEXT(" ") + Label(EKeys::A) + TEXT(" ") + Backward + TEXT(" ") + Label(EKeys::D)},
+        {TEXT("Look"), TEXT("MOUSE")},
+        {TEXT("Walk"), Walk},
+        {TEXT("Sprint"), Label(EKeys::E) + TEXT(" + ") + Forward + TEXT(" / ") + Forward + TEXT(" ×2")},
+        {TEXT("Jump / climb"), Jump},
+        {TEXT("Use ladder"), Forward + TEXT(" / ") + Backward},
+        {TEXT("Crouch"), Crouch},
+        {TEXT("Go prone"), Crouch + TEXT(" ×2")},
     };
-    constexpr float KeyScale = .78f, ActionScale = .78f;
-    const float KeyPad = 6.f * S, LabelGap = 7.f * S, GroupGap = 18.f * S;
-    // The Teko line box includes generous leading. Fit the keycap around the
-    // visible uppercase glyphs so all five rows clear the corner vitals.
-    const float KeyHeight = .67f * MeasureHUDText(TEXT("M"), KeyScale).Y + 3.f * S;
-    const float RowStep = KeyHeight + 4.f * S;
-    const float FirstRowY = Layout.Position(640, 438).Y + 7.f * S;
-    const FLinearColor RowBackdrop(0.f, 0.f, 0.f, .24f);
-    const float BackdropPadX = 5.f * S, BackdropPadY = 1.5f * S;
-    const FLinearColor KeyOutline(.78f,.8f,.83f,.85f);
-    for (int32 Row = 0; Row < UE_ARRAY_COUNT(Rows); ++Row)
+    const FControl Combat[] = {
+        {TEXT("Fire / use item"), Fire},
+        {TEXT("Aim / zoom"), Label(EKeys::RightMouseButton)},
+        {TEXT("Reload"), Label(EKeys::R)},
+        {TEXT("Select carried item"), FString::Join(SlotLabels, TEXT(" / "))},
+        {TEXT("Cycle items"), Cycle},
+        {TEXT("Flashlight"), Label(EKeys::X)},
+    };
+    const FControl Match[] = {
+        {TEXT("Respawn"), Fire + TEXT(" / ") + Jump},
+        {TEXT("Scoreboard"), Label(EKeys::Tab)},
+        {TEXT("Menu"), Label(EKeys::Escape)},
+        {TEXT("Screenshots"), Label(EKeys::P)},
+    };
+    const struct { const TCHAR* Title; TArrayView<const FControl> Controls; } Panels[] = {
+        {TEXT("MOVEMENT"), MakeArrayView(Movement)},
+        {TEXT("COMBAT & EQUIPMENT"), MakeArrayView(Combat)},
+        {TEXT("MATCH & INTERFACE"), MakeArrayView(Match)},
+    };
+
+    if (!ControlsTypeface)
     {
-        float KeyWidths[UE_ARRAY_COUNT(Rows[0])] = {};
-        float ActionWidths[UE_ARRAY_COUNT(Rows[0])] = {};
-        float RowWidth = 0.f;
-        const auto MeasureRow = [&](float Fit)
+        ControlsTypeface = NewObject<UFont>(this);
+        ControlsTypeface->FontCacheType = EFontCacheType::Runtime;
+        // The variable Teko file defaults to its lightest weight (300).
+        ControlsTypeface->GetMutableInternalCompositeFont() = FCompositeFont(TEXT("Light"),
+            FPaths::ProjectDir() / TEXT("Branding/Fonts/Teko/Fonts/Teko-Variable.ttf"),
+            EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+    }
+
+    const auto FontMeasure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+    const float DPI = Canvas->Canvas->GetDPIScale();
+    const FSlateFontInfo TextFont(ControlsTypeface, 15.f * S, TEXT("Light"));
+    const FSlateFontInfo HeadingFont(ControlsTypeface, 13.f * S, TEXT("Light"));
+    const auto Measure = [&](const FString& Value, const FSlateFontInfo& Font)
+    {
+        return FontMeasure->Measure(Value, Font, DPI) / DPI;
+    };
+    const auto Draw = [&](const FString& Value, float X, float Y, const FSlateFontInfo& Font, FLinearColor Color)
+    {
+        FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(X), FMath::RoundToFloat(Y)), FText::FromString(Value), Font, Color);
+        Canvas->DrawItem(Item);
+    };
+
+    const float Width = 294.f * S, Gap = 10.f * S, Pad = 12.f * S;
+    const float Top = Layout.Position(640, 422).Y, Header = 29.f * S, RowStep = 19.f * S;
+    const float Height = Header + UE_ARRAY_COUNT(Movement) * RowStep + 8.f * S;
+    const FLinearColor PanelColor(.022f, .028f, .037f, .86f);
+    const FLinearColor RuleColor(.68f, .74f, .83f, .24f);
+    float Left = CX - (UE_ARRAY_COUNT(Panels) * Width + (UE_ARRAY_COUNT(Panels) - 1) * Gap) * .5f;
+    for (const auto& Panel : Panels)
+    {
+        DrawRect(PanelColor, Left, Top, Width, Height);
+        DrawRect(RuleColor, Left, Top, Width, S);
+        Draw(Panel.Title, Left + Pad, Top + 7.f * S, HeadingFont, Caption);
+        DrawRect(RuleColor, Left + Pad, Top + Header - 4.f * S, Width - 2.f * Pad, S);
+
+        float Y = Top + Header;
+        for (const FControl& Control : Panel.Controls)
         {
-            RowWidth = 0.f;
-            for (int32 I = 0; I < UE_ARRAY_COUNT(Rows[Row]) && Rows[Row][I].Action; ++I)
+            const float ActionWidth = Measure(Control.Action, TextFont).X;
+            const float MaxKeyWidth = Width - 3.f * Pad - ActionWidth;
+            FSlateFontInfo KeyFont = TextFont;
+            FVector2D KeySize = Measure(Control.Keys, KeyFont);
+            while (KeySize.X > MaxKeyWidth && KeyFont.Size > 1.f)
             {
-                KeyWidths[I] = MeasureHUDText(Rows[Row][I].Keys, KeyScale * Fit).X + 2.f * KeyPad;
-                ActionWidths[I] = MeasureHUDText(Rows[Row][I].Action, ActionScale * Fit).X;
-                RowWidth += (I == 0 ? 0.f : GroupGap) + KeyWidths[I] + LabelGap + ActionWidths[I];
+                KeyFont.Size = FMath::Max(1.f, KeyFont.Size * .9f);
+                KeySize = Measure(Control.Keys, KeyFont);
             }
-        };
-        float Fit = 1.f;
-        MeasureRow(Fit);
-        const float MaxRowWidth = Layout.Position(960, 0).X - 2.f * BackdropPadX;
-        while (RowWidth > MaxRowWidth && Fit > .2f)
-        {
-            Fit *= .9f;
-            MeasureRow(Fit);
+            Draw(Control.Action, Left + Pad, Y, TextFont, Caption);
+            Draw(Control.Keys, Left + Width - Pad - KeySize.X,
+                Y + (Measure(Control.Keys, TextFont).Y - KeySize.Y) * .5f, KeyFont, FLinearColor::White);
+            Y += RowStep;
         }
-        float X = CX - RowWidth * .5f;
-        const float Y = FirstRowY + Row * RowStep;
-        DrawRect(RowBackdrop, X - BackdropPadX, Y - BackdropPadY,
-            RowWidth + 2.f * BackdropPadX, KeyHeight + 2.f * BackdropPadY);
-        for (int32 I = 0; I < UE_ARRAY_COUNT(Rows[Row]) && Rows[Row][I].Action; ++I)
-        {
-            const float KeyWidth = KeyWidths[I];
-            DrawRect(KeyOutline, X, Y, KeyWidth, S);
-            DrawRect(KeyOutline, X, Y + KeyHeight - S, KeyWidth, S);
-            DrawRect(KeyOutline, X, Y + S, S, KeyHeight - 2.f * S);
-            DrawRect(KeyOutline, X + KeyWidth - S, Y + S, S, KeyHeight - 2.f * S);
-            const float Mid = Y + KeyHeight * .5f;
-            DrawHUDTextAnchored(Rows[Row][I].Keys, FVector2D(X + KeyWidth * .5f, Mid), FLinearColor::White, KeyScale * Fit, FVector2D(.5f,.447f));
-            X += KeyWidth + LabelGap;
-            DrawHUDTextAnchored(Rows[Row][I].Action, FVector2D(X, Mid), Caption, ActionScale * Fit, FVector2D(0,.447f));
-            X += ActionWidths[I] + GroupGap;
-        }
+        Left += Width + Gap;
     }
 }
 

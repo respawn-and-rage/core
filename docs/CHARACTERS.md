@@ -70,8 +70,10 @@ Alpha or Omega emblem sits high and centered on the chest plate.
 
 ## Main menu
 
-`ERMenuScene` stages four local Tactical Operators on `L_MainMenu`. Alpha and Omega face each other across a loading yard in standing, scoped kneeling, prone and unscoped kneeling poses under a randomly selected night panorama. Each
-scene draws four distinct primary weapons. Local presentation pawns run the same
+`ERMenuScene` stages four local Tactical Operators on `L_MainMenu` in a loading yard
+with a night panorama from the outdoor maps. Two standing operators flank two
+kneeling operators, one scoped. When the scene is created, it draws four primary weapons with distinct meshes and
+reserves a scoped weapon for the scoped pose. All four weapons aim out of the set. Local presentation pawns run the same
 rifle animation Blueprint and weapon pose solver as bots, with a separate
 upper-body breathing cycle for each operator. Navigating the menu keeps the scene and its animation running.
 

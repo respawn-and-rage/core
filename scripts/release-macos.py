@@ -156,6 +156,7 @@ def check_build(args, test):
     def branding():
         for relative in ('Branding/logo.png', 'Branding/icon.png', 'Branding/Credits.txt',
                          'Branding/Fonts/Teko/Fonts/Teko-SemiBold.ttf',
+                         'Branding/Fonts/Teko/Fonts/Teko-Variable.ttf',
                          'Branding/Fonts/Teko/ThirdPartyLicenses/Teko-OFL.txt', 'Branding/Fonts/Teko/CREDITS.txt',
                          'Build/Mac/Resources/Info.Template.plist', 'Build/Mac/Application.icns'):
             if not (PROJECT / relative).is_file():

@@ -14,7 +14,9 @@ Run `python3 scripts/prepare-branding.py` with Pillow installed to regenerate:
 | `Build/Windows/Application.ico` | Native Windows application icon | 16–256 px |
 
 Aspect ratios and source transparency are preserved. The main menu renders
-the 3D set in `ERMenuScene` with the logo in Slate. The launcher
+the 3D set in `ERMenuScene` with the logo in Slate. Run
+`scripts/setup_menu_wall_icon.py` in Unreal Python to install the concrete wall
+decal from `Branding/icon.png` in the maps asset bundle. The launcher
 reapplies a 70% window size once at startup using the active monitor's dimensions;
 later menu size choices survive level travel. Runtime
 paths refer only to files inside the project. Native icon files are prepared

@@ -285,6 +285,7 @@ private:
     float IronAimBlend = 0;
     float LedgeWeaponLowerBlend = 0;
     void UpdateWeaponPresentation();
+    friend class FERClaymoreLifecycleTest;
     FVector LastHitDirection = FVector::ForwardVector;
     FVector DamageViewKick = FVector::ZeroVector;
     FVector CosmeticDamagePitch = FVector::ZeroVector;
