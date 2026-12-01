@@ -132,6 +132,8 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Recon|Effects") TArray<TObjectPtr<class UStaticMesh>> DebrisMeshes;
     UPROPERTY(EditDefaultsOnly) TObjectPtr<class UMaterialInterface> AlphaGraffiti;
     UPROPERTY(EditDefaultsOnly) TObjectPtr<class UMaterialInterface> OmegaGraffiti;
+    UPROPERTY(EditDefaultsOnly) TObjectPtr<class UMaterialInterface> CentralLogo;
+    UPROPERTY(EditDefaultsOnly) TObjectPtr<class UMaterialInterface> CentralIcon;
     UPROPERTY(Replicated) FERReconMapFrame Frame;
     UPROPERTY(VisibleAnywhere) TObjectPtr<class USceneCaptureComponent2D> BirdCamera;
     UPROPERTY(Transient) TObjectPtr<class UTextureRenderTarget2D> BirdView;

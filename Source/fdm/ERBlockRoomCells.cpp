@@ -370,17 +370,39 @@ AERBlockRoom::FERCellShotStep AERBlockRoom::ShootCells(const FHitResult& Hit, co
 }
 
 void AERBlockRoom::CollectCellExplosion(const FVector& Origin, const FERBlockExplosionProfile& Profile, const FCollisionQueryParams& Query,
-    TMap<FERCellId, float>& Out, FERBlockBatchResult& Result) const
+    TMap<FERCellId, float>& Out, FERBlockBatchResult& Result, const FSphere& GlassBlast) const
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(ERCell_CollectExplosion);
     const FTransform& Actor = GetActorTransform();
     const double Scale = Actor.GetScale3D().GetAbs().GetMin();
-    if (!MaterialCatalog || Scale < .0001 || !Profile.IsValid()) return;
+    if (!MaterialCatalog || Scale < .0001) return;
     const double QueryStart = FPlatformTime::Seconds();
     const FVector Local = Actor.InverseTransformPosition(Origin);
     const double Radius = Profile.OuterRadius / Scale;
     const auto& Panels = CellWorld.GetPanels();
     const auto& Chunks = CellWorld.GetChunks();
+    if (GlassBlast.W > 0)
+    {
+        const FVector GlassOrigin = Actor.InverseTransformPosition(GlassBlast.Center);
+        const FSphere LocalBlast(GlassOrigin, GlassBlast.W / Scale);
+        for (int32 I = 0; I < Panels.Num(); ++I)
+        {
+            const auto& P = Panels[I];
+            const FERCellId Pane{I, 0, 0, 0};
+            if (!P.bPane || P.Material != EERBlockMaterial::Glass || P.bIndestructible ||
+                !FMath::SphereAABBIntersection(LocalBlast, P.Bounds) || !CellWorld.IsAlive(Pane)) continue;
+
+            const FTransform PaneToWorld = P.Transform * Actor;
+            const FVector PaneOrigin = PaneToWorld.InverseTransformPosition(GlassBlast.Center);
+            const FVector Closest = CellWorld.GetCellBox(Pane).GetClosestPointTo(PaneOrigin);
+            if (FVector::DistSquared(PaneToWorld.TransformPosition(Closest), GlassBlast.Center) <= FMath::Square(GlassBlast.W))
+            {
+                ++Result.Candidates;
+                Out.Add(Pane, TNumericLimits<float>::Max());
+            }
+        }
+    }
+    if (!Profile.IsValid() || Profile.BaseDamage <= 0) return;
     // Transmission is per reference length of intact material, applied per cm crossed.
     const double Reference = FMath::Max(1.f, MaterialCatalog->CellCalibration.TransmissionReferenceCm);
     double LogPerCm[7]; float Multiplier[7];
@@ -425,7 +447,8 @@ void AERBlockRoom::CollectCellExplosion(const FVector& Origin, const FERBlockExp
                     const FERCellId Id{C.Panel, C.X0 + X, Y, C.Z0 + Z};
                     const FVector WorldCenter = Actor.TransformPosition(CellWorld.GetCellCenter(Id));
                     const double Distance = FVector::Distance(WorldCenter, Origin);
-                    if (Distance >= Profile.OuterRadius || P.bIndestructible) continue;
+                    if (Distance >= Profile.OuterRadius || P.bIndestructible ||
+                        (GlassBlast.W > 0 && P.bPane && P.Material == EERBlockMaterial::Glass)) continue;
                     ++Result.Candidates;
                     if (Clear == 0) { ++Result.Occluded; continue; }
                     // Sample the face toward the origin, slightly inside this cell.

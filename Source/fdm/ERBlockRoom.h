@@ -167,10 +167,11 @@ public:
         float& RemainingDamage, int32 RunsLeft, bool bSpawnMaterialImpact = true);
     // Pre-event snapshot only: never mutates. Query must ignore every cell chunk component.
     void CollectCellExplosion(const FVector& Origin, const FERBlockExplosionProfile& Profile, const FCollisionQueryParams& Query,
-        TMap<FERCellId, float>& Out, FERBlockBatchResult& Result) const;
+        TMap<FERCellId, float>& Out, FERBlockBatchResult& Result, const FSphere& GlassBlast = FSphere(FVector::ZeroVector, 0)) const;
     static FERBlockBatchResult ApplyWorldExplosion(UWorld* World, const FVector& Origin, float Radius, float Damage, AActor* IgnoredActor = nullptr);
     // Structural blast: F(d) * profile * material multiplier * exposure per cell.
-    static FERBlockBatchResult ApplyWorldExplosion(UWorld* World, const FVector& Origin, const FERBlockExplosionProfile& Profile, AActor* IgnoredActor = nullptr);
+    static FERBlockBatchResult ApplyWorldExplosion(UWorld* World, const FVector& Origin, const FERBlockExplosionProfile& Profile, AActor* IgnoredActor = nullptr,
+        const FSphere& GlassBlast = FSphere(FVector::ZeroVector, 0));
     void GetCellComponents(TArray<UPrimitiveComponent*>& Out) const;
     bool ValidateCells() const;
     FString DescribeCell(const FERCellId& Id) const;

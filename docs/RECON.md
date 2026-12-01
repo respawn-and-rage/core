@@ -27,11 +27,14 @@ visible contacts: never derive enemy markers by enumerating client pawns.
   parameters against server time. Case lid plays original FBX keys from `LaunchAt`.
 - Five source fragments on each hit, capped at 24, WorldStatic only, cleared on epoch and exit.
 - Graffiti: sparse team wall decals fade toward a 30% central exclusion, 36 per team.
-  Drone underside carries the team emblem as an attached decal.
+  Drone underside carries the team emblem as an attached decal. The central area can have
+  one Respawn & Rage logo flanked by two game icons on a single wall with room for all three.
+  Central Building tries the main building first. `setup_central_branding.py` binds the
+  decals to `BP_ReconDirector`.
 
 Sources: S9 drone (blockv_lb), Pelican Case (polbrainstorm), CC BY 4.0, private in
 `SourceAssets/ReconDrones`, runtime under `Art/Recon`.
 
 ## Verify
 
-`test-recon.py` (`--automation`, default, `--render`), `test-team-graffiti.py`. Native: `EclipseRecoil.Recon.*`.
+`test-recon.py` (`--automation`, default, `--render`), `test-team-graffiti.py` (add `--central-branding --seed 42` for the central wall). Native: `EclipseRecoil.Recon.*`.

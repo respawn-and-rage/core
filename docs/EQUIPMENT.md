@@ -51,6 +51,8 @@ catalog, and Apply affects the next spawn only. `?ERLegacyArsenal=1` and
   positive server bullet damage detonates them. Blasts chain through an explicit
   server path with each hop's intact-cover snapshot.
 - Structural blast is separate: radius 350cm, damage ×3 over the base profile.
+  HE and launched HE shatter any destructible glass pane intersecting their damage radius,
+  including panes behind cover.
 - Smoke (`AERSmokeCloud`): server-owned, 24s lifetime, 2.2s growth, 4s fade, 4.4m
   radius, 4m height, 16×16×8 connected containment grid, four clouds. Team-tinted from a
   snapshot taken at arming. Bullets cut temporary wakes (2s recovery), moving ordnance

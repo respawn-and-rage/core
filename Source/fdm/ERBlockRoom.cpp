@@ -264,12 +264,12 @@ FERBlockBatchResult AERBlockRoom::ApplyWorldExplosion(UWorld* World, const FVect
     if (!FMath::IsFinite(Radius) || Radius <= 0 || !FMath::IsFinite(Damage) || Damage <= 0) return {};
     return ApplyWorldExplosion(World, Origin, FERBlockExplosionProfile::Linear(Radius, Damage), IgnoredActor);
 }
-FERBlockBatchResult AERBlockRoom::ApplyWorldExplosion(UWorld* World, const FVector& Origin, const FERBlockExplosionProfile& Profile, AActor* IgnoredActor)
+FERBlockBatchResult AERBlockRoom::ApplyWorldExplosion(UWorld* World, const FVector& Origin, const FERBlockExplosionProfile& Profile, AActor* IgnoredActor, const FSphere& GlassBlast)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(ERBlock_Explosion);
     const double Start=FPlatformTime::Seconds();
     FERBlockBatchResult Result;
-    if (!World || World->GetNetMode() == NM_Client || Origin.ContainsNaN() || !Profile.IsValid() || Profile.BaseDamage <= 0) return Result;
+    if (!World || World->GetNetMode() == NM_Client || Origin.ContainsNaN() || ((!Profile.IsValid() || Profile.BaseDamage <= 0) && GlassBlast.W <= 0)) return Result;
     // Cell walls attenuate through their own voxel exposure, not as static occluders.
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ERBlockExplosion), false, IgnoredActor);
     for (TActorIterator<AERBlockRoom> It(World); It; ++It)
@@ -280,7 +280,7 @@ FERBlockBatchResult AERBlockRoom::ApplyWorldExplosion(UWorld* World, const FVect
     {
         if (!It->CanMutateBlocks() || !It->MaterialCatalog) continue;
         auto& Event = Pending.Emplace_GetRef(*It, TMap<FERCellId, float>());
-        It->CollectCellExplosion(Origin, Profile, Query, Event.Value, Result);
+        It->CollectCellExplosion(Origin, Profile, Query, Event.Value, Result, GlassBlast);
     }
     // Damage accumulated from the snapshot is applied together. Excess damage
     // never propagates to neighbouring cells.

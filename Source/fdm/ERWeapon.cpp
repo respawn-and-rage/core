@@ -1044,7 +1044,8 @@ void AERProjectile::Detonate()
         // unchanged. Rockets keep their previous linear building envelope.
         const FERBlockExplosionProfile Structure=Payload==EERPayload::Rocket ?
             FERBlockExplosionProfile::Linear(ExplosionRadius,Damage) : BlockExplosion;
-        AERBlockRoom::ApplyWorldExplosion(GetWorld(), Position + FVector::UpVector * 10, Structure, this);
+        const FSphere GlassBlast(Position, Payload != EERPayload::Rocket && Damage > 0 ? ExplosionRadius : 0);
+        AERBlockRoom::ApplyWorldExplosion(GetWorld(), Position + FVector::UpVector * 10, Structure, this, GlassBlast);
         UE_LOG(LogTemp,Display,TEXT("ER_GRENADE_STRUCTURE damage=%.1f inner=%.1f radius=%.1f exponent=%.2f"),
             Structure.BaseDamage,Structure.InnerRadius,Structure.OuterRadius,Structure.FalloffExponent);
     }
