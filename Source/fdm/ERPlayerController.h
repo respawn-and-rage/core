@@ -356,6 +356,7 @@ private:
     void PreviousWeapon();
     void ZoomPressed();
     void ZoomReleased();
+    bool bUnderhandInputHeld = false;
 };
 
 UCLASS()

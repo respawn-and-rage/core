@@ -175,36 +175,53 @@ def graph_archive(root, day, match_id):
 
         recent = sorted(matches.values(), key=lambda row: (row["match_ended_at"], row["match_id"]),
                         reverse=True)
-        match_id = match_id or (recent[0]["match_id"] if recent else "")
-        if match_id not in matches:
+        if match_id and match_id not in matches:
             return {"days": days, "day": day, "matches": recent}
 
-        columns = ["match_id", "cause", "hp_damage", "armor_damage", "is_death"]
+        columns = ["match_id", "event_at", "cause", "hp_damage", "armor_damage", "is_death"]
         columns += [f"{player}_{field}" for player in ("attacker", "victim")
                     for field in ("id", "name", "team", "is_bot")]
 
         def selected_events():
             if match_id in pending_only:
                 yield from pending_only[match_id]
-            elif archive:
+                return
+            if archive:
                 for batch in archive.iter_batches(columns=columns):
-                    yield from batch.filter(pc.equal(batch.column(0), match_id)).to_pylist()
+                    if match_id:
+                        batch = batch.filter(pc.equal(batch.column(0), match_id))
+                    yield from batch.to_pylist()
+            if not match_id:
+                for rows in pending_only.values():
+                    yield from rows
 
         players = {}
+        graph_ids = {}
+        latest_player_events = {}
         edges = {}
         for row in selected_events():
+            event_players = {}
             for role in ("attacker", "victim"):
                 player_id = row.get(f"{role}_id")
                 if player_id is None:
                     continue
+                name = row[f"{role}_name"]
+                bot = row[f"{role}_is_bot"]
+                if not match_id:
+                    # Participant IDs are only stable within a match.
+                    key = (name, bot)
+                    player_id = graph_ids.setdefault(key, len(graph_ids))
+                event_players[role] = player_id
                 player = players.setdefault(player_id, {"id": player_id, "kills": 0, "deaths": 0,
                                                           "team_kills": 0, "environment": {}})
-                player.update(name=row[f"{role}_name"], team=row[f"{role}_team"],
-                              bot=row[f"{role}_is_bot"])
-            attacker, victim = row.get("attacker_id"), row.get("victim_id")
+                if match_id or player_id not in latest_player_events or row["event_at"] >= latest_player_events[player_id]:
+                    player.update(name=name, team=row[f"{role}_team"], bot=bot)
+                    latest_player_events[player_id] = row["event_at"]
+            attacker, victim = event_players.get("attacker"), event_players.get("victim")
+            suicide = row.get("attacker_id") == row.get("victim_id")
             if row["is_death"] and victim is not None:
                 players[victim]["deaths"] += 1
-                if attacker is None or attacker == victim:
+                if attacker is None or suicide:
                     cause = row["cause"]
                     counts = players[victim]["environment"]
                     counts[cause] = counts.get(cause, 0) + 1

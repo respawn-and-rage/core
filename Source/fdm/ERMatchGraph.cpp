@@ -323,20 +323,11 @@ public:
                     [SNew(STextBlock).Font(ERInterface::Font(15)).Text_Lambda([this]
                     { return FText::FromString(Day.IsEmpty() ? TEXT("Match date") : Day); })]
                 ]
-                + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 10, 0)
-                [
-                    SAssignNew(MatchCombo, SComboBox<FMatchPtr>).OptionsSource(&Matches).ContentPadding(FMargin(7, 2))
-                    .OnGenerateWidget_Lambda([](FMatchPtr Item) -> TSharedRef<SWidget> { return Label(Item->Label, 15); })
-                    .OnSelectionChanged_Lambda([this](FMatchPtr Item, ESelectInfo::Type Why)
-                    { if (Item && Why != ESelectInfo::Direct) Load(Day, Item->Id); })
-                    [SNew(STextBlock).Font(ERInterface::Font(15)).Text_Lambda([this]
-                    { return FText::FromString(Selected ? Selected->Label : TEXT("Match")); })]
-                ]
                 + SHorizontalBox::Slot().AutoWidth()
                 [
                     SNew(SButton).ContentPadding(FMargin(8, 2))
                     .OnClicked_Lambda([this] { Load({}, {}); return FReply::Handled(); })
-                    [Label(TEXT("Latest match"), 15)]
+                    [Label(TEXT("Latest day"), 15)]
                 ]
             ]
             + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 5)
@@ -355,10 +346,6 @@ public:
                     [
                         SNew(SHorizontalBox)
                         + SHorizontalBox::Slot().FillWidth(1)[Label(TEXT("ALPHA"), 17, GraphAlpha)]
-                        + SHorizontalBox::Slot().AutoWidth().Padding(6, 0)
-                            [Label(TEXT("Hits · faint"), 14, FLinearColor(.24f, .26f, .28f))]
-                        + SHorizontalBox::Slot().AutoWidth().Padding(6, 0)
-                            [Label(TEXT("Kills · dark"), 14, FLinearColor(.075f, .08f, .09f))]
                         + SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right)[Label(TEXT("OMEGA"), 17, GraphOmega)]
                     ]
                     + SVerticalBox::Slot().FillHeight(1)[SAssignNew(Graph, SCombatGraph).Clipping(EWidgetClipping::ClipToBounds)]
@@ -379,8 +366,8 @@ private:
         {
             AlphaTotal += Match->AlphaScore;
             OmegaTotal += Match->OmegaScore;
-            AlphaSpan += FMath::Max(0, Match->AlphaScore);
-            OmegaSpan += FMath::Max(0, Match->OmegaScore);
+            AlphaSpan += FMath::Max(1, Match->AlphaScore);
+            OmegaSpan += FMath::Max(1, Match->OmegaScore);
         }
         const int64 MaxSpan = FMath::Max(AlphaSpan, OmegaSpan);
         for (const bool bAlpha : {true, false})
@@ -393,14 +380,23 @@ private:
             {
                 const auto& Match = Matches[Index];
                 const int32 Score = bAlpha ? Match->AlphaScore : Match->OmegaScore;
-                if (Score <= 0) continue;
-                Bar->AddSlot().FillWidth(float(Score)).Padding(0, 0, 1, 0)
+                Bar->AddSlot().FillWidth(float(FMath::Max(1, Score))).Padding(0, 0, 1, 0)
                 [
-                    SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-                    .BorderBackgroundColor(Color.CopyWithNewOpacity(Match == Selected ? 1.f : .63f))
+                    SNew(SButton).ButtonStyle(FCoreStyle::Get(), "NoBorder")
+                    .IsEnabled_Lambda([this] { return !bLoading; })
+                    .OnClicked_Lambda([this, Match]
+                    {
+                        Load(Day, Match == Selected ? FString() : Match->Id);
+                        return FReply::Handled();
+                    })
                     .ToolTipText(FText::FromString(Match->Label)).Clipping(EWidgetClipping::ClipToBounds)
-                    .Padding(0).HAlign(HAlign_Center)
-                    [Label(FString::FromInt(Score), 11)]
+                    .ContentPadding(0).HAlign(HAlign_Fill)
+                    [
+                        SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+                        .BorderBackgroundColor(Color.CopyWithNewOpacity(!Selected || Match == Selected ? 1.f : .38f))
+                        .Padding(0).HAlign(HAlign_Center)
+                        [Label(FString::FromInt(Score), 11)]
+                    ]
                 ];
             }
             if (Span < MaxSpan)
@@ -485,10 +481,9 @@ private:
                 Row.GetIntegerField(TEXT("hits")), Row.GetIntegerField(TEXT("kills"))});
         }
         DayCombo->RefreshOptions();
-        MatchCombo->RefreshOptions();
         Graph->SetData(Players, Edges);
         UpdateDayScores();
-        Status = Selected ? FString() : TEXT("No completed matches with combat events.");
+        Status = Matches.IsEmpty() ? TEXT("No completed matches with combat events.") : FString();
 #if !UE_BUILD_SHIPPING
         if (FParse::Param(FCommandLine::Get(), TEXT("ERMatchGraphProbe")))
         {
@@ -506,7 +501,6 @@ private:
 
     TWeakObjectPtr<AERPlayerController> PC;
     TSharedPtr<SComboBox<FDayPtr>> DayCombo;
-    TSharedPtr<SComboBox<FMatchPtr>> MatchCombo;
     TSharedPtr<SCombatGraph> Graph;
     TSharedPtr<SVerticalBox> DayScores;
     TArray<FDayPtr> Days;

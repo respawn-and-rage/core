@@ -40,8 +40,12 @@ run the same interpreter with `scripts/export-match-stats.py /path/to/MatchStats
 Only completed matches are saved.
 
 Open **Combat Graph** from the main or pause menu or press **F2** from the scoreboard.
-Choose an archive day and a completed match. Players are grouped by team around an
-orbit. Circle radius is the absolute kill-minus-death balance, green for
+The graph opens on all completed matches from the latest archive day. Choose a day
+from the date menu. Click a match segment in either score bar to show that match
+alone, and click it again to return to the whole day. The daily graph combines
+hits, kills and deaths across matches by recorded name and bot status. It uses
+the team from each player’s most recent event. Players are grouped by team around
+an orbit. Circle radius is the absolute kill-minus-death balance, green for
 nonnegative and red for negative. The best balance has a gold outline and the
 worst a black outline. A zero balance has a label and no circle. Faint hit strokes
 and darker kill strokes appear together; their widths are the corresponding event
@@ -49,8 +53,8 @@ counts. Each stroke goes two thirds of the way from attacker to victim. Hover a
 player's circle or label to reveal both counts on their lethal links, or click to
 keep them visible. Team bars show scores for the selected archive day, split by match.
 The host reads its Parquet archive and pending matches off the game thread. Remote clients receive
-only the selected match's aggregate and the archive menu, without positions or raw
-events. Main menu and Play Offline read the local machine's archive.
+the aggregate for the selected match or day and the archive menu, without positions
+or raw events. Main menu and Play Offline read the local machine's archive.
 
 In Athena, point a Parquet table at the archive and partition by `day string`. Include
 that column in the query predicate to prune days. The physical `match_date` column
