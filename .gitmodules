@@ -1,6 +1,6 @@
 [submodule "Assets/characters"]
 	path = Assets/characters
-	url = ../assets-characters.git
+	url = ../assets-characters-v2.git
 [submodule "Assets/weapons"]
 	path = Assets/weapons
 	url = ../assets-weapons.git

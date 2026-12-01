@@ -5,7 +5,7 @@
 | Repository | Checkout | Contents |
 | --- | --- | --- |
 | respawn-and-rage/core (public) | here | Code, config, scripts, docs |
-| respawn-and-rage/assets-characters | `Assets/characters` | Skins, FPS rig and poses, character animation |
+| respawn-and-rage/assets-characters-v2 | `Assets/characters` | Skins, FPS rig and poses, character animation |
 | respawn-and-rage/assets-weapons | `Assets/weapons` | Arsenal, data, audio, effects |
 | respawn-and-rage/assets-maps | `Assets/maps` | Maps, Core Blueprints, input, HUD, map art |
 
