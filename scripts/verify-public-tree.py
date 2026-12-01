@@ -12,6 +12,18 @@ ROOT_FILES = {'fdm.uproject', 'RespawnAndRage.uproject', 'README.md', 'AGENTS.md
 EXTENSIONS = {'Source': {'.cpp', '.h', '.cs', '.mm'}, 'Config': {'.ini'},
               'scripts': {'.py', '.command', '.sh', '.ps1'}, 'docs': {'.md', '.txt', '.json', '.csv'}}
 SUBMODULES = {'Assets/characters', 'Assets/weapons', 'Assets/maps'}
+# Generated gameplay data, Map Lab metadata, and inputs for asset setup and verification.
+PUBLIC_PROJECT_TEXT = {
+    'Source/fdm/ERPlanArchiveData.inl',
+    'scripts/maplab/references.json',
+    'scripts/operator_fps_frame.json',
+    'scripts/operator_fps_grip_fit.json',
+    'scripts/operator_grenade_grip_fit.json',
+    'scripts/retired_map_dependencies.json',
+    'scripts/retired_map_generator_assets.json',
+    # Former name of operator_fps_frame.json in published-tree history.
+    'scripts/field_operator_fps_frame.json',
+}
 # Owned extension snippets used to prepare the ignored, locally licensed plugin.
 # Keep this exact: generated plugin and arbitrary C++ under scripts stay private.
 PUBLIC_EOS_GUEST_TEXT = {
@@ -141,7 +153,8 @@ def verify(root):
                         count += 1
                         continue
                     allowed = (name in ROOT_FILES or name in PUBLIC_BRANDING_TEXT or name in PUBLIC_GAMEPLAY_TEXT or
-                               name in PUBLIC_EOS_GUEST_TEXT or name == PUBLIC_SERVER_CHAT_TEMPLATE or
+                               name in PUBLIC_EOS_GUEST_TEXT or name in PUBLIC_PROJECT_TEXT or
+                               name == PUBLIC_SERVER_CHAT_TEMPLATE or
                                (path.parts[0] in EXTENSIONS and path.suffix in EXTENSIONS[path.parts[0]]))
                     if kind != 'blob' or mode not in ('100644', '100755') or not allowed:
                         failures.append(revision[:8] + ': forbidden path/mode ' + name)
