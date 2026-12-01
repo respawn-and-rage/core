@@ -633,8 +633,8 @@ void UERPostureMesh::FinalizeBoneTransform()
                 Gun.AddToTranslation((Aim*4.f-Up*7.f)*(Blend*Unit));
             if (GroundedRifle && OpticalPose < 1.f)
             {
-                const FBox Bounds=Data->Mesh->GetBounds().GetBox().TransformBy(Gun*GetComponentTransform());
-                const double Lift=FMath::Max(0.,ProneFloorZ+.75-Bounds.Min.Z);
+                const FBox GunWorldBounds=Data->Mesh->GetBounds().GetBox().TransformBy(Gun*GetComponentTransform());
+                const double Lift=FMath::Max(0.,ProneFloorZ+.75-GunWorldBounds.Min.Z);
                 Gun.AddToTranslation(Up*(Lift*Unit*Blend*(1.f-OpticalPose)));
             }
             if (C && Blend > 0.f && OpticalPose > 0.f)
