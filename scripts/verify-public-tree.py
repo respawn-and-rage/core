@@ -16,6 +16,7 @@ SUBMODULES = {'Assets/characters', 'Assets/weapons', 'Assets/maps'}
 PUBLIC_PROJECT_TEXT = {
     'Source/fdm/ERPlanArchiveData.inl',
     'scripts/maplab/references.json',
+    'Config/AlleysBlockout.json',
     'scripts/operator_fps_frame.json',
     'scripts/operator_fps_grip_fit.json',
     'scripts/operator_grenade_grip_fit.json',
@@ -38,6 +39,14 @@ PUBLIC_EOS_GUEST_TEXT = {
 PUBLIC_GAMEPLAY_TEXT = {
     'Config/GameplayMessages/respawn-and-rage-gameplay-messages.en-US.json',
     'Config/GameplayMessages/README.md',
+}
+# Retired preview files are checked against the exact bytes in Git history.
+RETIRED_MAP_PREVIEW_HASHES = {
+    'Config/AlleysGalleria.json': '7e072f7a1351aa8cfb839e96b1321511fd7f1e0c7bf119152afd4ecb8c6db78f',
+    'Config/AlleysVariants/Variant1.json': 'fbf37fd1b82eda7ac763d898278510b5d69b5a91a9e5bba87cca5ffd7c12b695',
+    'Config/AlleysVariants/Variant2.json': 'e97bd5c55ba29d47bd0f9d32baa53d4f86d45a15bc77bd5f44338a0da44c6c0f',
+    'Config/AlleysVariants/Variant3.json': '3e63efbc6cd8b9a726659635821cbee20b7741f405cf8f3b5fb322faf6b6b2d9',
+    'scripts/fracture-preview.html': 'f14218af212bf18f623c1ee32a074d42414dad4e01ce7ad44fdfbb52a0b2a6aa',
 }
 # This parameterized deployment template contains no environment configuration.
 PUBLIC_SERVER_CHAT_TEMPLATE = 'scripts/server-chat/stack.yaml'
@@ -150,6 +159,14 @@ def verify(root):
                             approved_hashes = approved_hashes | {PUBLIC_BRANDING[name]}
                         if digest not in approved_hashes:
                             failures.append(revision[:8] + ': unapproved branding content ' + name)
+                        count += 1
+                        continue
+                    if name in RETIRED_MAP_PREVIEW_HASHES and kind == 'blob' and mode == '100644':
+                        if oid not in facts:
+                            facts[oid] = read_blob_facts(batch, oid)
+                        digest, is_binary = facts[oid]
+                        if is_binary or digest != RETIRED_MAP_PREVIEW_HASHES[name]:
+                            failures.append(revision[:8] + ': unapproved retired preview content ' + name)
                         count += 1
                         continue
                     allowed = (name in ROOT_FILES or name in PUBLIC_BRANDING_TEXT or name in PUBLIC_GAMEPLAY_TEXT or

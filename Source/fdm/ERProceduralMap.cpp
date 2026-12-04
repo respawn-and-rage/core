@@ -222,7 +222,6 @@ bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoom
 }
 bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
-    if(C.bAlleyGalleria)return ERAlleyGraphLayout::BuildGalleria(C,Out,Cells);
     if(C.bAlleyGraphLayout)return ERAlleyGraphLayout::Build(C,Out,Cells);
     if(C.bAlleyStreetLayout)return ERAlleyStreetLayout::Build(C,Out,Cells);
     if(C.bAlleyReference)return ERAlleyReference::Build(C,Out,Cells);

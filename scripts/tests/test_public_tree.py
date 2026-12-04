@@ -71,6 +71,28 @@ class PublicTreeTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, error):
                     module.verify(root)
 
+    def test_retired_preview_exception_accepts_only_reviewed_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.fixture(root)
+            graph = root / 'Config/AlleysBlockout.json'
+            graph.parent.mkdir()
+            graph.write_text('{}')
+            name = 'scripts/fracture-preview.html'
+            preview = root / name
+            preview.parent.mkdir()
+            content = b'<html></html>'
+            preview.write_bytes(content)
+            with patch.dict(module.RETIRED_MAP_PREVIEW_HASHES, {name: hashlib.sha256(content).hexdigest()}):
+                self.git(root, 'add', '.')
+                self.git(root, 'commit', '-m', 'Reviewed preview')
+                self.assertEqual(module.verify(root)[0], 2)
+                preview.write_text('<html>unreviewed</html>')
+                self.git(root, 'add', '.')
+                self.git(root, 'commit', '-m', 'Changed preview')
+                with self.assertRaisesRegex(RuntimeError, 'unapproved retired preview content'):
+                    module.verify(root)
+
     def test_exact_gameplay_catalog_and_readme_are_allowed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

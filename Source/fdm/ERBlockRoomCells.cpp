@@ -31,8 +31,6 @@ namespace
 {
     // 8 x 8 chunks of 32 cells: 12.8m at 5cm, so most panels draw as one component.
     constexpr int32 CellGroupTile=8;
-    TAutoConsoleVariable<int32> GAlleysFractureStats(TEXT("rr.AlleysFractureStats"),0,
-        TEXT("Display the most recent Galleria cell rebuild in milliseconds."));
 }
 
 void AERBlockRoom::ClearCells()
@@ -360,21 +358,6 @@ FERBlockBatchResult AERBlockRoom::ApplyCellBatch(const TMap<FERCellId, float>& D
     EmitGlassBreaks(Batch.BrokenGlassPanes);
     LastUpdateMs = float((FPlatformTime::Seconds() - Start) * 1000); UpdateProfile.TotalMs = LastUpdateMs;
     if (Batch.Destroyed > 0) { ++DamageRevision; RequestSupportCheck(); }
-    if(Batch.Destroyed>0 && GEngine && GAlleysFractureStats.GetValueOnGameThread()!=0)
-    {
-        const auto* Map=Cast<AERProceduralMap>(this);
-        if(Map && Map->LayoutConfig.bAlleyGalleria)
-        {
-            const bool Voronoi=CellWorld.GetPanels().ContainsByPredicate(
-                [](const FERCellPanel& Panel){return Panel.bVoronoi;});
-            const bool Irregular=CellWorld.GetPanels().ContainsByPredicate(
-                [](const FERCellPanel& Panel){return Panel.bIrregularFracture;});
-            GEngine->AddOnScreenDebugMessage(308451,5.f,FColor::Cyan,FString::Printf(
-                TEXT("Alleys %s | %d cells removed | update %.2f ms | mesh %.2f | collision %.2f"),
-                Voronoi ? TEXT("Voronoi 3D"):Irregular ? TEXT("irregular"):TEXT("5 cm"),Batch.Destroyed,LastUpdateMs,
-                UpdateProfile.MeshMs,UpdateProfile.CollisionMs));
-        }
-    }
     return Result;
 }
 

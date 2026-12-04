@@ -4,10 +4,7 @@
 #include "ERProceduralMap.h"
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
-#include "Misc/CommandLine.h"
-#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -48,13 +45,6 @@ struct FStaggeredJunction
     TArray<FVector> Centerline;
 };
 
-int32 PreviewVariant()
-{
-    int32 Variant=0;
-    FParse::Value(FCommandLine::Get(),TEXT("ERAlleyGraphVariant="),Variant);
-    return FMath::Clamp(Variant,0,3);
-}
-
 bool ReadGraph(TArray<FRegion>& Regions,TArray<FLink>& Links,FStaggeredJunction& Junction)
 {
     FString Text;
@@ -63,22 +53,13 @@ bool ReadGraph(TArray<FRegion>& Regions,TArray<FLink>& Links,FStaggeredJunction&
     if(!FFileHelper::LoadFileToString(Text,*Path) ||
        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Root) || !Root)return false;
     const TArray<TSharedPtr<FJsonValue>> *Nodes=nullptr,*Edges=nullptr,*Positions=nullptr;
-    TSharedPtr<FJsonObject> VariantData;
-    if(const int32 Variant=PreviewVariant();Variant>0)
-    {
-        const FString VariantPath=FPaths::ProjectConfigDir()/TEXT("AlleysVariants")/
-            FString::Printf(TEXT("Variant%d.json"),Variant);
-        if(!FFileHelper::LoadFileToString(Text,*VariantPath) ||
-           !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),VariantData) || !VariantData)return false;
-    }
-    const FJsonObject& Placement=VariantData ? *VariantData:*Root;
     double WidthScale=1.;
     if(Root->HasField(TEXT("corridor_width_scale")) &&
        (!Root->TryGetNumberField(TEXT("corridor_width_scale"),WidthScale) ||
         !FMath::IsFinite(WidthScale) || WidthScale<.6 || WidthScale>1.))return false;
 
     if(!Root->TryGetArrayField(TEXT("nodes"),Nodes) || !Root->TryGetArrayField(TEXT("edges"),Edges) ||
-        !Placement.TryGetArrayField(TEXT("original_embedding_m"),Positions) ||
+        !Root->TryGetArrayField(TEXT("original_embedding_m"),Positions) ||
         Nodes->Num()!=23 || Edges->Num()!=27 || Positions->Num()!=Nodes->Num())return false;
     for(int32 I=0;I<Nodes->Num();++I)
     {
@@ -115,14 +96,7 @@ bool ReadGraph(TArray<FRegion>& Regions,TArray<FLink>& Links,FStaggeredJunction&
         const int32 A=int32(From)-1,B=int32(To)-1;
         if(Pairs.Contains({A,B}))return false;
         Pairs.Add({A,B});
-        double RoofClearance=2.85;
-        if(const TSharedPtr<FJsonObject>* Clearances=nullptr;VariantData && VariantData->TryGetObjectField(TEXT("roof_clearance_m"),Clearances))
-        {
-            const FString Key=FString::Printf(TEXT("%d-%d"),A+1,B+1);
-            if((*Clearances)->HasField(Key) && (!(*Clearances)->TryGetNumberField(Key,RoofClearance) ||
-                !FMath::IsFinite(RoofClearance) || RoofClearance<2.2 || RoofClearance>5.))return false;
-        }
-        Links.Add({A,B,Width*100.,Kind==TEXT("covered_passage"),Kind==TEXT("covered_transition"),RoofClearance*100.});
+        Links.Add({A,B,Width*100.,Kind==TEXT("covered_passage"),Kind==TEXT("covered_transition"),285.});
         const FVector2D Direction=(Regions[B].Center-Regions[A].Center).GetSafeNormal();
         if(Direction.IsNearlyZero())return false;
         for(const int32 Index:{A,B})
@@ -223,16 +197,9 @@ void FloorSpan(FERProceduralLayout& L,FVector2D A,FVector2D B,FVector2D LeftOffs
         FVector(B+LeftOffset,EndZ),FVector(B-LeftOffset,EndZ)});
 }
 
-TAutoConsoleVariable<int32> GAlleysFracture(TEXT("rr.AlleysIrregular"),1,
-    TEXT("Galleria on next generation: 0 = original, 1 = displaced grid, 2 = Voronoi deck and displaced boards."));
 constexpr double PlazaTop=569.;
 constexpr double BrickBottom=PlazaTop-15.;
 constexpr double FoundationBase=-60.;
-constexpr double TerraceTop=PlazaTop+96.;
-constexpr double TerraceStart=950.,TerraceEnd=2150.;
-constexpr double EntryLeft=-365.,EntryRight=-235.;
-
-
 void AddRoadFoundation(FERProceduralLayout& Layout,const FVector& A,const FVector& B,
     double Width)
 {
@@ -252,37 +219,33 @@ void AddRoadFoundation(FERProceduralLayout& Layout,const FVector& A,const FVecto
         {Run.Size2D(),Width},EERBlockMaterial::Stone,FVector2D(Run).GetSafeNormal());
 }
 
-void ConfigureDistrictFracture(FERProceduralLayout& L,const FERCellSettings& Cells,int32 DeckCount,bool Preview)
+void ConfigureDistrictFracture(FERProceduralLayout& L,const FERCellSettings& Cells,int32 DeckCount)
 {
-    // Configure the completed layout so crate boards participate too.
-    const int32 Fracture=Preview ? GAlleysFracture.GetValueOnAnyThread():1;
-    if(Fracture!=0)
-        for(int32 Index=0;Index<L.Panels.Num();++Index)
+    for(int32 Index=0;Index<L.Panels.Num();++Index)
+    {
+        auto& Panel=L.Panels[Index];
+        if(Panel.bIndestructible)continue;
+        Panel.bIrregularFracture=true;
+        if(Index<DeckCount || Panel.bVerticalFractureEdges)
         {
-            auto& Panel=L.Panels[Index];
-            if(Panel.bIndestructible)continue;
-            Panel.bIrregularFracture=true;
-            Panel.bVoronoi=Fracture==2 && Index<DeckCount;
-            if(Index<DeckCount || Panel.bVerticalFractureEdges)
-            {
-                // Two layers across the slab, about one litre per cell.
-                Panel.bVerticalFractureEdges=true;
-                const double Layer=Panel.Size.Z/2.;
-                const double Pitch=FMath::Sqrt(1000./Layer);
-                Panel.Cell={FERCellWorld::FitCell(Panel.Size.X,Pitch),FERCellWorld::FitCell(Panel.Size.Y,Pitch),Layer};
-                Panel.Strength=static_cast<float>(Layer/Cells.CellSize);
-            }
-            else
-            {
-                // Fit wall cells to 10 cm and retain the original thin board depth.
-                // Scale masonry resistance with depth through the wall.
-                for(int32 Axis=0;Axis<3;++Axis)
-                    if(Panel.Cell[Axis]<Panel.Size[Axis])
-                        Panel.Cell[Axis]=FERCellWorld::FitCell(Panel.Size[Axis],10.);
-                if(Panel.Material==EERBlockMaterial::Brick)
-                    Panel.Strength=static_cast<float>(Panel.Cell.Y/Cells.CellSize);
-            }
+            // Two layers across the slab, about one litre per cell.
+            Panel.bVerticalFractureEdges=true;
+            const double Layer=Panel.Size.Z/2.;
+            const double Pitch=FMath::Sqrt(1000./Layer);
+            Panel.Cell={FERCellWorld::FitCell(Panel.Size.X,Pitch),FERCellWorld::FitCell(Panel.Size.Y,Pitch),Layer};
+            Panel.Strength=static_cast<float>(Layer/Cells.CellSize);
         }
+        else
+        {
+            // Fit wall cells to 10 cm and retain the original thin board depth.
+            // Scale masonry resistance with depth through the wall.
+            for(int32 Axis=0;Axis<3;++Axis)
+                if(Panel.Cell[Axis]<Panel.Size[Axis])
+                    Panel.Cell[Axis]=FERCellWorld::FitCell(Panel.Size[Axis],10.);
+            if(Panel.Material==EERBlockMaterial::Brick)
+                Panel.Strength=static_cast<float>(Panel.Cell.Y/Cells.CellSize);
+        }
+    }
 }
 
 void AddDistrictGate(FERProceduralLayout& Layout,double Sign,double GateX,const FERCellSettings& Cells)
@@ -340,195 +303,6 @@ void AddDistrictGate(FERProceduralLayout& Layout,double Sign,double GateX,const 
 
 }
 
-void AddGalleriaArchitecture(FERProceduralLayout& Layout,double Sign,double MarketInset,const FERCellSettings& Cells)
-{
-    AddDistrictGate(Layout,Sign,380.,Cells);
-    const auto Masonry=[&](double X,double Y,double Width,double Depth,double Bottom,double Top)
-    {
-        Box(Layout,FVector2D(X,Y)*Sign,Bottom,Top,{Width,Depth},EERBlockMaterial::Stone,{1,0});
-    };
-    // Each covered market passage rises to an interior landing, then descends.
-    constexpr double LandingZ=328.,StreetZ=220.,TreadDepth=36.;
-    const double West=-4200.+MarketInset,East=-2878.57,Run=6*TreadDepth;
-    for(int32 I=0;I<6;++I)
-    {
-        const double Offset=(I+.5)*TreadDepth;
-        const double Top=StreetZ+(I+1)*18.;
-        Masonry(West+Offset,1500,TreadDepth,400,StreetZ,Top);
-        Masonry(East-Offset,1500,TreadDepth,400,StreetZ,Top);
-    }
-    Masonry((West+East)*.5,1500,East-West-2*Run,400,StreetZ,LandingZ);
-    // Record the complete market loops, including the approaches that used
-    // to continue past their last connection. Both are walked by automation.
-    const double OpenX=(4700.-MarketInset)*Sign,GalleryX=(-4600.+MarketInset)*Sign;
-    Layout.TownStreetRoutes.Add({{OpenX,350*Sign,320},{OpenX,2550*Sign,320},
-        {2320*Sign,2550*Sign,320},{2320*Sign,350*Sign,320}});
-    Layout.TownStreetRoutes.Add({{GalleryX,350*Sign,320},{GalleryX,1500*Sign,320},
-        {-2320*Sign,1500*Sign,320},{-2320*Sign,350*Sign,320}});
-    Layout.TownInteriorRoutes.Add({FVector((West-90)*Sign,1500*Sign,StreetZ+100),
-        FVector((West+Run)*Sign,1500*Sign,LandingZ+100),
-        FVector((East-Run)*Sign,1500*Sign,LandingZ+100),
-        FVector((East+90)*Sign,1500*Sign,StreetZ+100)});
-
-    // Extend the solid infill up to an open terrace beside the plaza ramp.
-    // The entrance sill meets the last crate. Low perimeter walls leave the
-    // entrance clear and keep the route separate from the ramp below.
-    const auto Rect=[&](double X0,double X1,double Y0,double Y1,double Bottom,double Top)
-    {
-        Masonry((X0+X1)*.5,(Y0+Y1)*.5,X1-X0,Y1-Y0,Bottom,Top);
-    };
-    Rect(-760,-78,TerraceStart,TerraceEnd,PlazaTop,TerraceTop);
-    Rect(-760,-732,TerraceStart,TerraceEnd,TerraceTop,TerraceTop+105.);
-    // The last crate meets a roof platform flush with the wall cap.
-    Rect(-732,-600,1721,1970,TerraceTop,TerraceTop+105.);
-    Rect(-760,-732,1611,1970,TerraceTop+105.,TerraceTop+210.);
-
-    Rect(-106,-78,TerraceStart,TerraceEnd,TerraceTop,TerraceTop+85.);
-    Rect(-732,EntryLeft,TerraceStart,TerraceStart+28,TerraceTop,TerraceTop+85.);
-    Rect(EntryRight,-106,TerraceStart,TerraceStart+28,TerraceTop,TerraceTop+85.);
-    Rect(-732,-106,TerraceEnd-28,TerraceEnd,TerraceTop,TerraceTop+105.);
-    const auto Point=[&](double X,double Y,double Floor){return FVector(Sign*X,Sign*Y,Floor+100.);};
-    Layout.TownStreetRoutes.Add({Point(-300,335,PlazaTop),Point(-300,1040,TerraceTop),
-        Point(-165,1920,TerraceTop)});
-}
-
-// Partition the gaps along the actual floor edges. Coalesce empty runs so a
-// courtyard gets a solid masonry roof without placing collision over a road.
-void FillGalleriaGaps(FERProceduralLayout& Layout,FVector2D Half)
-{
-    TArray<FBox2D> Footprints;
-    TArray<double> Xs{-Half.X,Half.X},Ys{-Half.Y,Half.Y};
-    for(int32 I=0;I<Layout.FlatGroundQuads.Num();I+=4)
-    {
-        FBox2D Bounds(ForceInit);
-        for(int32 J=0;J<4;++J)Bounds+=FVector2D(Layout.FlatGroundQuads[I+J]);
-        Footprints.Add(Bounds);
-        Xs.AddUnique(Bounds.Min.X);
-        Xs.AddUnique(Bounds.Max.X);
-        Ys.AddUnique(Bounds.Min.Y);
-        Ys.AddUnique(Bounds.Max.Y);
-    }
-    Xs.Sort();
-    Ys.Sort();
-    for(int32 Row=1;Row<Ys.Num();++Row)
-    {
-        const double Y=(Ys[Row-1]+Ys[Row])*.5;
-        int32 First=INDEX_NONE;
-        for(int32 Col=1;Col<=Xs.Num();++Col)
-        {
-            const bool Empty=Col<Xs.Num() && !Footprints.ContainsByPredicate([&](const FBox2D& Bounds)
-            {
-                return Bounds.IsInside(FVector2D((Xs[Col-1]+Xs[Col])*.5,Y));
-            });
-            if(Empty && First==INDEX_NONE)First=Col-1;
-            if(!Empty && First!=INDEX_NONE)
-            {
-                const double End=Xs[Col-1];
-                Box(Layout,{(Xs[First]+End)*.5,Y},-60.,569.,
-                    {End-Xs[First],Ys[Row]-Ys[Row-1]},EERBlockMaterial::Stone,{1,0});
-                First=INDEX_NONE;
-            }
-        }
-    }
-    for(const double Sign:{-1.,1.})
-    {
-        Box(Layout,{Sign*(Half.X+14.),0},-60.,1100.,{28.,2*Half.Y},EERBlockMaterial::Stone,{1,0});
-        Box(Layout,{0,Sign*(Half.Y+14.)},-60.,1100.,{2*Half.X+56.,28.},EERBlockMaterial::Stone,{1,0});
-    }
-}
-
-void AddGalleriaBoundaries(FERProceduralLayout& Layout,double CourtInset)
-{
-    struct FFloorPatch
-    {
-        FVector Origin, Along, Across;
-        FBox2D Bounds;
-        double HeightAt(const FVector2D& Point) const
-        {
-            const FVector2D Delta=Point-FVector2D(Origin);
-            return Origin.Z+(Delta|FVector2D(Along))*Along.Z/Along.SizeSquared2D()
-                +(Delta|FVector2D(Across))*Across.Z/Across.SizeSquared2D();
-        }
-    };
-    TArray<FFloorPatch> Floors;
-    const auto& Quads=Layout.FlatGroundQuads;
-    for(int32 I=0;I<Quads.Num();I+=4)
-    {
-        FBox2D Bounds(ForceInit);
-        for(int32 J=0;J<4;++J)Bounds+=FVector2D(Quads[I+J]);
-        Floors.Add({Quads[I],Quads[I+1]-Quads[I],Quads[I+3]-Quads[I],Bounds});
-    }
-
-    // Subdivide each edge at the footprints of its neighbors. An edge at
-    // the same XY on a different storey does not continue this floor.
-    for(int32 I=0;I<Quads.Num();I+=4)
-        for(int32 J=0;J<4;++J)
-        {
-            const FVector A=Quads[I+J],B=Quads[I+(J+1)%4];
-            const FVector2D Start(A),Span=FVector2D(B-A);
-            const double Length=Span.Size();
-            const FVector2D Along=Span/Length,Outward=Left(Along);
-            // The two street-facing edges already have low masonry parapets.
-            if(FMath::IsNearlyEqual(A.Z,569.,.1) && FMath::IsNearlyEqual(B.Z,569.,.1) &&
-                FMath::IsNearlyEqual(FMath::Abs(A.X),528.57,.1) && FMath::IsNearlyEqual(A.X,B.X,.1))continue;
-            TArray<double> Cuts{0.,Length};
-            TArray<const FFloorPatch*> Neighbors;
-            const FVector2D Outside=Start+Outward*.5;
-            const bool AlongX=FMath::Abs(Along.X)>.5;
-            // Split the perimeter at the entrance to the terrace.
-            // The adjoining surfaces deliberately differ in elevation here.
-            const double HalfSign=A.Y<0 ? -1.:1.;
-            const bool Entry=FMath::IsNearlyEqual(FMath::Abs(A.Y),TerraceStart,.01);
-            const bool Portal=AlongX && Entry;
-            const double LeftEdge=EntryLeft,RightEdge=EntryRight;
-            if(Portal)
-                for(const double X:{LeftEdge,RightEdge})
-                    Cuts.Add(FMath::Clamp((HalfSign*X-A.X)*Along.X,0.,Length));
-            for(const auto& Floor:Floors)
-            {
-                const double Cross=AlongX ? Outside.Y:Outside.X;
-                const double MinCross=AlongX ? Floor.Bounds.Min.Y:Floor.Bounds.Min.X;
-                const double MaxCross=AlongX ? Floor.Bounds.Max.Y:Floor.Bounds.Max.X;
-                if(Cross<MinCross || Cross>MaxCross)continue;
-                double T0=(Floor.Bounds.Min-Outside)|Along,T1=(Floor.Bounds.Max-Outside)|Along;
-                if(T0>T1)Swap(T0,T1);
-                if(T1<=0 || T0>=Length)continue;
-                Cuts.Add(FMath::Clamp(T0,0.,Length));
-                Cuts.Add(FMath::Clamp(T1,0.,Length));
-                Neighbors.Add(&Floor);
-            }
-            Cuts.Sort();
-            double ExposedStart=-1.;
-            for(int32 K=1;K<Cuts.Num();++K)
-            {
-                const double From=Cuts[K-1],To=Cuts[K];
-                if(To-From<=.01)continue;
-                const double Mid=(From+To)*.5;
-                const FVector2D Sample=Outside+Along*Mid;
-                const double Z=FMath::Lerp(A.Z,B.Z,Mid/Length);
-                const double LocalX=Sample.X*HalfSign;
-                const bool Continued=(Portal && LocalX>LeftEdge && LocalX<RightEdge) || Neighbors.ContainsByPredicate([&](const FFloorPatch* Floor)
-                {
-                    return Floor->Bounds.IsInsideOrOn(Sample) &&
-                        FMath::Abs(Floor->HeightAt(Sample)-Z)<=3.;
-                });
-                if(!Continued && ExposedStart<0.)ExposedStart=From;
-                if(ExposedStart<0. || (!Continued && To<Length-.01))continue;
-                const double End=Continued ? From:To;
-                const double Z0=FMath::Lerp(A.Z,B.Z,ExposedStart/Length);
-                const double Z1=FMath::Lerp(A.Z,B.Z,End/Length);
-                const FVector2D Center=Start+Along*((ExposedStart+End)*.5)+Outward*(WallThickness*.5);
-                // Keep the terminal courts separated from the exterior infill,
-                // even from the top of a tall cover crate.
-                const bool TerminalEdge=FMath::Abs(Center.Y)>=5400.-CourtInset && FMath::IsNearlyEqual(Z0,359.,.1);
-                const double GuardHeight=TerminalEdge ? 550.:240.;
-                Box(Layout,Center,FMath::Min(Z0,Z1)-10.,FMath::Max(Z0,Z1)+GuardHeight,
-                    {End-ExposedStart+1.,WallThickness},EERBlockMaterial::Stone,Along);
-                ExposedStart=-1.;
-            }
-        }
-}
-
 void BuildRegion(FERProceduralLayout& L,const FRegion& Region)
 {
     // Each corridor meets a full-width opening. Connect the door corners with
@@ -573,14 +347,6 @@ void BuildStaggeredJunction(FERProceduralLayout& L,const FRegion& Hub,const FSta
     // wall short of the other spokes so they can approach the central street.
     Wall(L,{Center.X-Junction.SpineHalf,Low+Junction.MouthHalf[0]},{Center.X-Junction.SpineHalf,High+65.},Hub.Z,Hub.Z+300.);
     Wall(L,{Center.X+Junction.SpineHalf,Low-65.},{Center.X+Junction.SpineHalf,High-Junction.MouthHalf[1]},Hub.Z,Hub.Z+300.);
-    if(PreviewVariant()>0)
-    {
-        // Return each inside corner towards its own branch. The street-side
-        // face now frames the mouth rather than ending as a detached screen.
-        const double WestInside=Low+Junction.MouthHalf[0],EastInside=High-Junction.MouthHalf[1];
-        Wall(L,{Junction.Centerline[0].X+90.,WestInside},{Center.X-Junction.SpineHalf,WestInside},Hub.Z,Hub.Z+300.);
-        Wall(L,{Center.X+Junction.SpineHalf,EastInside},{Junction.Centerline[3].X-90.,EastInside},Hub.Z,Hub.Z+300.);
-    }
     L.FeatureNames.Add(TEXT("Alleys.StaggeredJunction"));
     L.CrossingRoutes.Add(Junction.Centerline);
 }
@@ -703,206 +469,6 @@ void AddSpawnCourt(FERProceduralLayout& L,const FRegion& Region,int32 Team)
     L.RoomAccessRoutes.Add(Exit);
     L.SpawnExitRoutes.Add(Exit);
 }
-}
-
-bool ERAlleyGraphLayout::BuildGalleria(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells)
-{
-    if(!Config.TemplateAsset || Config.TemplateAsset->Archetype!=EERMapArchetype::MiddleEasternAlleys ||
-        (Config.ExpectedTeamSize!=3 && Config.ExpectedTeamSize!=4))return false;
-
-    // Remove straight runs between districts while keeping the crossing and entrances full size.
-    const double MarketInset=Config.ExpectedTeamSize==3 ? 450.:0.;
-    const double CourtInset=Config.ExpectedTeamSize==3 ? 1200.:0.;
-
-    FString Text;
-    TSharedPtr<FJsonObject> Root;
-    const FString Path=FPaths::ProjectConfigDir()/TEXT("AlleysGalleria.json");
-    if(!FFileHelper::LoadFileToString(Text,*Path) ||
-        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Root) || !Root.IsValid())return false;
-    const TArray<TSharedPtr<FJsonValue>>* Records=nullptr;
-    if(!Root->TryGetArrayField(TEXT("half_pieces"),Records) || Records->IsEmpty())return false;
-
-    FERProceduralLayout L;
-    FVector2D Half=FVector2D::ZeroVector;
-    int32 DeckStart=INDEX_NONE;
-    TArray<FBox> Parapets;
-    double ReturnStart=TNumericLimits<double>::Max();
-    for(const auto& Record:*Records)
-    {
-        const TArray<TSharedPtr<FJsonValue>>* Fields=nullptr;
-        if(!Record->TryGetArray(Fields) || Fields->Num()!=11)return false;
-        const FString Name=(*Fields)[0]->AsString(),Material=(*Fields)[1]->AsString();
-        double V[9];
-        for(int32 I=0;I<9;++I)
-        {
-            if(!(*Fields)[I+2]->TryGetNumber(V[I]) || !FMath::IsFinite(V[I]))return false;
-            V[I]*=100.;
-        }
-        for(int32 I=0;I<2;++I)
-        {
-            if(FMath::Abs(V[I])>=4100.)V[I]-=FMath::Sign(V[I])*MarketInset;
-            if(V[I+2]>=4600.)V[I+2]-=CourtInset;
-        }
-        const bool StreetParapet=Name==TEXT("Plaza_West_parapet") || Name==TEXT("Plaza_East_parapet");
-        if(Name.StartsWith(TEXT("Plaza_North_parapet")))ReturnStart=FMath::Min(ReturnStart,V[2]);
-        if(StreetParapet)
-        {
-            for(int32 I=4;I<8;++I)V[I]-=20.;
-            V[8]-=20.;
-        }
-        const double X0=V[0],X1=V[1],Y0=V[2],Y1=V[3],Depth=V[8];
-        if(X0>=X1 || Y0<0 || Y0>=Y1 || Depth<=0)return false;
-        Half=FVector2D::Max(Half,FVector2D(FMath::Max(FMath::Abs(X0),FMath::Abs(X1)),Y1));
-        if(StreetParapet)
-        {
-            Parapets.Add(FBox(FVector(X0,Y0,PlazaTop),FVector(X1,Y1,V[4])));
-            continue;
-        }
-        const FVector Corners[]={{X0,Y0,V[4]},{X0,Y1,V[7]},{X1,Y1,V[6]},{X1,Y0,V[5]}};
-        const bool Deck=Name==TEXT("Plaza_walkable_deck");
-        if(Deck)DeckStart=L.FlatGroundQuads.Num();
-        const bool Sloped=Material==TEXT("Ramp");
-        const bool Walkable=Material==TEXT("Road") || Material==TEXT("Plaza");
-        for(const double Sign:{1.,-1.})
-        {
-            if(Sloped || Walkable)
-                for(const FVector& P:Corners)L.FlatGroundQuads.Emplace(P.X*Sign,P.Y*Sign,P.Z);
-            if(Sloped)
-            {
-                const bool AlongX=V[4]!=V[5];
-                const FVector Start=AlongX ? (Corners[0]+Corners[1])*.5:(Corners[0]+Corners[3])*.5;
-                const FVector End=AlongX ? (Corners[2]+Corners[3])*.5:(Corners[1]+Corners[2])*.5;
-                AddRoadFoundation(L,{Start.X*Sign,Start.Y*Sign,Start.Z},
-                    {End.X*Sign,End.Y*Sign,End.Z},AlongX ? Y1-Y0:X1-X0);
-            }
-            else if(Name==TEXT("Plaza_North_parapet_1"))
-            {
-                const auto Return=[&](double LeftX,double RightX,double Top)
-                {
-                    Box(L,FVector2D((LeftX+RightX)*.5,(Y0+Y1)*.5)*Sign,PlazaTop,Top,
-                        {RightX-LeftX,Y1-Y0},EERBlockMaterial::Stone,{1,0});
-                };
-                Return(X0,EntryLeft,V[4]);
-                Return(EntryLeft,EntryRight,TerraceTop);
-                Return(EntryRight,X1,V[4]);
-            }
-            else if(!Deck)
-            {
-                const bool Abutment=Name.EndsWith(TEXT("_solid_terrain"));
-                // The walkable quad owns the upper collision contact. Recess solid slabs slightly.
-                const double Z=Abutment ? BrickBottom:V[4]-(Walkable ? .5:0.);
-                const double SolidDepth=Name.EndsWith(TEXT("_gallery_ceiling")) ? Depth-108.:Depth;
-                const double Bottom=Walkable || Abutment ? FoundationBase:Z-SolidDepth;
-                Box(L,FVector2D(X0+X1,Y0+Y1)*(.5*Sign),Bottom,Z,{X1-X0,Y1-Y0},EERBlockMaterial::Stone,{1,0});
-            }
-        }
-    }
-
-    if(DeckStart==INDEX_NONE || Parapets.Num()!=2 || ReturnStart==TNumericLimits<double>::Max())return false;
-    AddGalleriaBoundaries(L,CourtInset);
-    FillGalleriaGaps(L,Half);
-    // Only the brick cells provide the plaza floor. The outer strips rest on
-    // the fixed terrain and support the suspended span across the street.
-    L.FlatGroundQuads.RemoveAt(DeckStart,8);
-    for(const double Sign:{-1.,1.})
-    {
-        const double Y=650.*Sign;
-        ERProcedural::AddPieceCells(L.Panels.Num(),EERBlockMaterial::Brick,FBox(
-            FVector(-528.57,Y-300.,BrickBottom),FVector(528.57,Y+300.,PlazaTop)),true,Cells,L.Panels);
-    }
-    ERProcedural::AddPieceCells(L.Panels.Num(),EERBlockMaterial::Brick,FBox(
-        FVector(-528.57,-350.,BrickBottom),FVector(528.57,350.,PlazaTop)),false,Cells,L.Panels);
-    const int32 DeckCount=L.Panels.Num();
-    // Stop at the stone returns. Support comes from the deck, so detached
-    // brickwork can fall when the floor below it disappears.
-    for(FBox& Wall:Parapets)
-    {
-        Wall.Max.Y=FMath::Min(Wall.Max.Y,ReturnStart);
-        if(Wall.Max.Y<=Wall.Min.Y)return false;
-        const FBox Opposite(FVector(-Wall.Max.X,-Wall.Max.Y,Wall.Min.Z),
-                            FVector(-Wall.Min.X,-Wall.Min.Y,Wall.Max.Z));
-        for(const FBox& Bounds:{Wall,Opposite})
-            ERProcedural::AddPieceCells(L.Panels.Num(),EERBlockMaterial::Brick,Bounds,false,Cells,L.Panels);
-    }
-    for(const double Sign:{1.,-1.})AddGalleriaArchitecture(L,Sign,MarketInset,Cells);
-
-    TArray<FVector> NorthExit{{1000,6200,459},{1580,6200,459},{1580,5460,459},
-        {1000,5460,459},{1000,5250,459}};
-    TArray<FVector> NorthRoute{{1000,5250,459},{1000,4780,459},{1000,4660,459},
-        {200,4660,459},{200,3050,459},{200,2150,459},{200,950,669},{200,500,669},{0,0,669}};
-    for(FVector& Point:NorthExit)Point.Y-=CourtInset;
-    for(FVector& Point:NorthRoute)if(Point.Y>=4600.)Point.Y-=CourtInset;
-    const auto Rotate=[](const FVector& P){return FVector(-P.X,-P.Y,P.Z);};
-    for(int32 Team=0;Team<2;++Team)
-    {
-        auto& Bank=Team==0 ? L.AlphaSpawns:L.OmegaSpawns;
-        for(int32 I=0;I<10;++I)
-        {
-            const FVector North(800+(I%5)*100,6100+(I/5)*100-CourtInset,459);
-            Bank.Emplace(FRotator(0,Team==0 ? -90:90,0),Team==0 ? North:Rotate(North));
-        }
-        auto& Zone=L.SpawnZones.AddDefaulted_GetRef();
-        Zone.Team=Team;
-        Zone.StartCount=Bank.Num();
-        Zone.Center=Bank[7].GetLocation();
-        for(const FVector& P:NorthExit)Zone.ExitRoute.Add(Team==0 ? P:Rotate(P));
-        L.SpawnExitRoutes.Add(Zone.ExitRoute);
-        L.RoomAccessRoutes.Add(Zone.ExitRoute);
-    }
-    TArray<FVector> Through=NorthRoute;
-    for(int32 I=NorthRoute.Num()-2;I>=0;--I)Through.Add(Rotate(NorthRoute[I]));
-    L.TownStreetRoutes.Add(Through);
-    L.RoomAccessRoutes.Add(Through);
-    L.Routes={L.SpawnExitRoutes[0],Through,L.SpawnExitRoutes[1]};
-    L.ArenaSize=FVector(Half*2.,1400);
-    L.Spawn=L.AlphaSpawns[0].GetLocation();
-    for(const double Sign:{1.,-1.})
-    {
-        const auto Crate=[&](double X,double Y,double Z,double Height,bool FixedBase=true)
-        {
-            const FVector Center(X*Sign,Y*Sign,Z);
-            ERProcedural::AddPieceCells(L.Panels.Num(),EERBlockMaterial::Wood,FBox(
-                Center-FVector(55,55,0),Center+FVector(55,55,Height)),FixedBase,Cells,L.Panels);
-        };
-        Crate(-3800+MarketInset,400,220,120);
-        Crate(-3920+MarketInset,400,220,85);
-        Crate(-2530,2550,220,115);
-        Crate(2460,480,220,95);
-        Crate(2580,480,220,140);
-        Crate(-300,ReturnStart-167.,PlazaTop,28.,false);
-        Crate(-300,ReturnStart-55.,PlazaTop,55.,false);
-        Crate(-660,1554,TerraceTop,28);
-        Crate(-660,1666,TerraceTop,55);
-        Crate(320,6250-CourtInset,359,135);
-        Crate(440,6250-CourtInset,359,90);
-
-        Crate(2150,1374,220,68);
-        Crate(2135,1486,220,138);
-        Crate(4943-MarketInset,2060,220,142);
-        Crate(4928-MarketInset,2172,220,75);
-        Crate(-4843+MarketInset,1000,220,125);
-        Crate(-4843+MarketInset,1112,220,62);
-        Crate(593,2680,359,130);
-        Crate(481,2694,359,67);
-        Crate(-2140,2788,220,118);
-        Crate(-2252,2788,220,68);
-        Crate(1890,5600-CourtInset,359,104);
-        Crate(1778,5600-CourtInset,359,48);
-        // Paired tall crates leave standing cover away from the through routes.
-        Crate(300,5910-CourtInset,359,210);
-        Crate(412,5910-CourtInset,359,210);
-        Crate(-3220,590,220,210);
-        Crate(-3108,590,220,210);
-        Crate(3100,590,220,210);
-        Crate(3212,590,220,210);
-
-    }
-    ConfigureDistrictFracture(L,Cells,DeckCount,true);
-    L.FeatureNames.Add(TEXT("Alleys.SurfaceGalleria"));
-    if(!ERPlayability::InitialSpawnsOccluded(L) || !ERProcedural::ApplyMapTheme(Config,L))return false;
-    UE_LOG(LogTemp,Display,TEXT("ER_ALLEY_GALLERIA half_pieces=%d arena_m=%.2fx%.2f"),Records->Num(),Half.X/50.,Half.Y/50.);
-    Out=MoveTemp(L);
-    return true;
 }
 
 bool ERAlleyGraphLayout::Build(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells)
@@ -1038,8 +604,6 @@ bool ERAlleyGraphLayout::ExportObj(const FERProceduralLayout& Layout)
 {
     const FString Root=FPaths::IsProjectFilePathSet() ? FPaths::GetPath(FPaths::GetProjectFilePath())/TEXT("Saved"):FPaths::ProjectSavedDir();
     FString Directory=Root/TEXT("Exports/Alleys");
-    if(const int32 Variant=PreviewVariant();Variant>0)
-        Directory/=FString::Printf(TEXT("variant-%d"),Variant);
     if(!IFileManager::Get().MakeDirectory(*Directory,true))return false;
     FString Obj=TEXT("# Alleys blockout, metres, Z up\nmtllib alleys-blockout.mtl\no Ground\nusemtl Ground\n");
     int32 Next=1;
@@ -1651,7 +1215,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         if(BesideWall)++WallPairs;
         else ++PlazaPairs;
     }
-    ConfigureDistrictFracture(L,Cells,DeckCount,false);
+    ConfigureDistrictFracture(L,Cells,DeckCount);
     L.Spawn=L.AlphaSpawns[0].GetLocation();
     L.FeatureNames.Add(TEXT("Alleys.DistrictGraph"));
     if(!ERPlayability::InitialSpawnsOccluded(L) || !ERProcedural::ApplyMapTheme(Config,L))return false;

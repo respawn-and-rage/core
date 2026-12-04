@@ -182,7 +182,7 @@ def validate(half, routes):
 
 
 def compact(half):
-    """Same piecewise coordinate changes as BuildGalleria for 3v3."""
+    """Piecewise coordinate changes for the compact 3v3 study."""
     result = []
     for p in half:
         q = list(p)

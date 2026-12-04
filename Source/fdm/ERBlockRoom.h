@@ -31,6 +31,7 @@ struct FERBlockCollapseSettings
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0.1",ClampMax="20")) float DebrisSettleAfter=2;
 };
 
+// Protocol 144: retire the Galleria preview flag.
 // Protocol 143: breakable Alleys slabs and thin walls.
 // Protocol 142: brick finishes on Alleys stairs and elevated slabs.
 // Protocol 141: procedural map descriptors no longer carry an archive selection.
@@ -89,7 +90,7 @@ struct FERBlockCollapseSettings
 // Protocol 120: authored solid-cell volumes for Alleys masonry.
 // Protocol 121: connected exits for the destructible houses in Alleys.
 // Protocol 122: upper-level ladder rails align with the grip traces.
-namespace ERCellProtocol { inline constexpr uint32 Version=143; }
+namespace ERCellProtocol { inline constexpr uint32 Version=144; }
 USTRUCT()
 struct FERBlockNetworkDescriptor
 {

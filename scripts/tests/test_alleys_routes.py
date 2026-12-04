@@ -84,14 +84,5 @@ class AlleysRoutes(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"route bundles"):
             pilot["build"](self.source,True)
 
-    def test_play_offline_recipe_matches_measurements_when_available(self):
-        ref=SCRIPTS.parent/"Saved/Testing/AlleysGraph/dust2-superfici.json"
-        if not ref.exists():
-            self.skipTest("Local measured reference unavailable")
-        mesh,_=pilot["build"](json.loads(ref.read_text()),True,district_graph="galleria")
-        recipe=json.loads((SCRIPTS.parent/"Config/AlleysGalleria.json").read_text())
-        self.assertEqual(mesh.runtime_half,recipe["half_pieces"])
-
-
 if __name__=="__main__":
     unittest.main()

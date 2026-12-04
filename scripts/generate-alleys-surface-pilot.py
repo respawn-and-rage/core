@@ -297,16 +297,13 @@ def main():
     parser.add_argument("--seed", type=int, help="Mutate paired routes from the measured graph (offline previews)")
     parser.add_argument("--variant", choices=PLACEMENTS, default="standard")
     parser.add_argument("--district-graph", choices=DISTRICT_GRAPHS, default="standard")
-    parser.add_argument("--runtime-recipe", type=Path, help="Write the standard Galleria half for Unreal")
     parser.add_argument("graph", type=Path)
     parser.add_argument("output_directory", type=Path)
     args = parser.parse_args()
     if (args.variant != "standard" or args.district_graph != "standard") and not args.full_map:
         parser.error("Non-standard district options require --full-map")
-    if args.runtime_recipe and (not args.full_map or args.variant != "standard" or args.district_graph != "galleria"):
-        parser.error("--runtime-recipe requires --full-map --district-graph galleria and standard placement")
-    if args.seed is not None and (not args.full_map or args.runtime_recipe):
-        parser.error("Seeded previews require --full-map without --runtime-recipe")
+    if args.seed is not None and not args.full_map:
+        parser.error("Seeded previews require --full-map")
     source = json.loads(args.graph.read_text())
     mesh, report = build(source, full_map=args.full_map, seed=args.seed,
                          placement=PLACEMENTS[args.variant], district_graph=args.district_graph)
@@ -317,9 +314,6 @@ def main():
     if args.full_map:
         (args.output_directory / "grafo-variante.json").write_text(json.dumps(mesh.variant_graph)+"\n")
         (args.output_directory / "modifiche-grafo.json").write_text(json.dumps(report, indent=2)+"\n")
-    if args.runtime_recipe:
-        records = ",\n".join(f"    {json.dumps(piece)}" for piece in mesh.runtime_half)
-        args.runtime_recipe.write_text('{\n  "half_pieces": [\n' + records + '\n  ]\n}\n')
     print(json.dumps(report, indent=2))
 
 
