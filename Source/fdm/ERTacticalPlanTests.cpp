@@ -1208,9 +1208,12 @@ bool FERDistrictRuntimeTest::RunTest(const FString&)
             auto* Move=CastChecked<UERMovement>(Walker->GetCharacterMovement());
             Move->bRunPhysicsWithNoController=true;
             Move->SetMovementMode(MOVE_Walking);
-            for(int32 Tick=0;Tick<1000 && FVector::Dist2D(End,Walker->GetActorLocation())>25.;++Tick)
+            int32 TargetIndex=1;
+            for(int32 Tick=0;Tick<1000 && Route.IsValidIndex(TargetIndex);++Tick)
             {
-                Move->MoveAutonomous(0,1.f/60,0,Direction*Move->GetMaxAcceleration());
+                const FVector Delta=Route[TargetIndex]-Walker->GetActorLocation();
+                if(Delta.Size2D()<25.){++TargetIndex;continue;}
+                Move->MoveAutonomous(0,1.f/60,0,Delta.GetSafeNormal2D()*Move->GetMaxAcceleration());
                 if(Move->MovementMode==MOVE_Custom)break;
             }
             TestTrue(FString::Printf(TEXT("Walk from %s to %s, ended at %s"),*Start.ToString(),*End.ToString(),*Walker->GetActorLocation().ToString()),

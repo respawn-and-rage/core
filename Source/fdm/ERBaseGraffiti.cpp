@@ -39,11 +39,11 @@ void AERReconDirector::DecorateBases()
     FRandomStream Random(Seed ^ 0x47af);
     auto Query=SightQuery(); TArray<FVector> Positions;
     const auto AddMark = [&](UMaterialInterface* Material, const FVector& Point, const FVector& Normal,
-                             double HalfHeight, double HalfWidth)
+                             double HalfHeight, double MarkHalfWidth)
     {
         auto* Mark=NewObject<UDecalComponent>(this);
         Mark->SetDecalMaterial(Material);
-        Mark->DecalSize=FVector(4,HalfHeight,HalfWidth);
+        Mark->DecalSize=FVector(4,HalfHeight,MarkHalfWidth);
         Mark->SetFadeScreenSize(.001f);
         Mark->SetWorldLocation(Point+Normal);
         Mark->SetWorldRotation(UKismetMathLibrary::MakeRotFromXY(-Normal,-FVector::UpVector));

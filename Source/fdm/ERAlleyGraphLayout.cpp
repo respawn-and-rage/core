@@ -1146,8 +1146,8 @@ struct FPlan
         Valid=(!Slope || Slope!=Gallery || (Team>2 && Court)) &&
             (!Annex || Annex*Y<=3.);
         Detour=Team>2 && Outer==2;
-        const double Base=Team==2 ? 39.:45.;
-        SpawnY=Team<=3 ? int32(Base):56+4*(Team-4);
+        const double Base=Team==2 ? 34.:38.;
+        SpawnY=Team<=3 ? int32(Base):48+3*(Team-4);
         const auto Road=[&](FVector2D A,FVector2D B,uint16 Flags=Low,double Radius=3.)
         {
             Streets.Add({A,B,Radius,Flags});Streets.Add({-A,-B,Radius,Flags});
@@ -1159,8 +1159,8 @@ struct FPlan
         const auto Hall=[&](FVector2D At)
         {
             Halls.Append({At,-At});
-            Lot(At,{6,8},Low|High|Roof);
-            Lot(At,{1,5},Slot);
+            Lot(At,{4,5},Low|High|Roof);
+            Lot(At,{2,4},Slot);
         };
         Hall({X,Y});
         Lot({0,double(SpawnY)},{8,7},Low);
@@ -1170,67 +1170,67 @@ struct FPlan
         Road({Hub,0},{20,0},Low|Tunnel,3.5);
         Road({20,0},{X,Y},Low|Tunnel,3.5);
         if(Team>2 && Link)Road({-Hub,0},{Hub,0});
-        if(Team>2 && Cross)Road({-double(Lane),16},{double(Lane),16},Low,2);
-        if(Team>2 && Split)Road({-double(Lane),31},{double(Lane),31});
+        if(Team>2 && Cross)Road({-double(Lane),14},{double(Lane),14},Low,2);
+        if(Team>2 && Split)Road({-double(Lane),24},{double(Lane),24});
         if(Team>2 && Outer)
         {
-            Road({0,Base},{26,45});Road({26,45},{26,39});// Turn before the ramp side wall instead of cutting diagonally through it.
-            Road({26,39},{double(Lane),37});Road({double(Lane),37},{double(Lane),31});
+            Road({0,Base},{19,38});Road({19,38},{19,32});// Turn before the ramp side wall instead of cutting diagonally through it.
+            Road({19,32},{double(Lane),30});Road({double(Lane),30},{double(Lane),24});
         }
         if(Annex)
         {
             const double D=Annex;
-            Lot({34,21*D},{8,5},Low|Tunnel);
-            Road({double(Lane),16*D},{26,21*D},Low,2);
-            Road({34,16*D},{20,11*D},Low,2);Road({20,11*D},{20,0},Low,2);
+            Lot({31,16*D},{7,4},Low|Tunnel);
+            Road({double(Lane),14*D},{24,16*D},Low,2);
+            Road({31,12*D},{20,11*D},Low,2);Road({20,11*D},{20,0},Low,2);
         }
         for(const double S:{-1.,1.})
         {
-            const double U=Lane*S,V=17*S+FMath::FloorToDouble(Y*.5);
-            if(Team==2 || Outer!=2 || S<0)Road({0,Base},{U,31});
-            Road({U,31},{U,16});Road({U,16},{Hub*S,Twin ? 0.:8.});
+            const double U=Lane*S,V=14*S+FMath::FloorToDouble(Y*.5);
+            if(Team==2 || Outer!=2 || S<0)Road({0,Base},{U,24});
+            Road({U,24},{U,14});Road({U,14},{Hub*S,Twin ? 0.:8.});
             if(!Twin)Road({0,8},{0,0});
             Road({X,Y},{X,V},High);
             if(!Slope || S==Slope)
             {
-                Ramps.Append({FVector2D(Lane,S*31),FVector2D(-Lane,-S*31)});
+                Ramps.Append({FVector2D(Lane,S*24),FVector2D(-Lane,-S*24)});
                 // Join the side of the landing beyond the end of the ramp
                 // wall, even when the street margins are at their minimum.
-                Road({47,S*31},{47,S*26},High);
-                Road({47,S*26},{X,V},High);
+                Road({47,S*24},{47,S*19},High);
+                Road({47,S*19},{X,V},High);
             }
             if(!Gallery || S==Gallery)
             {
-                Road({18,0},{18,17*S},High);Road({18,17*S},{X,V},High);
+                Road({18,0},{18,14*S},High);Road({18,14*S},{X,V},High);
             }
-            if(Team>2 && Court)Road({X,V},{45,12*S},High);
+            if(Team>2 && Court)Road({X,V},{42,12*S},High);
         }
-        if(Team>2 && Court)Road({45,-12},{45,12},High);
+        if(Team>2 && Court)Road({42,-12},{42,12},High);
         if(Team<4)return;
         Road({0,double(SpawnY)},{0,Base});
-        Road({X,Y},{56,0});
-        Lot({56,48},{7,7},Low);
+        Road({X,Y},{53,0});
+        Lot({53,41},{7,7},Low);
         for(const double S:{1.,-1.})
         {
             if(Team==4 && S<0)continue;
             Road({0,double(SpawnY)},{38*S,double(SpawnY)});
-            Road({38*S,double(SpawnY)},{56*S,48});Road({56*S,48},{56*S,0});
+            Road({38*S,double(SpawnY)},{53*S,41});Road({53*S,41},{53*S,0});
         }
         const double Side=Slope ? Slope:1.;
         if(Team>=6)
         {
-            Hall({56,0});Road({56,0},{56,31*Side},High);Road({56,31*Side},{44,31*Side},High);
+            Hall({53,0});Road({53,0},{53,24*Side},High);Road({53,24*Side},{44,24*Side},High);
         }
         if(Team>=7)
         {
-            Road({74,-24},{74,24},Low,2);
-            for(const double S:{1.,-1.})Road({56,S*24},{74,S*24},Low,2);
-            if(Team<8 || Side>0)Lot({74,24},{6,6},Low);
+            Road({68,-20},{68,20},Low,2);
+            for(const double S:{1.,-1.})Road({53,S*20},{68,S*20},Low,2);
+            if(Team<8 || Side>0)Lot({68,20},{6,6},Low);
         }
         if(Team>=8)
         {
-            Hall({74,-24*Side});
-            Road({56,0},{49,-16*Side},High);Road({49,-16*Side},{74,-24*Side},High);
+            Hall({68,-20*Side});
+            Road({53,0},{49,-14*Side},High);Road({49,-14*Side},{68,-20*Side},High);
         }
     }
 };
@@ -1269,7 +1269,7 @@ struct FGrid
         {
             const auto A=P.Halls[I];
             const int32 S=I%2 ? -1:1;
-            Join(Index(int32(A.X),int32(A.Y)-6*S),Index(int32(A.X),int32(A.Y)+6*S));
+            Join(Index(int32(A.X)-S,int32(A.Y)-(S>0 ? 5:-4)),Index(int32(A.X)+S,int32(A.Y)-(S>0 ? 5:-4)));
         }
         for(const auto& A:P.Ramps)
             Join(Index(A.X>0 ? P.Lane+2:-P.Lane-3,int32(A.Y)),Index(A.X>0 ? 46:-47,int32(A.Y)));
@@ -1295,7 +1295,9 @@ struct FGrid
         Tiles.Init(0,N*N);
         for(const auto& E:P.Streets)
         {
-            const double R=FMath::Max(1.6,E.Radius+((E.Flags==Low || E.Flags==High) ? Shoulder:0.));
+            const bool MainStreet=E.Flags==Low && E.Radius>=3.;
+            const double Margin=MainStreet ? Shoulder+1.05:Shoulder;
+            const double R=FMath::Max(MainStreet ? 2.1:1.6,E.Radius+((E.Flags==Low || E.Flags==High) ? Margin:0.));
             const FVector2D D=E.B-E.A;
             for(int32 Y=FMath::FloorToInt32(FMath::Min(E.A.Y,E.B.Y)-R);Y<FMath::Max(E.A.Y,E.B.Y)+R;++Y)
                 for(int32 X=FMath::FloorToInt32(FMath::Min(E.A.X,E.B.X)-R);X<FMath::Max(E.A.X,E.B.X)+R;++X)
@@ -1363,10 +1365,68 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
     };
     int32 Extent=0;
     for(int32 Y=-Grid.Half;Y<Grid.Half;++Y)for(int32 X=-Grid.Half;X<Grid.Half;++X)
-        if(Grid.At(X,Y))Extent=FMath::Max(Extent,FMath::Max(FMath::Abs(X),FMath::Abs(Y))+2);
+        if(Grid.At(X,Y))Extent=FMath::Max(Extent,FMath::Max(FMath::Abs(X),FMath::Abs(Y))+10);
     L.ArenaSize=FVector(Extent*200.,Extent*200.,1400.);
     // Merge equal tiles before emitting collision. Solid lots seal every void.
     FGrid Remaining=Grid;
+    // Group solid lots by roof elevation. Follow the adjacent street, including
+    // the rising approaches, and vary the skyline in paired building-sized lots.
+    constexpr uint16 SolidLot=0x8000;
+    for(int32 Y=-Extent;Y<Extent;++Y)for(int32 X=-Extent;X<Extent;++X)
+    {
+        if(Grid.At(X,Y))continue;
+        const int32 LocalX=Y>=0 ? X:-X-1;
+        const int32 LocalY=Y>=0 ? Y:-Y-1;
+        const uint32 Block=HashCombine(uint32(LocalX+Grid.Half)/12,uint32(LocalY)/10);
+        const int32 Height=320+int32(Block%4)*40;
+        int32 StreetZ=0;
+        for(int32 J=Y-1;J<=Y+1;++J)for(int32 I=X-1;I<=X+1;++I)
+        {
+            const uint16 Neighbor=Grid.At(I,J);
+            if(Neighbor&High)StreetZ=int32(PlazaTop);
+            if(Neighbor&Incline)
+            {
+                const double Run=46.-Plan.Lane-3.;
+                // Keep a level cornice across each half of the rising street.
+                const double Progress=(FMath::Abs(X+.5)-Plan.Lane-3.)/Run<.5 ? .5:1.;
+                StreetZ=FMath::Max(StreetZ,50*FMath::CeilToInt32(Progress*PlazaTop/50.));
+            }
+        }
+        Remaining.At(X,Y)=SolidLot|uint16(Height+StreetZ);
+    }
+    // Bridge successive raster corners with solid diagonal faces. Only bevel
+    // repeated offsets, leaving ordinary right-angle street corners intact.
+    for(int32 Y=2-Extent;Y<Extent-2;++Y)for(int32 X=2-Extent;X<Extent-2;++X)
+    {
+        const uint16 Road=Grid.At(X,Y);
+        if(Road!=Low && Road!=High)continue;
+        for(int32 DX:{-1,1})for(int32 DY:{-1,1})
+        {
+            const auto Tile=[&](int32 I,int32 J){return Remaining.At(X+DX*I,Y+DY*J);};
+            if(!(Tile(-1,-1)&SolidLot))continue;
+            int32 Top=Tile(-1,-1)&~SolidLot;
+            const auto Run=[&](bool Horizontal)
+            {
+                for(int32 K=0;K<=5;++K)
+                {
+                    const uint16 Side=Horizontal ? Tile(K,-1):Tile(-1,K);
+                    if(Side==Road)return K;
+                    if(!(Side&SolidLot) || (Horizontal ? Tile(K,0):Tile(0,K))!=Road)return 0;
+                    Top=FMath::Min(Top,int32(Side&~SolidLot));
+                }
+                return 0;
+            };
+            const int32 A=Run(true),B=Run(false);
+            if(!A || !B || FMath::Min(A,B)!=1)continue;
+            const FVector2D Origin((X+(DX<0))*100.,(Y+(DY<0))*100.);
+            const FVector2D U(DX*A*100.,0),V(0,DY*B*100.);
+            const double Length=(V-U).Size(),Depth=A*B*10000./Length+1.;
+            const FVector2D Normal(DX*B*100./Length,DY*A*100./Length);
+            Box(L,Origin+(U+V-Normal*Depth)*.5,FoundationBase,Top,
+                {Length,Depth},EERBlockMaterial::Stone,(V-U)/Length);
+            L.FixedPieces.Last().AlleyFacade=true;
+        }
+    }
     constexpr uint16 Used=0xffff;
     for(int32 Y=-Extent;Y<Extent;++Y)for(int32 X=-Extent;X<Extent;++X)
     {
@@ -1383,7 +1443,12 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         }
         for(int32 J=0;J<H;++J)for(int32 I=0;I<W;++I)Remaining.At(X+I,Y+J)=Used;
         const FVector2D Size(W*100.,H*100.),At=FVector2D(X*100.,Y*100.)+Size*.5;
-        if(!Mask){Stone(At,Size,FoundationBase,1100);continue;}
+        if(Mask&SolidLot)
+        {
+            Stone(At,Size,FoundationBase,Mask&~SolidLot);
+            L.FixedPieces.Last().AlleyFacade=true;
+            continue;
+        }
         const auto Floor=[&](double Z)
         {
             FloorSpan(L,At-FVector2D(Size.X*.5,0),At+FVector2D(Size.X*.5,0),{0,Size.Y*.5},Z,Z);
@@ -1399,8 +1464,15 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
                 Floor(PlazaTop);
             }
         }
-        if(Mask&Roof)Stone(At,Size,PlazaTop+360,1100);
+        if(Mask&Roof)Stone(At,Size,PlazaTop+360,PlazaTop+395);
         else if((Mask&Tunnel) && !(Mask&High))Stone(At,Size,BrickBottom,PlazaTop);
+    }
+    // Close the outer boundary even if a player reaches a lower roof.
+    const double Edge=Extent*100.;
+    for(const double Sign:{-1.,1.})
+    {
+        Stone({Sign*(Edge-10),0},{20,2*Edge},FoundationBase,1150);
+        Stone({0,Sign*(Edge-10)},{2*Edge,20},FoundationBase,1150);
     }
     const int32 DeckCount=L.Panels.Num();
     for(const auto& A:Plan.Ramps)
@@ -1410,7 +1482,15 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         FloorSpan(L,Start,End,{0,S*300},0,PlazaTop);
         AddRoadFoundation(L,FVector(Start,0),FVector(End,PlazaTop),600);
         for(const double Side:{-1.,1.})
-            Stone((Start+End)*.5+FVector2D(0,Side*294),{FMath::Abs(End.X-Start.X),12},0,850);
+        {
+            // Keep the parapet at a constant height above the inclined surface.
+            const FVector Run(End-Start,PlazaTop);
+            const FRotator Rotation=Run.Rotation();
+            const FVector Center((Start+End)*.5+FVector2D(0,Side*294),PlazaTop*.5+47.);
+            auto& Rail=L.FixedPieces.AddDefaulted_GetRef();
+            Rail.Material=EERBlockMaterial::Stone;
+            Rail.Transform=FTransform(Rotation,Center,FVector(Run.Size(),12,108)/100.);
+        }
         L.GroundRoutes.Add({FVector(Start,100),FVector(End,PlazaTop+100)});
     }
     for(int32 Index=0;Index<Plan.Halls.Num();++Index)
@@ -1418,15 +1498,30 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         const FVector2D Center=Plan.Halls[Index]*100.;
         const double S=Index%2 ? -1.:1.;
         auto& Flight=L.StairRoutes.AddDefaulted_GetRef();
-        Flight.Emplace(Center-FVector2D(0,S*600),100);
-        for(int32 I=0;I<32;++I)
+        // Two opposing flights share a full-width turning landing.
+        const auto Local=[&](double X,double Y){return Center+FVector2D(X,Y)*S;};
+        Stone(Local(0,300),{400,200},0,PlazaTop*.5);
+        Stone(Local(0,-100),{12,600},0,PlazaTop+90);
+        // Complete the floor at the entrance end of the stair opening.
+        Stone(Local(0,-350),{400,100},BrickBottom,PlazaTop);
+        Flight.Emplace(Local(-100,-420),100);
+        for(int32 Half=0;Half<2;++Half)
         {
-            const double Z=PlazaTop*(I+1)/32.;
-            const FVector2D At=Center+FVector2D(0,S*(-500+(I+.5)*31.25));
-            Stone(At,{200,31.25},0,Z);
-            Flight.Emplace(At,Z+100);
+            const double Direction=Half ? -1.:1.;
+            for(int32 Step=0;Step<16;++Step)
+            {
+                const double Z=PlazaTop*(16*Half+Step+1)/32.;
+                const FVector2D At=Local(-100*Direction,-50+Direction*((Step+.5)*31.25-250));
+                Stone(At,{200,31.25},0,Z);
+                Flight.Emplace(At,Z+100);
+            }
+            if(Half==0)
+            {
+                Flight.Emplace(Local(-100,300),PlazaTop*.5+100);
+                Flight.Emplace(Local(100,300),PlazaTop*.5+100);
+            }
         }
-        Flight.Emplace(Center+FVector2D(0,S*600),PlazaTop+100);
+        Flight.Emplace(Local(100,-420),PlazaTop+100);
         L.RoomAccessRoutes.Add(Flight);
     }
     // Low rails only along exposed upper edges. Leave the mouths of ramps open.
@@ -1459,15 +1554,15 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         for(const double X:{-680.,680.})
             Panel(FVector2D(X,Y-400)*S,{110,110},0,190,EERBlockMaterial::Wood,true);
         for(int32 I=0;I<Plan.Halls.Num();I+=2)
-            Panel((Plan.Halls[I]*100.+FVector2D(425,560))*S,{110,110},0,130,EERBlockMaterial::Wood,true);
+            Panel((Plan.Halls[I]*100.+FVector2D(325,410))*S,{110,110},0,130,EERBlockMaterial::Wood,true);
         // Keep the central strip clear. Place paired cover inside the
         // guaranteed plaza and outer court footprints, away from stairs.
         Panel(FVector2D(1300,480)*S,{110,110},PlazaTop,PlazaTop+195,EERBlockMaterial::Wood,true);
         Panel(FVector2D(1420,480)*S,{110,110},PlazaTop,PlazaTop+105,EERBlockMaterial::Wood,true);
         if(Team>=4)
         {
-            Panel(FVector2D(6030,5200)*S,{110,110},0,210,EERBlockMaterial::Wood,true);
-            Panel(FVector2D(6150,5200)*S,{110,110},0,130,EERBlockMaterial::Wood,true);
+            Panel(FVector2D(5730,4500)*S,{110,110},0,210,EERBlockMaterial::Wood,true);
+            Panel(FVector2D(5850,4500)*S,{110,110},0,130,EERBlockMaterial::Wood,true);
         }
         AddDistrictGate(L,S,Plan.Twin ? 1550.:500.,Cells);
     }
@@ -1477,15 +1572,15 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
     TArray<FVector> Patrol;
     for(const double S:{1.,-1.})
     {
-        const double Y=Plan.SpawnY*100.,Base=Team==2 ? 3900.:4500.,X=Plan.Lane*100.;
+        const double Y=Plan.SpawnY*100.,Base=Team==2 ? 3400.:3800.,X=Plan.Lane*100.;
         const auto Point=[&](double U,double V){Patrol.Emplace(S*U,S*V,100);};
         Point(-530,Y+350);Point(-220,Y+350);Point(220,Y+350);Point(530,Y+350);
         Point(530,Y-150);Point(0,Y-150);
         if(Team>=4)Point(0,Base);
-        if(Plan.Detour){Point(2600,Team==3 ? 4400.:4500.);Point(2600,3900);Point(X,3700);}
-        Point(X,3100);Point(X,1600);
+        if(Plan.Detour){Point(1900,Team==3 ? 3700.:3800.);Point(1900,3200);Point(X,3000);}
+        Point(X,2400);Point(X,1400);
         if(!Plan.Twin){Point(80,800);Point(80,-800);}
-        Point(X,-1600);Point(X,-3100);
+        Point(X,-1400);Point(X,-2400);
         if(Team>=4)Point(0,-Base);
         Point(0,-Y+150);Point(530,-Y+150);
     }

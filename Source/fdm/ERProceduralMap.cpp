@@ -449,6 +449,16 @@ bool ERProcedural::ApplyMapTheme(const FERProceduralConfig& C,FERProceduralLayou
         const TCHAR* Rock=GroundName.Contains(TEXT("Sand")) || GroundName.Contains(TEXT("Cracked")) ? TEXT("GroundCracked01"):TEXT("RocksMossy01");
         if(Shared && !L.RockyCoverOnly)for(const auto& Surface:Shared->Surfaces)if(Surface && Surface->GetName().Contains(Rock)){L.BoulderSurface=Surface.Get();break;}
     }
+    TArray<UMaterialInterface*> Facades;
+    if(Shared && L.DistrictFootprintM2>0)
+    {
+        Facades.Add(P.Materials[uint8(EERBlockMaterial::Stone)].Get());
+        for(const auto& Finish:Shared->Surfaces)
+            if(Finish && (Finish->GetName().Contains(TEXT("PlasterCoating02")) ||
+                          Finish->GetName().Contains(TEXT("PlasterCoating03")) ||
+                          Finish->GetName().Contains(TEXT("StoneWall01"))))
+                Facades.Add(Finish.Get());
+    }
     for(auto& Piece:L.FixedPieces)
     {
         const bool VillageScenery=Village && Piece.VisualOnly && Piece.Mesh &&
@@ -462,6 +472,12 @@ bool ERProcedural::ApplyMapTheme(const FERProceduralConfig& C,FERProceduralLayou
         Piece.Surface=Piece.Roof ? P.Ceiling.Get():P.Materials[uint8(Piece.Material)].Get();
         if(!TownBricks.IsEmpty() && Piece.TownConstruction && Piece.Material==EERBlockMaterial::Brick)Piece.Surface=BrickFinish(Piece.Transform.GetLocation());
         const FVector FixedSize=Piece.Transform.GetScale3D()*100;
+        // Match adjoining strips and their diagonal infill by cornice elevation.
+        if(Piece.AlleyFacade && !Facades.IsEmpty())
+        {
+            const int32 Top=FMath::RoundToInt32(Piece.Transform.GetLocation().Z+FixedSize.Z*.5);
+            Piece.Surface=Facades[((Top/40)+uint32(C.Seed))%uint32(Facades.Num())];
+        }
         if(Piece.WetMasonry)Piece.Surface=P.Wall.Get();
         const bool ProceduralShell=C.TemplateAsset->Archetype==EERMapArchetype::FireTraining && !Piece.Mesh && !Piece.Roof && FixedSize.Z>=700 && (FixedSize.X>=L.WarehouseWidth-50 || FixedSize.Y>=L.WarehouseLength-1);
         // Fixed instanced ladder rails and rungs take the same finish as cell ladders.

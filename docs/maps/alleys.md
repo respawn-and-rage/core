@@ -20,8 +20,9 @@ Map.FixedSeed controls replay. Explicit standalone development URLs still select
 their respective studies. Unsized editor recipes retain the original builder.
 
 The native generator samples the district grammar at runtime. It needs no Python,
-OBJ or plan archive. It targets 1,300 m² per team-size unit. It tries the graph widths first and allows
-at most 50 cm of extra margin per side before snapping to the one-metre grid. It
+OBJ or plan archive. It targets 1,300 m² per team-size unit. The 3v3 base centres are 76 m apart. Main streets get an extra 105 cm per side
+before area fitting and snapping to the one-metre grid. Each 8 × 10 m stair hall
+contains two opposing flights of 16 steps with a shared landing. The generator
 counts overlapping storeys once, and retries disconnected or out-of-budget layouts.
 The study drawings show the intended topology. Runtime landings, widths, spawn
 screens and rejected seeds can differ. Each stair occupies an opening in the upper
@@ -31,6 +32,13 @@ uses displaced fracture cells, independent of local preview switches.
 Run `EclipseRecoil.Maps.TacticalPlan.DistrictRuntime` for collision, sizing and
 patrol clearance and character traversal on seed 616 across all seven profiles.
 The test also samples 24 signed seeds per size for logical generation and area.
+
+Solid lots rise 3.2 to 4.4 m above their reference elevation. Each half of
+a ramp uses its upper elevation for adjoining lots. Parapets follow the grade.
+Short repeated offsets on single-level streets receive diagonal solid infill
+with matching collision. Lot walls and infill share stone or plaster finishes
+by seed and roof height. Foundations and stairs keep their original finish.
+A setback perimeter wall closes the roof boundary.
 
 Additional mirrored timber crates provide standing cover in courts and climbing
 footholds beside low upper walls. Placement reserves spawn, stair, ramp and patrol
