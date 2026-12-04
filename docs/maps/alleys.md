@@ -20,7 +20,7 @@ Map.FixedSeed controls replay. Explicit standalone development URLs still select
 their respective studies. Unsized editor recipes retain the original builder.
 
 The native generator samples the district grammar at runtime. It needs no Python,
-OBJ or plan archive. It targets 1,300 m² per team-size unit. The 3v3 base centres are 76 m apart. Main streets get an extra 105 cm per side
+OBJ. It targets 1,300 m² per team-size unit. The 3v3 base centres are 76 m apart. Main streets get an extra 105 cm per side
 before area fitting and snapping to the one-metre grid. Each 8 × 10 m stair hall
 contains two opposing flights of 16 steps with a shared landing. The generator
 counts overlapping storeys once, and retries disconnected or out-of-budget layouts.
@@ -37,7 +37,10 @@ Solid lots rise 3.2 to 4.4 m above their reference elevation. Each half of
 a ramp uses its upper elevation for adjoining lots. Parapets follow the grade.
 Short repeated offsets on single-level streets receive diagonal solid infill
 with matching collision. Lot walls and infill share stone or plaster finishes
-by seed and roof height. Foundations and stairs keep their original finish.
+by seed and roof height. Thin elevated slabs, interior screens and parapets
+above playable streets use destructible brick. Stair flights and their solid
+turning landings use fixed brick. Foundations, solid lots and perimeter
+barriers remain fixed.
 A setback perimeter wall closes the roof boundary.
 
 Additional mirrored timber crates provide standing cover in courts and climbing
@@ -164,51 +167,6 @@ endpoints of each traversable contact. Shared XY footprints at different
 heights are recorded as overlap patches with separate surface IDs. Height bands
 provide provisional surface segmentation. The report supplies geometric
 evidence for the graph and does not infer doors or classify stair flights.
-
-### Experimental plan archive
-
-The 4v4 layouts are available through the development URLs below.
-
-| Entry | Seed | Layout |
-| --- | --- | --- |
-| 1 | 289 | Two approaches around a held middle and short chokes |
-| 2 | 653 | A direct middle street and cross connections |
-| 3 | 221 | A plaza with two flank forks |
-| 4 | 615 | Two raised rooms with four ladders |
-| 5 | 308 | Two plazas on a network with three independent approaches and covered connectors |
-
-The shortlist uses grammar 2 for Alleys at 4v4, half-turn symmetry and the corridor builder.
-It weights the Map Lab graph score and resemblance to the Dust2 radar equally. The search
-evaluated game seeds 0–767 and tried the AttachVantage rewrite (gene seeds 0–4) on the top
-220 to include an elevated variant.
-
-Run `python3 scripts/measure-alley-reference.py /path/to/de_dust2-cs-map.zip` to measure the
-private OBJ. On a 16-unit XY lattice it selects the lowest upward face with 72 units of
-headroom, measures the shorter enclosed axial span at eye level (56 units) and keeps samples
-near its centre. P10, median and P90 widths are 224, 463 and 859 OBJ units. The median
-inclination among samples sloped at least 3° is 14°. These are geometric samples, including
-some roofs and courtyards, without spawn reachability or calibrated physical units.
-
-The archive uses the approximately 2:1 median-to-narrow width ratio in its fixed area
-budget. Nominal street/alley widths are 10.4/5 m in ground districts and 8/3.6 m in the
-raised district. Covered passages stay at kit width. The longest eligible straight run
-on the widest non-base approach and its half-turn mate have a graded floor. Their approach
-grades rise at up to 25% (14°), level out at up to 1.35 m, and return to grade at junctions
-and shop thresholds. Routes use the collision height field. A raised-room doorway marks its adjoining choke and keeps the ladder shaft clear.
-
-Dust2's OBJ has 13.3% of its vertical face area more than 5° off the horizontal map axes.
-By area, the 10th and 50th percentile deviations of those faces are 15° and 45°. The other archive
-entries use tapered 15° street fronts and cut exposed corners at 45°. Angled volumes and the closed
-footprints agree when measuring walkable area. Approaches bend into the space opened at a
-junction, and patrols follow those same ways. The underlying tactical plan and its half-turn
-pairing still determine which districts connect.
-
-Run `EclipseRecoil.Maps.TacticalPlan.OfflineAlleys` to check the five built signatures,
-spawn screening, conformance, street support, oblique frontages and approaches, and ladder traversal. It also checks collision on the
-raised and recessed streets and walks the preview stairs in both directions. Its geometry exports
-are in `Saved/Testing/MapLab/OfflineAlleys`.
-For a physical report, launch the Alleys level standalone with `?AlleysArchive=1` through
-`?AlleysArchive=5` and `-ERMapPlayability=ReportOnly`.
 
 ### Regular districts
 

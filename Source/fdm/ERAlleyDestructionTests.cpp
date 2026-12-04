@@ -19,7 +19,7 @@ bool FERAlleyArchitectureTest::RunTest(const FString& Parameters)
     auto* W=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!W)return false;
     GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(W);
     ON_SCOPE_EXIT { W->DestroyWorld(false);GEngine->DestroyWorldContext(W); };
-    auto* M=W->SpawnActor<AERProceduralMap>();M->LayoutConfig.TemplateAsset=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys")));M->LayoutConfig.Seed=73;M->bCeilings=false;
+    auto* M=W->SpawnActor<AERProceduralMap>();M->LayoutConfig.TemplateAsset=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys"));M->LayoutConfig.Seed=73;M->bCeilings=false;
     if(!TestTrue(TEXT("destructible district builds"),M->Regenerate()))return false;
     const FCollisionQueryParams HouseQuery(SCENE_QUERY_STAT(ERAlleyHouseExit),false);
     const auto ExitCapsule=FCollisionShape::MakeCapsule(34,92.5);
@@ -131,7 +131,7 @@ bool FERAlleyBrickTowerTest::RunTest(const FString&)
     UWorld::InitializationValues Values;Values.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
     auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&Values);if(!World)return false;
     auto* Map=World->SpawnActor<AERProceduralMap>();
-    Map->LayoutConfig.TemplateAsset=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys")));
+    Map->LayoutConfig.TemplateAsset=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys"));
     Map->LayoutConfig.ExpectedTeamSize=3;Map->LayoutConfig.Seed=42;Map->bCeilings=false;
     if(!TestTrue(TEXT("3v3 brick tower district builds"),Map->Regenerate())){World->DestroyWorld(false);return false;}
     const auto& Layout=Map->GetLayout();

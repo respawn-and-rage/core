@@ -41,9 +41,7 @@ fight from. Fill is not a goal.
   taken by structures that give rooms, enclosures and height, not by more obstacles.
 - **More than one level.** A fight has a floor above or below it: an upper room behind windows,
   a roof, a terrace, a lower passage. Each level is reached by its own climb.
-- **Variety between seeds.** A seed should change the plan, not only its dimensions. A
-  [tactical plan](TACTICAL_PLAN.md) drawn as a graph before any geometry does this for Town's
-  Planned family, with hard rules on ways, flanks and fighting distances.
+- **Variety between seeds.** A seed should change the layout as well as its dimensions.
 - **General rules first.** A rule that makes maps play better belongs in a shared pass that reads
   only common layout data, so every template, present or future, inherits it.
 
@@ -140,10 +138,8 @@ geometry or layout is imported. What each template should tend to:
   windows with thin Glass plates. Names land in `FeatureNames` as `Ground.*`, and each run logs
   one `ER_OPEN_GROUND` line with what it built and why spots were rejected. `ERProcedural::Build`
   rechecks spawn occlusion after the pass and keeps the plain plan if it would be lost
-  (`ER_OPEN_GROUND_REVERTED`), then logs the cost of both shared passes as `ER_SHARED_PASSES`. A Planned layout is read against its
-  plan on the finished, themed map; if the pass costs the plan the plain plan is kept
-  (`reason=plan`), and if that fails too the composition is rejected. The
-  pass appends, and the remainders of a fixed box it cuts move to the end with them:
+  (`ER_OPEN_GROUND_REVERTED`), then logs the cost of both shared passes as `ER_SHARED_PASSES`. The pass appends pieces and moves the remainders of any fixed box
+  it cuts to the end:
   `GroundPanelStart`, `GroundFixedStart` and `GroundLadderStart` mark where the builder's own
   construction ends, so a template's tests judge its materials, counts and exact pairing up to
   those indices.
@@ -210,8 +206,7 @@ with the Metal galleries for Central Building and Village, and compare the
 `Map.ExpectedTeamSize` (1..16) budgets **1000m² per expected player on open ground**:
 `target area = team size × 2000m² × AreaDensity`, never below 2000m², **±10% of area**, not per
 axis. `ERProcedural::AreaDensity` is 1 for Central Building, Village, Fire Training and Rocky,
-0.7 for Town and Ruins, and 0.65 for Alleys. A seed of the [Planned family](maps/town.md#planned-family)
-is a street district in every template, so it takes Town's density (`PlannedAreaM2`). `TargetAreaM2` is the only place that knows the budget.
+0.7 for Town and Ruins, and 0.65 for Alleys. `TargetAreaM2` is the only place that knows the budget.
 Upper floors, roofs and
 lower passages do not count. Central Building counts
 the circular or elliptical footprint (`PlayableAreaM2`). Its [three small-team families](maps/central-building.md) set explicit budgets for 3v3 and 4v4. Ruins measures its floor strips around closed courtyards and perimeter recesses. Town subtracts

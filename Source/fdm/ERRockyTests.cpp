@@ -308,7 +308,7 @@ bool FERRockyLayoutTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERRockyPhysicsTest,"EclipseRecoil.Maps.Rocky.Physics",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERRockyPhysicsTest::RunTest(const FString&)
 {
-    auto* T=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rocky")));if(!TestNotNull(TEXT("Rocky recipe"),T))return false;
+    auto* T=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rocky"));if(!TestNotNull(TEXT("Rocky recipe"),T))return false;
     UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
     auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!World)return false;
     GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
@@ -474,7 +474,7 @@ bool FERRockyPhysicsTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERRockClimbTest,"EclipseRecoil.Maps.Rocky.RockClimb",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERRockClimbTest::RunTest(const FString&)
 {
-    auto* Recipe=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rocky")));
+    auto* Recipe=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_Rocky"));
     if(!TestNotNull(TEXT("Rocky recipe"),Recipe))return false;
     UWorld::InitializationValues Values;
     Values.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);

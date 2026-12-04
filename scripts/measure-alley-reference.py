@@ -6,7 +6,7 @@ import io
 import math
 import statistics
 import zipfile
-from maplab.reference_sections import Sections
+from alleys_reference_sections import Sections
 
 
 def measure(obj):

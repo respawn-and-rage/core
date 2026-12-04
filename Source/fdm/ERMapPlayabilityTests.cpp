@@ -423,8 +423,7 @@ bool FERPlayabilityReportTest::RunTest(const FString&)
     for(const TCHAR* Id:PlayabilityTemplates)
     {
         auto* T=LoadTemplate(Id);if(!TestNotNull(Id,T))return false;
-        // The concrete killhouse family's own exits; a Planned Fire Training is a yards district.
-        const bool Concrete=T->Archetype==EERMapArchetype::FireTraining && !T->PlannedFamily;
+        const bool Concrete=T->Archetype==EERMapArchetype::FireTraining;
         for(int32 Team:Teams)for(int32 Seed:Seeds)
         {
             const FString Case=FString::Printf(TEXT("%s %dv%d seed%d"),Id,Team,Team,Seed);
@@ -442,10 +441,7 @@ bool FERPlayabilityReportTest::RunTest(const FString&)
             TestEqual(*(Case+TEXT(": identical report bytes")),ERPlayability::ToJson(Repeat,false),Json);
             TSharedPtr<FJsonObject> Parsed;const auto Reader=TJsonReaderFactory<>::Create(Json);
             TestTrue(*(Case+TEXT(": report is valid JSON")),FJsonSerializer::Deserialize(Reader,Parsed) && Parsed.IsValid());
-            // A Planned layout carries an eighth metric, its plan's, which must pass.
-            const bool Planned=L.FeatureNames.Contains(TEXT("Planned"));
-            TestEqual(*(Case+TEXT(": seven metric codes, and the plan's")),Report.Metrics.Num(),Planned ? 8:7);
-            if(Planned){const auto* Fit=Report.Find(TEXT("PLAN_CONFORMANCE"));TestTrue(*(Case+TEXT(": PLAN_CONFORMANCE passes")),Fit && Fit->Status==EERPlayabilityStatus::Pass);}
+            TestEqual(*(Case+TEXT(": seven metric codes")),Report.Metrics.Num(),7);
             TestTrue(*(Case+TEXT(": graph exists")),Report.Graph.Nodes.Num()>0 && Report.Graph.Edges.Num()>0);
             for(const auto& E:Report.Graph.Edges)TestTrue(*(Case+TEXT(": edge ends exist")),Report.Graph.Nodes.IsValidIndex(E.A) && Report.Graph.Nodes.IsValidIndex(E.B));
             for(const auto& M:Report.Metrics)if(M.Status==EERPlayabilityStatus::NotEvaluated)TestFalse(*(Case+TEXT(": unevaluated metric says why: ")+M.Code),M.Reason.IsEmpty());

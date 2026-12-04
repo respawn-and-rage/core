@@ -10,7 +10,7 @@ import zipfile
 from collections import defaultdict
 from pathlib import Path
 
-from maplab.reference_sections import Sections
+from alleys_reference_sections import Sections
 
 STEP = 24
 HEADROOM = 74

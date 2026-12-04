@@ -15,7 +15,6 @@ struct FERProceduralConfig
     // Replicated test witness only. Production always samples the seed (zero).
     UPROPERTY() int32 CrossingOverride=0;
     // One-based selection in the standalone Alleys archive. Zero uses the regular template.
-    UPROPERTY() int32 AlleysArchive=0;
     UPROPERTY() bool bAlleyReference=false;
     UPROPERTY() bool bAlleyStreetLayout=false;
     UPROPERTY() bool bAlleyGraphLayout=false;

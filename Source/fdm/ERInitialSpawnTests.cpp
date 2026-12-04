@@ -75,7 +75,7 @@ bool FERSpawnZonesTest::RunTest(const FString&)
     {
         // The families' secondary pockets: like Town, a Planned street district rarely holds a
         // pocket screened from every street's middle, so it plays mostly one zone.
-        auto* Template=ERFamilyRecipe(LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id)));
+        auto* Template=LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id));
         if(!TestNotNull(Id,Template))return false;
         TSet<int32> Counts;
         for(int32 Seed=0;Seed<18;++Seed)

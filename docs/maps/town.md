@@ -1,6 +1,6 @@
 # Town
 
-**Code:** `ERUrbanTown.cpp`, `ERPlannedTown.cpp`, `FERUrbanTownRecipe` in `ERMapTemplate.h`,
+**Code:** `ERUrbanTown.cpp`, `FERUrbanTownRecipe` in `ERMapTemplate.h`,
 `scripts/setup_town.py`, `ERUrbanTownProbe.cpp`.
 
 `DA_Town` / `L_Town` is an original urban layout inspired by the supplied Chinatown
@@ -59,63 +59,6 @@ metal and glass. The setup owns only `DA_Town`, `DA_Theme_Town` and `L_Town`, ke
 verified rollback and hashes all other map packages. No reference-game geometry or
 new third-party assets are imported.
 
-## Planned family
-
-`UERMapTemplate::PlannedFamily` replaces a template's own families with one drawn from a
-[tactical plan](../TACTICAL_PLAN.md); the same builder serves every generated template (see
-[District styles](#district-styles)). It is off in every shipped template, so they play their own
-families: `scripts/setup_planned_family_off.py` turns it off and
-`scripts/setup_planned_family.py` turns it on; changing it needs one of the two and a protocol bump.
-With it on, every composition seed builds the Planned family from the elite it picks in the
-[plan archive](../TACTICAL_PLAN.md#archive).
-
-The plan is routed on its grid, and every ground edge and node is carved out of a district of fixed,
-indestructible mass (in Town, brick two or three storeys high). The intact ground plan therefore
-walks the planned graph and nothing else (open fields excepted, see below):
-
-- streets and alleys at their recipe widths, junctions opening into small squares, the middle and
-  each plaza as a furnished court (a plaza is the widest square, `PlazaHalf`). When the budget would
-  push the arena past 240 m, the squares grow (`FPlannedGrid::Square`) and the pitch is solved again;
-  `ER_PLANNED_TOWN_ARENA` logs each oversized try;
-- a covered passage as a roofed corridor with a shop or home inside;
-- a choke as a narrow way under a brick lintel;
-- a breach as a timber wall across its passage, shot open in play;
-- a raised room one storey up in the block between two lanes, with a ladder up from each lane;
-- each base as a court with ten starts behind a brick screen and two dogleg exits.
-
-Shops open into the blocks off every straight run of a street, an alley or a covered passage, and
-off each base exit once it is past the court: a brick front with a door and storefront glass, a
-furnished floor up to 10 m deep and, where the block is deeper, an open yard behind it through a
-door in the back wall. They are dead ends, so they add floor and places without adding a way.
-
-The grid starts at the smallest base gap between grid lines whose ways and shops can hold the area
-budget; `FPlannedGrid::Fit` then widens only the gaps where two parts of the plan that share no node
-or edge would come closer than the style's solid mass (4 m in Town), each widening matched on its
-half-turn mate. Shops
-are then taken in seeded order until the open ground meets the budget. Rows are spaced so the
-district is a little deeper than wide. A plan fails when its arena would exceed 240 m, its open
-ground misses the budget, a route is blocked or the walkable ground does not conform to the plan.
-The builder then tries up to four plans of the seed (`BuildPlannedTry`: try 0 is the seed's own
-plan, later tries derive their plan seed), and only then does the shared retry loop try the next
-composition. The plan grammar is `ERTacticalPlan::PlannedGrammar`. Secondary spawn pockets keep out of
-shops and yards and within a quarter of the way to the opposing starts. The patrol walks to the
-opposing base and back along the plan.
-
-### District styles
-
-`StyleFor` in `ERPlannedTown.cpp` gives each template the district of its reference radar family
-(`scripts/maplab` families); the plan, kit and budget stay the same.
-
-| Style | Templates | District |
-| --- | --- | --- |
-| Corridors | Town, Alleys, Ruins | Ways carved out of solid blocks two or three storeys high, 4 m of mass between unrelated ways, shops fronting them. |
-| Yards | Central Building, Village, Fire Training | Ways three quarters of the kit's width, kept apart by a 3 m wall. Every block is opened from the ways round it (`BlockShops`): a shop where it is deep enough, with a yard behind when deeper, an alcove that widens the way where it is thin, and shops reach back into any mass behind them. Only mass the envelope closes stays, as the district's outline, so the ground reads as broad floor with buildings standing in it. The budget keeps the inner floor first. |
-| Open | Rocky | No buildings: one round field inside a rock outline (`FieldRocks`), the bases near its ends and rows stretched from 3v3 up. The blocks between the plan's lanes hold rocks on one lattice: one in two a thin tall fin, the rest crouch rocks below chest height. A ring of rock round the sides and back of each base court joins the outline, with a thin screen across its front; the starts' screen has wings back along its ends, since the field sees into the court through the ways that leave by its sides, and both exits walk round behind the wings. The budget solve picks the roundest outline, then the narrowest ring, then the sparsest lattice (5.5 m at most, so fins stand between the middle and the base courts) that holds the smallest arena; small arenas fall back to squarer outlines and wider rings. |
-
-In the Open style the fields join lanes the plan keeps apart, so a Planned layout there conforms when
-every planned way is walkable (`FERPlanConformance::Conforms(true)`, feature `Planned.Fields`), and
-its area budget counts the ground inside the outline less the rocks and rings.
-
 ## Verify
 
 Compile the editor, then run `scripts/setup_town.py` through Unreal Python.
@@ -134,4 +77,3 @@ loadout) with either walk to check that the host crosses the shop with its prima
 weapon equipped. The pawn climbs each generated ladder and reaches the landing using
 forward input alone. `--render --offscreen` captures three Metal views.
 These are local regression probes, not physical-LAN tests or balance playtests.
-The Planned family has its own tests: see [TACTICAL_PLAN.md](../TACTICAL_PLAN.md#verify).

@@ -131,10 +131,6 @@ static bool BuildLevel(const FERProceduralConfig& C, const FERBlockRoomConfig& B
 }
 bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
-    // Every match seed is planned when the template asks for it.
-    // Before the reflection pass: a planned layout pairs itself by half-turn.
-    if(const auto* T=C.TemplateAsset.Get())
-        if(PlannedSeed(*T,T->SizingTeamSize>0 ? T->CompositionSeed:C.Seed))return BuildPlanned(C,Out,Cells);
     if(C.TemplateAsset && C.TemplateAsset->Symmetry==EERTemplateSymmetry::Mirror &&
        C.TemplateAsset->Archetype!=EERMapArchetype::LegacyAssembly && C.TemplateAsset->Archetype!=EERMapArchetype::Rocky && C.TemplateAsset->Archetype!=EERMapArchetype::Ruins &&
        (C.TemplateAsset->Archetype!=EERMapArchetype::CentralBuilding || !C.TemplateAsset->CentralBuilding.CircularTerrain))
@@ -231,51 +227,31 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
     if(C.bAlleyStreetLayout)return ERAlleyStreetLayout::Build(C,Out,Cells);
     if(C.bAlleyReference)return ERAlleyReference::Build(C,Out,Cells);
     if(C.ExpectedTeamSize<0 || C.ExpectedTeamSize>16)return false;
-    if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::MiddleEasternAlleys &&
-       !C.AlleysArchive && C.ExpectedTeamSize>0)
+    if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::MiddleEasternAlleys && C.ExpectedTeamSize>0)
         return ERAlleyGraphLayout::BuildDistricts(C,Out,Cells);
     // Shared passes over an accepted layout. A gameplay layout that would lose its spawn screening
     // to the open-ground pass keeps the plain plan instead: the passes never cost a valid map.
-    auto Finish=[&](FERProceduralLayout& Layout,bool Enrich=true)
+    auto Finish=[&](FERProceduralLayout& Layout)
     {
         const double Start=FPlatformTime::Seconds();
         FERProceduralLayout Plain=Layout;
-        if(Enrich)EnrichOpenGround(C.Seed,Layout,Cells);
+        EnrichOpenGround(C.Seed,Layout,Cells);
         const bool BlocksRockyTraversal=Layout.RockyCoverOnly && Layout.Boulders.Num()!=Plain.Boulders.Num() &&
             !AuditTraversal(Layout).Passed();
-        if(Enrich && (BlocksRockyTraversal || !ERPlayability::AlleyViewsValid(Layout) || (C.ExpectedTeamSize>0 && !ERPlayability::InitialSpawnsOccluded(Layout))))
+        if(BlocksRockyTraversal || !ERPlayability::AlleyViewsValid(Layout) || (C.ExpectedTeamSize>0 && !ERPlayability::InitialSpawnsOccluded(Layout)))
         {
             UE_LOG(LogTemp,Warning,TEXT("ER_OPEN_GROUND_REVERTED seed=%d team=%d"),C.Seed,C.ExpectedTeamSize);
             Layout=MoveTemp(Plain);Layout.GroundPanelStart=Layout.Panels.Num();Layout.GroundFixedStart=Layout.FixedPieces.Num();Layout.GroundLadderStart=Layout.Ladders.Num();
         }
-        if(!Enrich){Layout.GroundPanelStart=Layout.Panels.Num();Layout.GroundFixedStart=Layout.FixedPieces.Num();Layout.GroundLadderStart=Layout.Ladders.Num();}
         FurnishInteriors(C.Seed,Layout,Cells);
         UE_LOG(LogTemp,Display,TEXT("ER_SHARED_PASSES seed=%d team=%d ms=%.1f"),C.Seed,C.ExpectedTeamSize,(FPlatformTime::Seconds()-Start)*1000);
-    };
-    // The finished map: shared passes and theme. A Planned layout is read against its plan only now,
-    // since spawn pockets, the passes and the theme all change the routes the reading stitches; when
-    // the open-ground pass costs the plan the plain plan is kept, and when that fails too the
-    // composition is rejected. 1 done, 0 theme failure, -1 plan lost.
-    auto Complete=[&](FERProceduralLayout& Layout)
-    {
-        const bool Planned=C.TemplateAsset && C.ExpectedTeamSize>0 && Layout.FeatureNames.Contains(TEXT("Planned"));
-        FERProceduralLayout Plain;if(Planned)Plain=Layout;
-        Finish(Layout);
-        if(!ApplyMapTheme(C,Layout))return 0;
-        if(!Planned || PlannedConforms(Layout,C.TemplateAsset->Archetype,C.ExpectedTeamSize))return 1;
-        UE_LOG(LogTemp,Warning,TEXT("ER_OPEN_GROUND_REVERTED seed=%d team=%d reason=plan"),C.Seed,C.ExpectedTeamSize);
-        Layout=MoveTemp(Plain);Finish(Layout,false);
-        if(!ApplyMapTheme(C,Layout))return 0;
-        return PlannedConforms(Layout,C.TemplateAsset->Archetype,C.ExpectedTeamSize) ? 1:-1;
     };
     if(C.TemplateAsset && C.ExpectedTeamSize>0)
     {
         TStrongObjectPtr<UERMapTemplate> Recipe(DuplicateObject<UERMapTemplate>(C.TemplateAsset,GetTransientPackage()));
-        if(C.AlleysArchive)Recipe->PlannedFamily=true;
-        Recipe->PlannedElite=C.TemplateAsset->PlannedElite;
         // Bounded deterministic composition retries, with unchanged requested
         // seed and cosmetic stream. Every peer selects the same accepted plan.
-        const int32 Attempts=C.AlleysArchive ? 8:C.TemplateAsset->Archetype==EERMapArchetype::MiddleEasternAlleys ? 1024:16;
+        const int32 Attempts=16;
         const uint32 Plan=C.MapCandidate ? HashCombine(uint32(C.Seed),uint32(C.MapCandidate)*0x2f0b4a87u):uint32(C.Seed);
         int32 GeometryRejected=0,SpawnRejected=0;
         FERProceduralLayout BestSpawnFit;int32 BestSpawnZones=0,ZoneTries=0,ZoneStalls=0;
@@ -318,7 +294,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
                     Next=MoveTemp(Fitted);
                 }
             }
-            const float Budget=C.AlleysArchive ? PlannedAreaM2(C.ExpectedTeamSize):TargetAreaM2(C.ExpectedTeamSize,*C.TemplateAsset,C.Seed,C.CrossingOverride);
+            const float Budget=TargetAreaM2(C.ExpectedTeamSize,*C.TemplateAsset,C.Seed,C.CrossingOverride);
             if(C.TemplateAsset->Archetype!=EERMapArchetype::LegacyAssembly && FMath::Abs(PlayableAreaM2(Next)-Budget)>Budget*.1+.01)continue;
             if(Next.RockyCoverOnly && RequestedZones>1)
             {
@@ -355,14 +331,14 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
                 continue;
             }
             if(BestSpawnZones>Zones){Next=MoveTemp(BestSpawnFit);BestSpawnZones=0;}
-            const int32 Done=Complete(Next);
-            if(Done<0){++GeometryRejected;continue;}
-            if(!Done)return false;
+            Finish(Next);
+            if(!ApplyMapTheme(C,Next))return false;
             Out=MoveTemp(Next);return true;
         }
         if(BestSpawnZones>0)
         {
-            if(Complete(BestSpawnFit)<=0)return false;
+            Finish(BestSpawnFit);
+            if(!ApplyMapTheme(C,BestSpawnFit))return false;
             Out=MoveTemp(BestSpawnFit);return true;
         }
         UE_LOG(LogTemp,Warning,TEXT("ER_MAP_BUILD_EXHAUSTED seed=%d team=%d geometry_rejected=%d spawn_rejected=%d"),C.Seed,C.ExpectedTeamSize,GeometryRejected,SpawnRejected);
@@ -370,7 +346,8 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
     }
     FERProceduralLayout Next;
     if(!BuildGeometry(C,B,Next,Cells))return false;
-    if(Complete(Next)<=0)return false;
+    Finish(Next);
+    if(!ApplyMapTheme(C,Next))return false;
     Out=MoveTemp(Next);return true;
 }
 
@@ -639,7 +616,7 @@ bool AERProceduralMap::GenerateLogicalWorld()
     if (const auto* Recipe = LayoutConfig.TemplateAsset.Get())
         ERMapLighting::Build(Next, *Recipe, CellSettings.CellSize, MapLampSurface,
             EROutdoorBackdrop::IsNight(LayoutConfig.OutdoorLighting.SkyChoice), NextLamps, NextLightZones);
-    if(LayoutConfig.TemplateAsset && (LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::UrbanTown || Next.FeatureNames.Contains(TEXT("Planned"))))
+    if(LayoutConfig.TemplateAsset && LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::UrbanTown)
         BuildTownConstruction(Next,CellSettings.CellSize);
     if (Next.RockyCoverOnly) ERProcedural::BuildRockDamagePanels(Next, CellSettings.CellSize);
     if (!BuildCellWorld(Next.Panels)) return false;
@@ -664,7 +641,7 @@ void AERProceduralMap::ResolveMapCandidate()
     if(!bSelectMapCandidates || !LayoutConfig.TemplateAsset){LayoutConfig.MapCandidate=0;return;}
     const FIntPoint Request(LayoutConfig.Seed,LayoutConfig.ExpectedTeamSize);
     if(SelectedFor.IsSet() && SelectedFor.GetValue()==Request)return;
-    const auto Profile=ERMapSelection::ProfileFor(LayoutConfig.TemplateAsset->Archetype,LayoutConfig.ExpectedTeamSize,LayoutConfig.TemplateAsset->PlannedFamily);
+    const auto Profile=ERMapSelection::ProfileFor(LayoutConfig.TemplateAsset->Archetype,LayoutConfig.ExpectedTeamSize);
     const auto Selection=ERMapSelection::Select(LayoutConfig,Config,CellSettings,Profile);
     LayoutConfig.MapCandidate=FMath::Max(0,Selection.Chosen);SelectedFor=Request;
     UE_LOG(LogTemp,Display,TEXT("ER_MAP_SELECTION seed=%d template=%s %s"),LayoutConfig.Seed,*LayoutConfig.TemplateAsset->TemplateId,*Selection.Line());

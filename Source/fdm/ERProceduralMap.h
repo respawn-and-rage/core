@@ -2,7 +2,6 @@
 #include "CoreMinimal.h"
 #include "ERBlockRoom.h"
 #include "ERMapTemplate.h"
-#include "ERTacticalPlan.h"
 #include "ERProceduralMap.generated.h"
 
 struct FERLayoutRect { FVector2D Min, Max; int32 Room = INDEX_NONE; float Z=0; int32 Level=0; };
@@ -156,14 +155,6 @@ struct FERProceduralLayout
 {
     TArray<FERLayoutSpawnZone> SpawnZones;
     TArray<FERLayoutInterior> Interiors;
-    // Planned layouts only: the plan they realize, and per plan edge the RoomAccessRoutes entry
-    // that walks it (INDEX_NONE for climbs, breaches and anything not walked on the ground).
-    FERTacticalPlan TacticalPlan;
-    TArray<int32> PlanEdgeRoutes;
-    // Map-local point of each plan node, where its realized routes meet, and the ground it owns
-    // (a base court, a junction square; invalid for none): PLAN_CONFORMANCE.
-    TArray<FVector> PlanNodePositions;
-    TArray<FBox> PlanNodeAreas;
     // Secondary spawn pockets: boxes they must stay out of, and how far towards the opponents
     // they may stand and join a route, as shares of the distance between the two banks of starts.
     TArray<FBox> SpawnPocketExcluded;
@@ -413,22 +404,6 @@ namespace ERProcedural
     bool BuildCentralBuilding(const class UERMapTemplate& Template,int32 Seed,TArray<struct FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol,int32 CrossingOverride=0);
     bool BuildVillage(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildUrbanTown(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
-    // The Planned family: a tactical plan carved out of a district (ERPlannedTown.cpp), for every
-    // generated template, in the district style of its reference radar family.
-    bool PlannedArchetype(EERMapArchetype Archetype);
-    // A match seed the Planned family builds: one in three, when the template turns the family on.
-    bool PlannedSeed(const UERMapTemplate& Template,int32 MatchSeed);
-    // The Planned family is a street district for every template it serves, so its open ground takes
-    // the street density of AreaDensity, whatever the template's own.
-    inline float PlannedAreaM2(int32 ExpectedTeamSize){return TargetAreaM2(ExpectedTeamSize,EERMapArchetype::UrbanTown);}
-    // Street, alley and door widths and storey height: Town's recipe, the shared defaults elsewhere.
-    FERUrbanTownRecipe PlannedKit(const UERMapTemplate& Template);
-    // A Planned layout's walkable ground is its plan, read as a street district and as the template's
-    // own layout report reads it (true for any other layout).
-    bool PlannedConforms(const FERProceduralLayout& Layout,EERMapArchetype Archetype,int32 ExpectedTeamSize);
-    bool BuildPlanned(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
-    // One plan of the seed: PlanTry 0 is the seed's own plan, later tries derive their plan seed.
-    bool BuildPlannedTry(const FERProceduralConfig& Config,int32 PlanTry,FERProceduralLayout& Out,const FERCellSettings& Cells);
     constexpr double RockyTunnelMouth=570;
     bool BuildRuins(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildRocky(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);

@@ -263,7 +263,7 @@ void ConfigureDistrictFracture(FERProceduralLayout& L,const FERCellSettings& Cel
             if(Panel.bIndestructible)continue;
             Panel.bIrregularFracture=true;
             Panel.bVoronoi=Fracture==2 && Index<DeckCount;
-            if(Index<DeckCount)
+            if(Index<DeckCount || Panel.bVerticalFractureEdges)
             {
                 // Two layers across the slab, about one litre per cell.
                 Panel.bVerticalFractureEdges=true;
@@ -1358,6 +1358,10 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
     {
         Box(L,At,Bottom,Top,Size,EERBlockMaterial::Stone,{1,0});
     };
+    const auto Brick=[&](FVector2D At,FVector2D Size,double Bottom,double Top)
+    {
+        Box(L,At,Bottom,Top,Size,EERBlockMaterial::Brick,{1,0});
+    };
     const auto Panel=[&](FVector2D At,FVector2D Size,double Bottom,double Top,EERBlockMaterial Material,bool Anchor)
     {
         ERProcedural::AddPieceCells(L.Panels.Num(),Material,FBox(FVector(At-Size*.5,Bottom),
@@ -1456,16 +1460,16 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         if(Mask&Low){Stone(At,Size,FoundationBase,-.5);Floor(0);}
         if((Mask&High) && !(Mask&Slot))
         {
-            if((Mask&Square) && (Mask&Low))
+            if(Mask&Low)
                 Panel(At,Size,BrickBottom,PlazaTop,EERBlockMaterial::Brick,true);
             else
             {
-                Stone(At,Size,(Mask&Low) ? BrickBottom:FoundationBase,PlazaTop-.5);
+                Stone(At,Size,FoundationBase,PlazaTop-.5);
                 Floor(PlazaTop);
             }
         }
-        if(Mask&Roof)Stone(At,Size,PlazaTop+360,PlazaTop+395);
-        else if((Mask&Tunnel) && !(Mask&High))Stone(At,Size,BrickBottom,PlazaTop);
+        if(Mask&Roof)Panel(At,Size,PlazaTop+360,PlazaTop+395,EERBlockMaterial::Brick,true);
+        else if((Mask&Tunnel) && !(Mask&High))Panel(At,Size,BrickBottom,PlazaTop,EERBlockMaterial::Brick,true);
     }
     // Close the outer boundary even if a player reaches a lower roof.
     const double Edge=Extent*100.;
@@ -1500,10 +1504,13 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         auto& Flight=L.StairRoutes.AddDefaulted_GetRef();
         // Two opposing flights share a full-width turning landing.
         const auto Local=[&](double X,double Y){return Center+FVector2D(X,Y)*S;};
-        Stone(Local(0,300),{400,200},0,PlazaTop*.5);
-        Stone(Local(0,-100),{12,600},0,PlazaTop+90);
+        Brick(Local(0,300),{400,200},0,PlazaTop*.5);
+        Panel(Local(0,-100),{12,600},0,PlazaTop+90,EERBlockMaterial::Brick,true);
         // Complete the floor at the entrance end of the stair opening.
-        Stone(Local(0,-350),{400,100},BrickBottom,PlazaTop);
+        const int32 FirstThreshold=L.Panels.Num();
+        Panel(Local(0,-350),{400,100},BrickBottom,PlazaTop,EERBlockMaterial::Brick,true);
+        for(int32 Part=FirstThreshold;Part<L.Panels.Num();++Part)
+            L.Panels[Part].bVerticalFractureEdges=true;
         Flight.Emplace(Local(-100,-420),100);
         for(int32 Half=0;Half<2;++Half)
         {
@@ -1512,7 +1519,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
             {
                 const double Z=PlazaTop*(16*Half+Step+1)/32.;
                 const FVector2D At=Local(-100*Direction,-50+Direction*((Step+.5)*31.25-250));
-                Stone(At,{200,31.25},0,Z);
+                Brick(At,{200,31.25},0,Z);
                 Flight.Emplace(At,Z+100);
             }
             if(Half==0)
@@ -1535,15 +1542,14 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
             if(!(Next&Low) || (Next&High))continue;
             const FVector2D At((X+.5)*100+D.X*40,(Y+.5)*100+D.Y*40);
             const FVector2D Size=D.X ? FVector2D(20,100):FVector2D(100,20);
-            if(Mask&Square)Panel(At,Size,PlazaTop,PlazaTop+85,EERBlockMaterial::Brick,false);
-            else Stone(At,Size,PlazaTop,PlazaTop+85);
+            Panel(At,Size,PlazaTop,PlazaTop+85,EERBlockMaterial::Brick,(Mask&(Square|Low))==0);
         }
     }
     for(int32 Side=0;Side<2;++Side)
     {
         const double S=Side ? -1.:1.,Y=Plan.SpawnY*100.;
         auto& Bank=Side ? L.OmegaSpawns:L.AlphaSpawns;
-        Stone(FVector2D(0,Y+50)*S,{780,40},0,320);
+        Panel(FVector2D(0,Y+50)*S,{780,40},0,320,EERBlockMaterial::Brick,true);
         for(int32 I=0;I<16;++I)
             Bank.Emplace(FRotator(0,-90*S,0),FVector((((I*3)%8)*95.-332.5)*S,(Y+290+(I/8)*110)*S,100));
         auto& Zone=L.SpawnZones.AddDefaulted_GetRef();

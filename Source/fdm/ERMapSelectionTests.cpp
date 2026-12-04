@@ -139,7 +139,7 @@ bool FERMapSelectionBatchTest::RunTest(const FString&)
             if(!TestTrue(*(Case+TEXT(": plain seed builds")),ERProcedural::Build(C,B,Plain,Cells)))continue;
             FERProceduralConfig Zero=C;Zero.MapCandidate=0;FERProceduralLayout Same;ERProcedural::Build(Zero,B,Same,Cells);
             TestEqual(*(Case+TEXT(": candidate zero is the plain seed")),PlanPrint(Same),PlanPrint(Plain));
-            auto Profile=ERMapSelection::ProfileFor(T->Archetype,Team,T->PlannedFamily);
+            auto Profile=ERMapSelection::ProfileFor(T->Archetype,Team);
             if(Forced>0)Profile.Candidates=Forced;
             const auto First=ERMapSelection::Select(C,B,Cells,Profile),Again=ERMapSelection::Select(C,B,Cells,Profile);
             TestEqual(*(Case+TEXT(": selection repeats")),First.Chosen,Again.Chosen);

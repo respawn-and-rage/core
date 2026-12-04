@@ -10,7 +10,7 @@ constexpr double BridgeHeight = 320;
 constexpr double WestLanding = -350;
 constexpr double EastLanding = 2250;
 constexpr int32 StepCount = 16;
-constexpr double Tread = 36;
+constexpr double StreetStairTread = 36;
 constexpr double StairWidth = 310;
 
 struct FStreet
@@ -80,15 +80,15 @@ void Bridge(FERProceduralLayout& L)
     {
         const double Landing=West ? WestLanding:EastLanding;
         const double Inward=West ? 1.:-1.;
-        const double Foot=Landing-Inward*StepCount*Tread;
+        const double Foot=Landing-Inward*StepCount*StreetStairTread;
         const double Rise=BridgeHeight/StepCount;
         TArray<FVector>& Flight=L.StairRoutes.AddDefaulted_GetRef();
         Flight.Emplace(Foot-Inward*120,0,100);
         for(int32 N=0;N<StepCount;++N)
         {
             const double Height=(N+1)*Rise;
-            const double X=Foot+Inward*(N+.5)*Tread;
-            Box(L,{X,0,Height*.5},{Tread,StairWidth,Height},EERBlockMaterial::Concrete);
+            const double X=Foot+Inward*(N+.5)*StreetStairTread;
+            Box(L,{X,0,Height*.5},{StreetStairTread,StairWidth,Height},EERBlockMaterial::Concrete);
             Flight.Emplace(X,0,Height+100);
         }
         Flight.Emplace(Landing+Inward*100,0,BridgeHeight+100);
@@ -219,7 +219,7 @@ bool ERAlleyStreetLayout::Build(const FERProceduralConfig& Config, FERProcedural
         Config.ExpectedTeamSize!=4)return false;
 
     const FVector2D South(-950,-3990), North(1150,4050);
-    const FVector2D WestBottom(WestLanding-StepCount*Tread-120,0), EastBottom(EastLanding+StepCount*Tread+120,0);
+    const FVector2D WestBottom(WestLanding-StepCount*StreetStairTread-120,0), EastBottom(EastLanding+StepCount*StreetStairTread+120,0);
     const FVector2D WestJunction(-4090,-350), EastJunction(4140,720);
     const FVector2D SouthJunction(-430,-1950), NorthJunction(920,2300);
     TArray<FStreet> Streets{

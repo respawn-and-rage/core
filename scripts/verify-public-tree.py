@@ -12,7 +12,7 @@ ROOT_FILES = {'fdm.uproject', 'RespawnAndRage.uproject', 'README.md', 'AGENTS.md
 EXTENSIONS = {'Source': {'.cpp', '.h', '.cs', '.mm'}, 'Config': {'.ini'},
               'scripts': {'.py', '.command', '.sh', '.ps1'}, 'docs': {'.md', '.txt', '.json', '.csv'}}
 SUBMODULES = {'Assets/characters', 'Assets/weapons', 'Assets/maps'}
-# Generated gameplay data, Map Lab metadata, and inputs for asset setup and verification.
+# Inputs for asset setup and verification, including retired paths in public history.
 PUBLIC_PROJECT_TEXT = {
     'Source/fdm/ERPlanArchiveData.inl',
     'scripts/maplab/references.json',

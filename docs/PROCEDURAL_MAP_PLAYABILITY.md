@@ -106,11 +106,6 @@ Training's isolated nodes are ladders onto cargo tops, dead ends far from any re
 | `DOMINANT_VANTAGE` | Raised nodes against base exits: the largest share of one team's exits a single node sees | Active |
 | `ROUTE_EXPOSURE` | Points along the direct walk seen from raised positions and ground side routes, and the longest open run | Active |
 | `COVER_ACCESS` | Exposed route samples with a clear direct approach to an authored hiding site that blocks sampled threats, including elevated fire | Active where hiding-site metadata exists |
-| `PLAN_CONFORMANCE` | Plan nodes with no graph node, planned ways that cannot be walked, walks joining plan nodes the plan keeps apart (a warning on open fields, `Planned.Fields`), independent ways between the bases against the plan's | Only on layouts drawn from a [tactical plan](TACTICAL_PLAN.md#conformance); absent elsewhere |
-
-Reports of layouts without a tactical plan keep their seven metrics; a planned layout adds the eighth.
-A non-conforming plan fails, with one violation per unmatched node, missing way or unplanned join;
-an unplanned join lists the graph edges of one walk that makes it.
 
 Central Building and Village provide authored hiding sites. Alleys, Town and Fire Training
 do not classify their building corners or incidental cover this way, so `COVER_ACCESS` remains
@@ -203,9 +198,6 @@ during play; each new seed or round selects once, sharing the result with the ea
 | Alleys | 4 | No spawn sight | No spawn sight, three paths |
 | Village | 6 | No spawn sight | No spawn sight, two paths, a lateral route, a partly open crossing |
 | Fire Training | 1 | No spawn sight | None: it keeps the plain seed and pays nothing |
-
-A template that plays the [plan archive](TACTICAL_PLAN.md#archive) (`PlannedFamily`) tries at most
-3 candidates: its elite is already chosen, and a Planned build takes up to 1.5 s from 8v8 up.
 
 Spawn occlusion applies to all archetypes, even when selection is disabled or has one
 candidate. The common generator rejects a plan that depends only on unknown art or terrain

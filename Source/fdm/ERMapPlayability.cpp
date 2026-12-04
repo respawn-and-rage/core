@@ -1,6 +1,5 @@
 #include "ERMapPlayability.h"
 #include "ERProceduralMap.h"
-#include "ERTacticalPlan.h"
 #include "ERLayoutSolids.h"
 #include "Algo/Reverse.h"
 #include "Engine/World.h"
@@ -23,7 +22,6 @@ const TCHAR* const Exposure=TEXT("ROUTE_EXPOSURE");
 const TCHAR* const Diversity=TEXT("ROUTE_DIVERSITY");
 const TCHAR* const CoverAccess=TEXT("COVER_ACCESS");
 // Only on layouts drawn from a tactical plan.
-const TCHAR* const PlanFit=TEXT("PLAN_CONFORMANCE");
 constexpr float PawnRadius=35,PawnHalfHeight=93;
 constexpr float SweepRadius=34,SweepHalfHeight=88;
 
@@ -1343,40 +1341,6 @@ void ERPlayability::EvaluateGraph(FERPlayabilityReport& R,const FERPlayabilityPo
     X.Status=Weak || Unconfirmed>0 ? EERPlayabilityStatus::Warn:EERPlayabilityStatus::Pass;
     if(!Weak && Unconfirmed>0)X.Reason=TEXT("Some edges still need a physical sweep");
 }
-// The realized graph against the plan it was drawn from: every planned way walkable, no walk
-// joining plan nodes the plan keeps apart, and the bases at least as independent as planned.
-static void EvaluatePlan(FERPlayabilityReport& R,const FERProceduralLayout& L,const FERPlayabilityPolicy& P)
-{
-    if(!R.Find(PlanFit))return;
-    auto& M=Reset(R,PlanFit,R.Stage);
-    const auto& Plan=L.TacticalPlan;
-    const auto Fit=ERTacticalPlan::Conformance(Plan,L.PlanNodePositions,L.PlanNodeAreas,R.Graph,P.MergeRadius*2);
-    Note(M,TEXT("plan_nodes"),Plan.Nodes.Num());Note(M,TEXT("unmatched_nodes"),Fit.Unmatched.Num());
-    Note(M,TEXT("missing_ways"),Fit.Missing.Num());Note(M,TEXT("unplanned_joins"),Fit.Extra.Num());
-    Note(M,TEXT("planned_independent_paths"),Fit.PlannedWays);Note(M,TEXT("realized_independent_paths"),Fit.RealizedWays);
-    auto Add=[&](const FString& Message,TArray<int32> Nodes)
-    {
-        if(M.Violations.Num()>=32)return;
-        auto& V=M.Violations.AddDefaulted_GetRef();V.Severity=EERPlayabilityStatus::Fail;V.Message=Message;
-        for(int32 Node:Nodes)if(L.PlanNodePositions.IsValidIndex(Node))V.Positions.Add(L.PlanNodePositions[Node]);
-        for(int32 Node:Nodes)if(Fit.GraphNodes.IsValidIndex(Node) && Fit.GraphNodes[Node]!=INDEX_NONE)V.Nodes.Add(Fit.GraphNodes[Node]);
-    };
-    auto Name=[&](int32 Node){return FString::Printf(TEXT("%s %d"),ERTacticalPlan::RoleName(Plan.Nodes[Node].Role),Node);};
-    for(int32 Node:Fit.Unmatched)Add(FString::Printf(TEXT("No route reaches plan node %s"),*Name(Node)),{Node});
-    for(const FIntPoint& Pair:Fit.Missing)Add(FString::Printf(TEXT("Planned way %s - %s cannot be walked"),*Name(Pair.X),*Name(Pair.Y)),{Pair.X,Pair.Y});
-    const bool OpenGround=L.FeatureNames.Contains(TEXT("Planned.Fields"));
-    for(int32 I=0;I<Fit.Extra.Num();++I)
-    {
-        const FIntPoint Pair=Fit.Extra[I];
-        Add(FString::Printf(TEXT("Unplanned walk joins %s and %s"),*Name(Pair.X),*Name(Pair.Y)),{Pair.X,Pair.Y});
-        if(M.Violations.Num()<=32){M.Violations.Last().Edges=Fit.ExtraWalks[I];if(OpenGround)M.Violations.Last().Severity=EERPlayabilityStatus::Warn;}
-    }
-    if(Fit.RealizedWays<Fit.PlannedWays)
-        Add(FString::Printf(TEXT("%d independent ways between the bases, %d planned"),Fit.RealizedWays,Fit.PlannedWays),{Plan.Base(0),Plan.Base(1)});
-    M.Status=Fit.Conforms(OpenGround) ? EERPlayabilityStatus::Pass:EERPlayabilityStatus::Fail;
-    M.Reason=!Fit.Conforms(OpenGround) ? TEXT("The walkable ground differs from the tactical plan"):
-        (OpenGround ? TEXT("Every planned way is walkable; open fields join the lanes"):TEXT("The walkable ground has exactly the planned ways"));
-}
 FERPlayabilityReport ERPlayability::Analyze(const FERProceduralLayout& L,const FERProceduralConfig& C,const FERPlayabilityPolicy& P)
 {
     FERPlayabilityReport R;R.Seed=C.Seed;R.ExpectedTeamSize=C.ExpectedTeamSize;
@@ -1385,11 +1349,10 @@ FERPlayabilityReport ERPlayability::Analyze(const FERProceduralLayout& L,const F
     {
         auto& M=R.Metrics.AddDefaulted_GetRef();M.Code=Code;M.Reason=TEXT("Planned metric, not computed yet");
     }
-    if(!L.PlanNodePositions.IsEmpty()){auto& M=R.Metrics.AddDefaulted_GetRef();M.Code=PlanFit;}
     double Clock=FPlatformTime::Seconds();
     auto Lap=[&](const TCHAR* Name){const double Now=FPlatformTime::Seconds();R.TimingsMs.Emplace(Name,(Now-Clock)*1000);Clock=Now;};
     R.Graph=BuildGraph(L,R.Archetype,P);Lap(TEXT("graph"));
-    EvaluateGraph(R,P);EvaluatePlan(R,L,P);Lap(TEXT("topology"));
+    EvaluateGraph(R,P);Lap(TEXT("topology"));
     const FLayoutSolids Solids(L);Lap(TEXT("solids"));
     EvaluateLayoutSight(R,L,Solids,P);Lap(TEXT("spawn_sight"));
     EvaluateRouteSight(R,P,EERPlayabilityStage::Layout,Solids.Unknown>0,FTransform::Identity,[&](FVector A,FVector B){return Solids.SightClear(A,B);});Lap(TEXT("route_sight"));
@@ -1425,7 +1388,7 @@ void ERPlayability::ConfirmInWorld(FERPlayabilityReport& R,UWorld* World,const F
         }
     }
     Lap(TEXT("physical_edges"));
-    EvaluateGraph(R,P);EvaluatePlan(R,L,P);
+    EvaluateGraph(R,P);
     if(auto* C=R.Find(Connected))
     {
         Note(*C,TEXT("edges_stopped_by_collision"),Stopped.Num());

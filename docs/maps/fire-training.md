@@ -5,12 +5,6 @@ Shared rules are in [MAPS.md](../MAPS.md).
 **Code:** `ERFireTraining.cpp`, `ERFireTrainingTests.cpp`, `ERFireTrainingProbe.cpp`,
 `scripts/setup_fire_training_procedural.py`.
 
-`UERMapTemplate::PlannedFamily` is off in the shipped template, so every match seed plays the
-families below. With it on, the template plays a tactical plan of the
-[plan archive](../TACTICAL_PLAN.md#archive) through the shared
-[Planned family](town.md#planned-family) builder instead, in its Yards district style, with this template's theme and the
-street area budget (`ERProcedural::PlannedAreaM2`).
-
 A procedural training hall with continuous perimeter walls. Visible concrete walls and ceiling slabs provide
 matching collision. Width, depth and ceiling height are independent of the retired
 warehouse modules; length is always at least 1.12 times width and at most 1.5 times width. Team sizing

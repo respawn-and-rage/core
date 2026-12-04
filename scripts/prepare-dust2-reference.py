@@ -8,7 +8,7 @@ from pathlib import Path
 import struct
 import zipfile
 
-from maplab.reference_sections import Sections
+from alleys_reference_sections import Sections
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'Saved/References/OfflineAlleys'

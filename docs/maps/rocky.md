@@ -3,12 +3,6 @@
 **Code** — `ERRockyGround.cpp`, `ERBoulders.cpp`, `ERTerrainField.cpp`,
 `ERTraversal.cpp`, `scripts/setup_rocky.py`.
 
-`UERMapTemplate::PlannedFamily` is off in the shipped template, so every match seed plays the
-families below. With it on, the template plays a tactical plan of the
-[plan archive](../TACTICAL_PLAN.md#archive) through the shared
-[Planned family](town.md#planned-family) builder instead, in its Open district style, with this template's theme and the
-street area budget (`ERProcedural::PlannedAreaM2`).
-
 `DA_Rocky` and `L_Rocky` generate a circular arena inspired by the rocky cover and
 elevation changes in the supplied Lunacy reference. The divide runs from rim to rim
 in two offset rock tongues, each rising from a tunnel shoulder. The climbing

@@ -13,7 +13,7 @@ FString FERMapSelection::Line() const
     return Text;
 }
 
-FERMapSelectionProfile ERMapSelection::ProfileFor(EERMapArchetype Archetype,int32 ExpectedTeamSize,bool Planned)
+FERMapSelectionProfile ERMapSelection::ProfileFor(EERMapArchetype Archetype,int32 ExpectedTeamSize)
 {
     // Initial spawn occlusion is mandatory for every archetype and team size.
     // Optional candidate selection only optimizes the remaining tactical preferences.
@@ -39,9 +39,6 @@ FERMapSelectionProfile ERMapSelection::ProfileFor(EERMapArchetype Archetype,int3
         P.Candidates=1;
         break;
     }
-    // An archive elite was already chosen for play, and a Planned build takes up to 1.5 s from 8v8
-    // up: three candidates keep the choice inside BudgetMs.
-    if(Planned)P.Candidates=FMath::Min(P.Candidates,3);
     return P;
 }
 

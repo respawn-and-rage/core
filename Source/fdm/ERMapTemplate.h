@@ -304,12 +304,6 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool RequireSharedSurfaces=false;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FERVillageRecipe Village;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FERUrbanTownRecipe UrbanTown;
-    // Every match seed draws its ground plan from the map lab's elite archive (ERPlanArchive), built
-    // by ERProcedural::BuildPlanned in the template's district style, on every generated archetype
-    // (ERProcedural::PlannedArchetype). Off: every seed keeps exactly the template's own families.
-    UPROPERTY(EditAnywhere, BlueprintReadWrite) bool PlannedFamily=false;
-    // The archive elite to build instead of the seed's pick, for tests; INDEX_NONE picks by seed.
-    UPROPERTY(Transient) int32 PlannedElite=INDEX_NONE;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FString TemplateId;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FString SourceReference;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Revision=1;
