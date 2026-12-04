@@ -1013,18 +1013,18 @@ void AERPlayerController::SelectSlot(int32 Slot)
 }
 void AERPlayerController::SelectNumber(int32 Index)
 {
-    const auto* Character = Cast<AERCharacter>(GetPawn());
-    if (!Character) return;
-    if (Character->bPresetInventory)
+    const auto* ControlledCharacter = Cast<AERCharacter>(GetPawn());
+    if (!ControlledCharacter) return;
+    if (ControlledCharacter->bPresetInventory)
     {
         if (Index < 3)
         {
-            if (Character->FindCatalogSlot(Index) != INDEX_NONE) SelectSlot(Index);
+            if (ControlledCharacter->FindCatalogSlot(Index) != INDEX_NONE) SelectSlot(Index);
         }
         else if (Index == 3)
         {
             for (int32 Key = 3; Key <= 7; ++Key)
-                if (Character->FindCatalogSlot(Key) != INDEX_NONE)
+                if (ControlledCharacter->FindCatalogSlot(Key) != INDEX_NONE)
                 {
                     SelectSlot(Key);
                     break;
@@ -1032,7 +1032,7 @@ void AERPlayerController::SelectNumber(int32 Index)
         }
         return;
     }
-    if (Character->UsesReferenceArsenal() || Index < 5) SelectSlot(Index);
+    if (ControlledCharacter->UsesReferenceArsenal() || Index < 5) SelectSlot(Index);
 }
 void AERPlayerController::NextWeapon()
 {
