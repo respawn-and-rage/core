@@ -296,6 +296,8 @@ void UERGameInstance::StartSession()
     if (SessionMode == 0)
     {
         SessionRules.Set("Map.ExpectedTeamSize", GetOfflineMapSize());
+        if (FCString::Strcmp(Map.Id, TEXT("middle_eastern_alleys")) == 0 && OfflineAlleyVariant == 1)
+            Options += TEXT("?AlleysGalleries=1");
         if (FCString::Strcmp(Map.Id, TEXT("central_building")) == 0 && OfflineCrossingChoice > 0)
             Options += FString::Printf(TEXT("?MapCrossing=%d"), OfflineCrossingChoice);
         if (EROutdoorBackdrop::IsOutdoorMap(Map.Package) && OfflineSkyChoice > 0)

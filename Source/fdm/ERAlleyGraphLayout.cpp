@@ -1,4 +1,6 @@
 #include "ERAlleyGraphLayout.h"
+#include <queue>
+#include <functional>
 #include "ERMapPlayability.h"
 #include "ERLayoutSolids.h"
 #include "ERProceduralMap.h"
@@ -197,8 +199,7 @@ void FloorSpan(FERProceduralLayout& L,FVector2D A,FVector2D B,FVector2D LeftOffs
         FVector(B+LeftOffset,EndZ),FVector(B-LeftOffset,EndZ)});
 }
 
-constexpr double PlazaTop=569.;
-constexpr double BrickBottom=PlazaTop-15.;
+
 constexpr double FoundationBase=-60.;
 void AddRoadFoundation(FERProceduralLayout& Layout,const FVector& A,const FVector& B,
     double Width)
@@ -248,7 +249,7 @@ void ConfigureDistrictFracture(FERProceduralLayout& L,const FERCellSettings& Cel
     }
 }
 
-void AddDistrictGate(FERProceduralLayout& Layout,double Sign,double GateX,const FERCellSettings& Cells)
+void AddDistrictGate(FERProceduralLayout& Layout,double Sign,double GateX,double GateTop,const FERCellSettings& Cells)
 {
     const auto Masonry=[&](double X,double Y,double Width,double Depth,double Bottom,double Top)
     {
@@ -257,7 +258,7 @@ void AddDistrictGate(FERProceduralLayout& Layout,double Sign,double GateX,const 
 
     // The gate sits inside the level part of the underpass. Leave a full standing
     // opening below the spring line and follow the semicircle up to the vault.
-    constexpr double Radius=175.,Spring=235.,GateTop=BrickBottom;
+    constexpr double Radius=175.,Spring=235.;
     for(const double Side:{-1.,1.})
     {
         Masonry(GateX,Side*262.5,62,175,0,GateTop);
@@ -687,14 +688,102 @@ struct FPlanRandom
 enum : uint16 { Low=1,High=2,Roof=4,Tunnel=8,Slot=16,Incline=32,Square=64 };
 struct FStreet { FVector2D A,B; double Radius; uint16 Flags; };
 struct FLot { FVector2D At,Half; uint16 Flags; };
+// Shared topology. Each side gets its own embedding around a single square.
+// Heights belong to passages: two edges at the same XY only exchange
+// floors at an explicit stair hall or ramp.
+struct FGalleryGraph
+{
+    enum ERoom { BaseEntry, NearLane, FarLane, Fork, ReturnFork, Mid, Gate,
+        House, Market, Palace, Piazza, GalleryTurn, PalaceTurn, RampTop,
+        RampExit, Junction, RoomCount };
+    struct FEdge { ERoom From,To; uint16 Flags; double Radius; bool Opposite; };
+    FVector2D Rooms[RoomCount]{};
+    TArray<FEdge> Edges;
+    bool Inverted=false;
+    double RampSign=1.;
+    void Join(ERoom A,ERoom B,uint16 Flags=Low,double Radius=3.,bool Opposite=false)
+    {
+        Edges.Add({A,B,Flags,Radius,Opposite});
+    }
+    void Generate(FPlanRandom& Random,int32 Team,double BaseY,double LaneX)
+    {
+        const double Wing=26.+4.*Random.Pick(Team==2 ? 2:5);
+        const double Offset=4.*(Random.Pick(5)-2);
+        const double North=12.+2.*Random.Pick(3);
+        const double South=-12.-2.*Random.Pick(3);
+        Inverted=Random.Pick(2)!=0;
+        RampSign=Random.Pick(2) ? 1.:-1.;
+        Rooms[BaseEntry]={0,BaseY};
+        Rooms[NearLane]={LaneX,24};
+        Rooms[FarLane]={-LaneX,24};
+        Rooms[Fork]={LaneX,14};
+        Rooms[ReturnFork]={-LaneX,14};
+        Rooms[Mid]={LaneX,0};
+        Rooms[Gate]={19,0};
+        Rooms[House]={Wing,Offset};
+        Rooms[Market]={Wing+2.*(Random.Pick(5)-2),North};
+        Rooms[Palace]={Wing+2.*(Random.Pick(5)-2),South};
+        Rooms[GalleryTurn]={16.+Random.Pick(7),North};
+        Rooms[PalaceTurn]={16.+Random.Pick(7),South};
+        Rooms[RampTop]={47,24*RampSign};
+        Rooms[RampExit]={47,19*RampSign};
+        Rooms[Junction]={0,8.+Random.Pick(10)};
+
+        // Preserve both base exits and the continuous ground patrol.
+        Join(BaseEntry,NearLane);Join(BaseEntry,FarLane);
+        Join(NearLane,Fork);Join(FarLane,ReturnFork);
+        Join(Fork,Mid);Join(Mid,ReturnFork,Low,3.,true);
+        Join(Mid,Gate,Low|Tunnel,3.5);Join(Gate,House,Low|Tunnel);
+        Join(Piazza,Mid,High);
+        Join(RampTop,RampExit,High);
+        Join(RampExit,RampSign>0 ? Market:Palace,High);
+
+        // Swap the covered branch and its ground approach together.
+        const ERoom Upper=Inverted ? Market:Palace;
+        const ERoom Lower=Inverted ? Palace:Market;
+        const ERoom UpperTurn=Inverted ? GalleryTurn:PalaceTurn;
+        const ERoom LowerTurn=Inverted ? PalaceTurn:GalleryTurn;
+        Join(House,Upper,High|Roof);Join(Upper,UpperTurn,High|Roof);
+        Join(UpperTurn,Piazza,High);
+        Join(House,Lower,Low);Join(Lower,LowerTurn,Low,2.5);
+        Join(LowerTurn,Inverted ? ReturnFork:Fork,Low,2.5,Inverted);
+        Join(House,Lower,High);Join(Lower,Piazza,High,2.5);
+        if(Team>=6)Join(Market,Palace,High);
+        if(Team==2)return;
+
+        // Rewire the middle as a direct crossing, staggered fork or tunnel.
+        switch(Random.Pick(3))
+        {
+        case 0: Join(Fork,ReturnFork,Low,2.);break;
+        case 1: Join(Fork,Junction);Join(Junction,ReturnFork,Low,2.);break;
+        default: Join(Fork,Junction,Low|Tunnel,2.5);
+                 Join(Junction,Mid,Low|Tunnel,2.5,true);break;
+        }
+        if(Random.Pick(2))Join(NearLane,FarLane);
+        if(Random.Pick(2))Join(UpperTurn,Mid,High,2.);
+        if(Team>=4 || Random.Pick(2))
+        {
+            Join(House,Upper,Low|Tunnel,2.5);
+            if(Inverted)Join(Upper,Fork,Low,2.5);
+            else Join(Upper,ReturnFork,Low,2.5,true);
+        }
+    }
+};
+
 struct FPlan
 {
     TArray<FStreet> Streets;
     TArray<FLot> Lots;
     TArray<FVector2D> Halls,Ramps;
+    // Bases are stored in each team's local frame, facing toward negative Y.
+    FVector2D Bases[2]{},SquareCenter{};
+    double UpperZ=569.;
+    int32 Travel[2][3]{};
+    bool Asymmetric=false;
+    FVector2D PlazaCover{13.,4.8};
     int32 SpawnY=0,Lane=0;
     bool Twin=false,Valid=true,Detour=false;
-    void Draw(int32 Team,uint32 Seed)
+    void Draw(int32 Team,uint32 Seed,bool Galleries)
     {
         FPlanRandom R(Seed);
         Twin=R.Pick(2)==0;
@@ -712,6 +801,7 @@ struct FPlan
         Detour=Team>2 && Outer==2;
         const double Base=Team==2 ? 34.:38.;
         SpawnY=Team<=3 ? int32(Base):48+3*(Team-4);
+        Bases[0]=Bases[1]=FVector2D(0,SpawnY);
         const auto Road=[&](FVector2D A,FVector2D B,uint16 Flags=Low,double Radius=3.)
         {
             Streets.Add({A,B,Radius,Flags});Streets.Add({-A,-B,Radius,Flags});
@@ -726,63 +816,134 @@ struct FPlan
             Lot(At,{4,5},Low|High|Roof);
             Lot(At,{2,4},Slot);
         };
-        Hall({X,Y});
-        Lot({0,double(SpawnY)},{8,7},Low);
-        Lot({Merged ? 0.:13.,0},{Merged ? 21.:7.,Merged ? 9.:7.},High|Square);
-        Road({-18,0},{18,0},High|Square);
-        const double Hub=Twin ? Lane:0.;
-        Road({Hub,0},{20,0},Low|Tunnel,3.5);
-        Road({20,0},{X,Y},Low|Tunnel,3.5);
-        if(Team>2 && Link)Road({-Hub,0},{Hub,0});
-        if(Team>2 && Cross)Road({-double(Lane),14},{double(Lane),14},Low,2);
-        if(Team>2 && Split)Road({-double(Lane),24},{double(Lane),24});
-        if(Team>2 && Outer)
+        if(Galleries)
         {
-            Road({0,Base},{19,38});Road({19,38},{19,32});// Turn before the ramp side wall instead of cutting diagonally through it.
-            Road({19,32},{double(Lane),30});Road({double(Lane),30},{double(Lane),24});
-        }
-        if(Annex)
-        {
-            const double D=Annex;
-            Lot({31,16*D},{7,4},Low|Tunnel);
-            Road({double(Lane),14*D},{24,16*D},Low,2);
-            Road({31,12*D},{20,11*D},Low,2);Road({20,11*D},{20,0},Low,2);
-        }
-        for(const double S:{-1.,1.})
-        {
-            const double U=Lane*S,V=14*S+FMath::FloorToDouble(Y*.5);
-            if(Team==2 || Outer!=2 || S<0)Road({0,Base},{U,24});
-            Road({U,24},{U,14});Road({U,14},{Hub*S,Twin ? 0.:8.});
-            if(!Twin)Road({0,8},{0,0});
-            Road({X,Y},{X,V},High);
-            if(!Slope || S==Slope)
+            Valid=true;
+            Twin=true;
+            Detour=false;
+            FGalleryGraph Graph;
+            Graph.Generate(R,Team,Base,Lane);
+            const auto& Nodes=Graph.Rooms;
+            Asymmetric=true;
+            // Keep the tallest riser below 18 cm and the lowest vault above the gate.
+            UpperZ=432.+32.*R.Pick(5);
+            const double Shift=R.Pick(2) ? 1.:-1.;
+            SquareCenter={Shift*(4.+R.Pick(4)),double(R.Pick(7)-3)};
+            const double Width=Team==2 ? 10.:14.,Depth=Team==2 ? 7.:10.;
+            Lots.Add({SquareCenter,{Width,Depth},High|Square});
+            PlazaCover={Width-4.,Depth-3.};
+            const double Drift=Team==2 ? double(R.Pick(7)-3):double(R.Pick(17)-8);
+            const double Retreat=double(R.Pick(5)-2);
+            for(int32 I=0;I<2;++I)
             {
-                Ramps.Append({FVector2D(Lane,S*24),FVector2D(-Lane,-S*24)});
-                // Join the side of the landing beyond the end of the ramp
-                // wall, even when the street margins are at their minimum.
-                Road({47,S*24},{47,S*19},High);
-                Road({47,S*19},{X,V},High);
+                const double S=I ? -1.:1.;
+                Bases[I]={Drift+R.Pick(7)-3,SpawnY+Retreat+R.Pick(5)-2};
+                if(Team==2)Bases[I].Y=34.+R.Pick(2);
+                Lots.Add({Bases[I]*S,{8,7},Low});
+                if(Team>=4)
+                    Streets.Add({FVector2D(Bases[I].X,Bases[I].Y-2)*S,FVector2D(0,Base)*S,3.,Low});
             }
-            if(!Gallery || S==Gallery)
+            // Keep equivalent destinations on both sides, but fit the second
+            // building and its approach independently. Portals follow the rooms.
+            FVector2D Mate[FGalleryGraph::RoomCount];
+            for(int32 I=0;I<FGalleryGraph::RoomCount;++I)Mate[I]=-Nodes[I];
+            Mate[FGalleryGraph::House]={-26.-4.*R.Pick(Team==2 ? 2:5),4.*(R.Pick(5)-2)};
+            Mate[FGalleryGraph::Market].X=Mate[FGalleryGraph::House].X+R.Pick(7)-3;
+            Mate[FGalleryGraph::Palace].X=Mate[FGalleryGraph::House].X+R.Pick(7)-3;
+            Mate[FGalleryGraph::Junction].X=R.Pick(9)-4.;
+            const auto MarketRoom=Graph.Inverted ? FGalleryGraph::Palace:FGalleryGraph::Market;
+            for(int32 I=0;I<2;++I)
             {
-                Road({18,0},{18,14*S},High);Road({18,14*S},{X,V},High);
+                FVector2D* Rooms=I ? Mate:Graph.Rooms;
+                const double S=I ? -1.:1.;
+                Rooms[FGalleryGraph::BaseEntry]=Team>=4 ? FVector2D(0,Base)*S:
+                    FVector2D(Bases[I].X,Bases[I].Y-2)*S;
+                Rooms[FGalleryGraph::Piazza]=FVector2D(SquareCenter.X+S*(Width-4.),SquareCenter.Y+S*3.);
+                const FVector2D HouseAt=Rooms[FGalleryGraph::House];
+                Halls.Add(HouseAt);
+                Lots.Add({HouseAt,{4,5},Low|High|Roof});
+                Lots.Add({HouseAt,{2,4},Slot});
+                if(Team>2)Lots.Add({Rooms[MarketRoom],{5,4},Low|Tunnel});
             }
-            if(Team>2 && Court)Road({X,V},{42,12*S},High);
+            const FVector2D Landing(Lane,24*Graph.RampSign);
+            Ramps.Append({Landing,-Landing});
+            for(const auto& Edge:Graph.Edges)
+            {
+                Streets.Add({Nodes[Edge.From],Edge.Opposite ? Mate[Edge.To]:Nodes[Edge.To],Edge.Radius,Edge.Flags});
+                Streets.Add({Mate[Edge.From],Edge.Opposite ? Nodes[Edge.To]:Mate[Edge.To],Edge.Radius,Edge.Flags});
+            }
         }
-        if(Team>2 && Court)Road({42,-12},{42,12},High);
+        else
+        {
+            Hall({X,Y});
+            Lot({0,double(SpawnY)},{8,7},Low);
+            Lot({Merged ? 0.:13.,0},{Merged ? 21.:7.,Merged ? 9.:7.},High|Square);
+            Road({-18,0},{18,0},High|Square);
+            const double Hub=Twin ? Lane:0.;
+            Road({Hub,0},{20,0},Low|Tunnel,3.5);
+            Road({20,0},{X,Y},Low|Tunnel,3.5);
+            if(Team>2 && Link)Road({-Hub,0},{Hub,0});
+            if(Team>2 && Cross)Road({-double(Lane),14},{double(Lane),14},Low,2);
+            if(Team>2 && Split)Road({-double(Lane),24},{double(Lane),24});
+            if(Team>2 && Outer)
+            {
+                Road({0,Base},{19,38});Road({19,38},{19,32});// Turn before the ramp side wall instead of cutting diagonally through it.
+                Road({19,32},{double(Lane),30});Road({double(Lane),30},{double(Lane),24});
+            }
+            if(Annex)
+            {
+                const double D=Annex;
+                Lot({31,16*D},{7,4},Low|Tunnel);
+                Road({double(Lane),14*D},{24,16*D},Low,2);
+                Road({31,12*D},{20,11*D},Low,2);Road({20,11*D},{20,0},Low,2);
+            }
+            for(const double S:{-1.,1.})
+            {
+                const double U=Lane*S,V=14*S+FMath::FloorToDouble(Y*.5);
+                if(Team==2 || Outer!=2 || S<0)Road({0,Base},{U,24});
+                Road({U,24},{U,14});Road({U,14},{Hub*S,Twin ? 0.:8.});
+                if(!Twin)Road({0,8},{0,0});
+                Road({X,Y},{X,V},High);
+                if(!Slope || S==Slope)
+                {
+                    Ramps.Append({FVector2D(Lane,S*24),FVector2D(-Lane,-S*24)});
+                    // Join the side of the landing beyond the end of the ramp
+                    // wall, even when the street margins are at their minimum.
+                    Road({47,S*24},{47,S*19},High);
+                    Road({47,S*19},{X,V},High);
+                }
+                if(!Gallery || S==Gallery)
+                {
+                    Road({18,0},{18,14*S},High);Road({18,14*S},{X,V},High);
+                }
+                if(Team>2 && Court)Road({X,V},{42,12*S},High);
+            }
+            if(Team>2 && Court)Road({42,-12},{42,12},High);
+        }
         if(Team<4)return;
-        Road({0,double(SpawnY)},{0,Base});
-        Road({X,Y},{53,0});
+        if(!Galleries)Road({0,double(SpawnY)},{0,Base});
+        Streets.Add({Halls[0],{53,0},3.,Low});
+        Streets.Add({Halls[1],{-53,0},3.,Low});
         Lot({53,41},{7,7},Low);
         for(const double S:{1.,-1.})
         {
             if(Team==4 && S<0)continue;
-            Road({0,double(SpawnY)},{38*S,double(SpawnY)});
+            if(Galleries)
+            {
+                Streets.Add({Bases[0],{38*S,double(SpawnY)},3.,Low});
+                Streets.Add({-Bases[1],{-38*S,-double(SpawnY)},3.,Low});
+            }
+            else Road({0,double(SpawnY)},{38*S,double(SpawnY)});
             Road({38*S,double(SpawnY)},{53*S,41});Road({53*S,41},{53*S,0});
         }
         const double Side=Slope ? Slope:1.;
         if(Team>=6)
         {
+            if(Galleries)
+            {
+                Streets.Add({Halls[0],{53,0},3.,High});
+                Streets.Add({Halls[1],{-53,0},3.,High});
+            }
             Hall({53,0});Road({53,0},{53,24*Side},High);Road({53,24*Side},{44,24*Side},High);
         }
         if(Team>=7)
@@ -816,7 +977,7 @@ struct FGrid
     }
     // Flood the actual floor masks. Only the two ends of a ramp and the
     // landings of a stair can change level. Reject isolated fragments.
-    bool Connected(const FPlan& P)
+    bool Connected(FPlan& P)
     {
         TArray<uint16> Open;
         Open.Reserve(Tiles.Num());
@@ -837,6 +998,59 @@ struct FGrid
         }
         for(const auto& A:P.Ramps)
             Join(Index(A.X>0 ? P.Lane+2:-P.Lane-3,int32(A.Y)),Index(A.X>0 ? 46:-47,int32(A.Y)));
+        if(P.Asymmetric)
+        {
+            // Shortest walking distances on the two floor masks, in metres.
+            // Only explicit transfers cross floors. Compare the nearest stair,
+            // ramp and square entrance from equivalent points past spawn screens.
+            using FEntry=std::pair<int32,int32>;
+            constexpr int32 Infinite=1000000;
+            for(int32 Side=0;Side<2;++Side)
+            {
+                auto& Best=P.Travel[Side];
+                Best[0]=Best[1]=Best[2]=Infinite;
+                TArray<int32> Dist;
+                Dist.Init(Infinite,N*N*4);
+                std::priority_queue<FEntry,std::vector<FEntry>,std::greater<FEntry>> Queue;
+                const auto Relax=[&](int32 Key,int32 Cost)
+                {
+                    if(!(Open[Key/4]&(Key%4)) || Cost>=Dist[Key])return;
+                    Dist[Key]=Cost;
+                    Queue.emplace(Cost,Key);
+                };
+                const int32 S=Side ? -1:1;
+                Relax(Index(S*int32(P.Bases[Side].X)-Side,S*(int32(P.Bases[Side].Y)-2)-Side)*4+Low,0);
+                int32 Count=0;
+                while(!Queue.empty())
+                {
+                    const auto [Cost,Key]=Queue.top();
+                    Queue.pop();
+                    if(Cost!=Dist[Key])continue;
+                    ++Count;
+                    if(Key%4==High && (Tiles[Key/4]&Square))Best[2]=FMath::Min(Best[2],Cost);
+                    for(const int32 Delta:{1,-1,N,-N})Relax(Key+4*Delta,Cost+1);
+                    for(auto It=Transfers.CreateConstKeyIterator(Key);It;++It)
+                    {
+                        const int32 Span=FMath::Abs((It.Value()/4)%N-(Key/4)%N);
+                        const bool Ramp=Span>4;
+                        const int32 Kind=Ramp ? 1:0;
+                        if(Key%4==Low && (Open[It.Value()/4]&High))Best[Kind]=FMath::Min(Best[Kind],Cost);
+                        Relax(It.Value(),Cost+(Ramp ? Span+1:15));
+                    }
+                }
+                if(!Side)
+                {
+                    for(const uint16 V:Open)Count-=int32((V&Low)!=0)+int32((V&High)!=0);
+                    if(Count!=0)return false;
+                }
+            }
+            for(int32 I=0;I<3;++I)
+            {
+                const int32 A=P.Travel[0][I],B=P.Travel[1][I];
+                if(A==Infinite || B==Infinite || 100*FMath::Abs(A-B)>12*FMath::Min(A,B))return false;
+            }
+            return true;
+        }
         TArray<int32> Todo;
         const auto Visit=[&](int32 Key)
         {
@@ -895,10 +1109,14 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
     FPlan Plan;
     FGrid Grid;
     int32 Area=0;
-    for(int32 Attempt=0;Attempt<64;++Attempt)
+    const int32 MaxAttempts=Config.bAlleyGalleries ? 256:64;
+    for(int32 Attempt=0;Attempt<MaxAttempts;++Attempt)
     {
         Plan=FPlan();
-        Plan.Draw(Team,uint32(Config.Seed)+uint32(Attempt));
+        // Independent retry streams prevent neighbouring seeds converging
+        // on the same first acceptable asymmetric plan.
+        const uint32 Stride=Config.bAlleyGalleries ? 0x9e3779b9u:1u;
+        Plan.Draw(Team,uint32(Config.Seed)+uint32(Attempt)*Stride,Config.bAlleyGalleries);
         if(!Plan.Valid)continue;
         double Min=-1.5,Max=.5;
         for(int32 I=0;I<12;++I)
@@ -917,6 +1135,11 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         return false;
     }
     FERProceduralLayout L;
+    const double PlazaTop=Plan.UpperZ,BrickBottom=PlazaTop-15.;
+    if(Plan.Asymmetric)
+        UE_LOG(LogTemp,Display,TEXT("ER_GALLERIES seed=%d height=%.0f plaza=(%.0f,%.0f) stairs=%d/%d ramp=%d/%d square=%d/%d"),
+            Config.Seed,PlazaTop,Plan.SquareCenter.X,Plan.SquareCenter.Y,Plan.Travel[0][0],Plan.Travel[1][0],
+            Plan.Travel[0][1],Plan.Travel[1][1],Plan.Travel[0][2],Plan.Travel[1][2]);
     L.DistrictFootprintM2=Area;
     const auto Stone=[&](FVector2D At,FVector2D Size,double Bottom,double Top)
     {
@@ -1111,30 +1334,30 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
     }
     for(int32 Side=0;Side<2;++Side)
     {
-        const double S=Side ? -1.:1.,Y=Plan.SpawnY*100.;
+        const double S=Side ? -1.:1.,Y=Plan.Bases[Side].Y*100.,BaseX=Plan.Bases[Side].X*100.;
         auto& Bank=Side ? L.OmegaSpawns:L.AlphaSpawns;
-        Panel(FVector2D(0,Y+50)*S,{780,40},0,320,EERBlockMaterial::Brick,true);
+        Panel(FVector2D(BaseX,Y+50)*S,{780,40},0,320,EERBlockMaterial::Brick,true);
         for(int32 I=0;I<16;++I)
-            Bank.Emplace(FRotator(0,-90*S,0),FVector((((I*3)%8)*95.-332.5)*S,(Y+290+(I/8)*110)*S,100));
+            Bank.Emplace(FRotator(0,-90*S,0),FVector((BaseX+((I*3)%8)*95.-332.5)*S,(Y+290+(I/8)*110)*S,100));
         auto& Zone=L.SpawnZones.AddDefaulted_GetRef();
-        Zone.Team=Side;Zone.StartCount=Bank.Num();Zone.Center=FVector(0,S*(Y+350),100);
-        Zone.ExitRoute={Zone.Center,FVector(S*530,S*(Y+350),100),FVector(S*530,S*(Y-200),100),FVector(0,S*(Y-200),100)};
+        Zone.Team=Side;Zone.StartCount=Bank.Num();Zone.Center=FVector(S*BaseX,S*(Y+350),100);
+        Zone.ExitRoute={Zone.Center,FVector(S*(BaseX+530),S*(Y+350),100),FVector(S*(BaseX+530),S*(Y-200),100),FVector(S*BaseX,S*(Y-200),100)};
         L.SpawnExitRoutes.Add(Zone.ExitRoute);
         L.RoomAccessRoutes.Add(Zone.ExitRoute);
         for(const double X:{-680.,680.})
-            Panel(FVector2D(X,Y-400)*S,{110,110},0,190,EERBlockMaterial::Wood,true);
+            Panel(FVector2D(BaseX+X,Y-400)*S,{110,110},0,190,EERBlockMaterial::Wood,true);
         for(int32 I=0;I<Plan.Halls.Num();I+=2)
-            Panel((Plan.Halls[I]*100.+FVector2D(325,410))*S,{110,110},0,130,EERBlockMaterial::Wood,true);
+            Panel(Plan.Halls[I+Side]*100.+FVector2D(325,410)*S,{110,110},0,130,EERBlockMaterial::Wood,true);
         // Keep the central strip clear. Place paired cover inside the
         // guaranteed plaza and outer court footprints, away from stairs.
-        Panel(FVector2D(1300,480)*S,{110,110},PlazaTop,PlazaTop+195,EERBlockMaterial::Wood,true);
-        Panel(FVector2D(1420,480)*S,{110,110},PlazaTop,PlazaTop+105,EERBlockMaterial::Wood,true);
+        Panel(Plan.SquareCenter*100.+Plan.PlazaCover*(100.*S),{110,110},PlazaTop,PlazaTop+195,EERBlockMaterial::Wood,true);
+        Panel(Plan.SquareCenter*100.+(Plan.PlazaCover*100.+FVector2D(120,0))*S,{110,110},PlazaTop,PlazaTop+105,EERBlockMaterial::Wood,true);
         if(Team>=4)
         {
             Panel(FVector2D(5730,4500)*S,{110,110},0,210,EERBlockMaterial::Wood,true);
             Panel(FVector2D(5850,4500)*S,{110,110},0,130,EERBlockMaterial::Wood,true);
         }
-        AddDistrictGate(L,S,Plan.Twin ? 1550.:500.,Cells);
+        AddDistrictGate(L,S,Plan.Twin ? 1550.:500.,BrickBottom,Cells);
     }
     // ConfigureTemplateFloors publishes Routes[1] as a cyclic patrol. Follow
     // both real approaches, including the outer detour when the direct road
@@ -1142,17 +1365,19 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
     TArray<FVector> Patrol;
     for(const double S:{1.,-1.})
     {
-        const double Y=Plan.SpawnY*100.,Base=Team==2 ? 3400.:3800.,X=Plan.Lane*100.;
+        const int32 Side=S>0 ? 0:1;
+        const FVector2D Start=Plan.Bases[Side]*100.,End=Plan.Bases[1-Side]*100.;
+        const double Y=Start.Y,Base=Team==2 ? 3400.:3800.,X=Plan.Lane*100.;
         const auto Point=[&](double U,double V){Patrol.Emplace(S*U,S*V,100);};
-        Point(-530,Y+350);Point(-220,Y+350);Point(220,Y+350);Point(530,Y+350);
-        Point(530,Y-150);Point(0,Y-150);
+        Point(Start.X-530,Y+350);Point(Start.X-220,Y+350);Point(Start.X+220,Y+350);Point(Start.X+530,Y+350);
+        Point(Start.X+530,Y-150);Point(Start.X,Y-150);
         if(Team>=4)Point(0,Base);
         if(Plan.Detour){Point(1900,Team==3 ? 3700.:3800.);Point(1900,3200);Point(X,3000);}
         Point(X,2400);Point(X,1400);
         if(!Plan.Twin){Point(80,800);Point(80,-800);}
         Point(X,-1400);Point(X,-2400);
         if(Team>=4)Point(0,-Base);
-        Point(0,-Y+150);Point(530,-Y+150);
+        Point(-End.X,-End.Y+150);Point(530-End.X,-End.Y+150);
     }
     L.Routes={L.SpawnExitRoutes[0],MoveTemp(Patrol),L.SpawnExitRoutes[1]};
     // Place half-turn pairs off the walking routes and clear of existing props.
@@ -1182,6 +1407,9 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         const bool Upper=(Mask&High)!=0;
         const bool Plaza=(Mask&Square)!=0;
         if(!Mask || (Mask&(Slot|Roof|Tunnel|Incline)))continue;
+        const uint16 Opposite=Grid.At(-X-1,-Y-1);
+        if(Plan.Asymmetric && (!(Opposite&(Upper ? High:Low)) || (Opposite&(Slot|Roof|Tunnel|Incline)) ||
+            (!Upper && (Opposite&High))))continue;
         FVector2D WallOffset=FVector2D::ZeroVector;
         for(const FIntPoint D:{FIntPoint(1,0),FIntPoint(-1,0),FIntPoint(0,1),FIntPoint(0,-1)})
         {
@@ -1218,8 +1446,9 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
     ConfigureDistrictFracture(L,Cells,DeckCount);
     L.Spawn=L.AlphaSpawns[0].GetLocation();
     L.FeatureNames.Add(TEXT("Alleys.DistrictGraph"));
+    if(Config.bAlleyGalleries)L.FeatureNames.Add(TEXT("Alleys.Galleries"));
     if(!ERPlayability::InitialSpawnsOccluded(L) || !ERProcedural::ApplyMapTheme(Config,L))return false;
-    UE_LOG(LogTemp,Display,TEXT("ER_ALLEY_DISTRICTS seed=%d team=%d area=%d halls=%d ramps=%d"),Config.Seed,Team,Area,Plan.Halls.Num(),Plan.Ramps.Num());
+    UE_LOG(LogTemp,Display,TEXT("ER_ALLEY_DISTRICTS seed=%d team=%d area=%d halls=%d ramps=%d galleries=%d"),Config.Seed,Team,Area,Plan.Halls.Num(),Plan.Ramps.Num(),int32(Config.bAlleyGalleries));
     Out=MoveTemp(L);
     return true;
 }

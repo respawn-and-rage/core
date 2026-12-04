@@ -1,4 +1,5 @@
 #include "ERMapPlayability.h"
+#include "ERAlleyGraphLayout.h"
 #include "ERMapTestTemplates.h"
 #include "ERCharacter.h"
 #include "ERMovement.h"
@@ -572,6 +573,35 @@ bool FERMapSizingTest::RunTest(const FString&)
     IFileManager::Get().MakeDirectory(*Directory,true);
     return TestTrue(TEXT("native plan export saved"),FFileHelper::SaveStringToFile(JSON,*(Directory/FString::Printf(TEXT("plans-%dv%d.json"),TeamSize,TeamSize)),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERAlleyGalleriesTest,"EclipseRecoil.Maps.AlleyGalleries",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERAlleyGalleriesTest::RunTest(const FString&)
+{
+    FERProceduralConfig C;
+    C.TemplateAsset=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys"));
+    if(!TestNotNull(TEXT("Alleys template"),C.TemplateAsset.Get()))return false;
+    C.bAlleyGalleries=true;
+    TSet<int32> Heights;
+    bool bIndependentBases=false;
+    for(int32 Team=2;Team<=8;++Team)for(int32 Seed:{1,42,615})
+    {
+        C.ExpectedTeamSize=Team;
+        C.Seed=Seed;
+        FERProceduralLayout L;
+        const FString Label=FString::Printf(TEXT("Galleries team %d seed %d"),Team,Seed);
+        if(!TestTrue(Label,ERAlleyGraphLayout::BuildDistricts(C,L,FERCellSettings{})))continue;
+        const double Target=ERProcedural::TargetAreaM2(Team,C.TemplateAsset->Archetype);
+        TestTrue(Label+TEXT(" footprint"),FMath::Abs(L.DistrictFootprintM2-Target)<=Target*.1);
+        TestTrue(Label+TEXT(" paired starts"),L.AlphaSpawns.Num()>=Team && L.AlphaSpawns.Num()==L.OmegaSpawns.Num());
+        if(L.SpawnZones.Num()==2)
+            bIndependentBases|=(L.SpawnZones[0].Center+L.SpawnZones[1].Center).Size2D()>50.;
+        for(const auto& Ramp:L.GroundRoutes)
+            if(Ramp.Num()==2)Heights.Add(FMath::RoundToInt(Ramp.Last().Z-Ramp[0].Z));
+    }
+    TestTrue(TEXT("Galleries varies upper elevation"),Heights.Num()>1);
+    TestTrue(TEXT("Bases can move independently"),bIndependentBases);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERMapSizingPhysicsTest,"EclipseRecoil.Maps.TeamSizingPhysics",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERMapSizingPhysicsTest::RunTest(const FString&)
 {
@@ -586,6 +616,7 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
         auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!World)return false;
         GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
         auto* Map=World->SpawnActor<AERProceduralMap>();Map->LayoutConfig.TemplateAsset=T;Map->LayoutConfig.ExpectedTeamSize=TeamSize;Map->bCeilings=false;
+        Map->LayoutConfig.bAlleyGalleries=FParse::Param(FCommandLine::Get(),TEXT("ERAlleyGalleries"));
         for(int32 Seed:Seeds)
         {
         Map->LayoutConfig.Seed=Seed;
@@ -1114,6 +1145,42 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
             }
             TArray<TArray<FVector>> Paths=L.CrossingRoutes;Paths.Append(L.RoomAccessRoutes);Paths.Append(L.VillagePassages);Paths.Append(L.VillageSideBypasses);Paths.Append(L.VillageWaterCrossings);
             if(!L.VillageFord.IsEmpty())Paths.Add(L.VillageFord);
+            if(Map->LayoutConfig.bAlleyGalleries && L.Routes.IsValidIndex(1))Paths.Add(L.Routes[1]);
+            // A straight capsule sweep cuts through the next riser. On authored
+            // district stair paths check support and a bounded walking step at
+            // short intervals, including the turn and both thresholds.
+            const auto CanStep=[&](const FVector& A,const FVector& B)
+            {
+                constexpr double MaxRise=30.;
+                FVector Previous=FVector::ZeroVector;
+                const int32 Count=FMath::Max(1,FMath::CeilToInt32(FVector::Dist2D(A,B)/10.));
+                for(int32 J=0;J<=Count;++J)
+                {
+                    const FVector P=FMath::Lerp(A,B,double(J)/Count);
+                    FHitResult Floor;
+                    // Measure the tread under the feet. The capsule touches a
+                    // riser edge before its centre reaches the next tread.
+                    if(!World->LineTraceSingleByChannel(Floor,P,P-FVector(0,0,140),ECC_Pawn,Q)
+                        || Floor.ImpactNormal.Z<.7)return false;
+                    const double TreadZ=Floor.ImpactPoint.Z;
+                    if(FMath::Abs(TreadZ+100.-P.Z)>MaxRise)return false;
+                    FHitResult Contact;
+                    if(!World->SweepSingleByChannel(Contact,P+FVector(0,0,45),P-FVector(0,0,45),
+                        FQuat::Identity,ECC_Pawn,Capsule,Q) || Contact.bStartPenetrating)return false;
+                    const FVector Here=Contact.Location+FVector(0,0,2);
+                    if(Here.Z-Capsule.GetCapsuleHalfHeight()-TreadZ>MaxRise)return false;
+                    if(J)
+                    {
+                        if(FMath::Abs(Here.Z-Previous.Z)>MaxRise)return false;
+                        const double Top=FMath::Min(Previous.Z,Here.Z)+MaxRise;
+                        const FVector U(Previous.X,Previous.Y,Top),V(Here.X,Here.Y,Top);
+                        for(const auto& Segment:{TPair<FVector,FVector>(Previous,U),TPair<FVector,FVector>(U,V),TPair<FVector,FVector>(V,Here)})
+                            if(World->SweepTestByChannel(Segment.Key,Segment.Value,FQuat::Identity,ECC_Pawn,Capsule,Q))return false;
+                    }
+                    Previous=Here;
+                }
+                return true;
+            };
             for(const auto& Path:Paths)for(int32 I=1;I<Path.Num();++I)
             {
                 const FVector A=Path[I-1],B=Path[I];
@@ -1134,6 +1201,11 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 // Walking is allowed to contact a walkable terrain slope. A
                 // vertical wall, ceiling or steep face must still fail.
                 const bool WalkableFloor=Blocked && Hit.GetComponent() && (Hit.GetComponent()->GetFName()==TEXT("AlleyTerrain") || Hit.GetComponent()->GetFName()==TEXT("RidgeBedrock")) && Hit.ImpactNormal.Z>=.72;
+                if(L.FeatureNames.Contains(TEXT("Alleys.Galleries")) && L.RoomAccessRoutes.Contains(Path) && Path.Num()>4)
+                {
+                    TestTrue(FString::Printf(TEXT("Supported stair traversal %s to %s"),*A.ToString(),*B.ToString()),CanStep(A,B));
+                    continue;
+                }
                 if(Blocked && !WalkableFloor)AddError(FString::Printf(TEXT("%s seed%d standing route %s -> %s component=%s normal=%s point=%s"),*Id,Seed,*A.ToString(),*B.ToString(),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactNormal.ToString(),*Hit.ImpactPoint.ToString()));
             }
             UE_LOG(LogTemp,Display,TEXT("ER_MAP_SIZING_PHYSICS template=%s team=%d seed=%d routes=%d"),*Id,TeamSize,Seed,Paths.Num());

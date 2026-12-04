@@ -12,6 +12,23 @@ Play Offline offers Map size from 2v2 through 8v8 for all maps.
 It defaults to the configured team size and remembers the selection during this
 app session. Bot counts are independent. The choice applies to offline session rules.
 
+For Alleys, **Map variant** selects Classic (default) or Galleries in Play Offline.
+Galleries builds a labelled room graph before painting either floor. The seed
+moves the halls and junctions, swaps the upper covered branch with the lower
+market approach and selects a straight crossing, offset fork or tunnel for 3v3
+and larger.
+A single raised square sits 4–7 m off the lateral centre line. Its upper floor
+varies from 432 to 560 cm across seeds. Stairs, ramps, vaults and railings follow
+that elevation. Both sides share route types but the halls, approaches and bases
+can move independently. Galleries is an exception to exact half-turn placement.
+The generator compares shortest grid distances from the two screened base exits
+to the nearest stair, ramp and upper square entrance. Each longer route must be
+within 12% of the shorter one. This estimate uses four-way floor movement and
+weighted transfers before props. It does not predict match results.
+It needs no reference mesh or external graph at runtime. Both variants use the
+same footprint budget, floor connectivity checks, materials and spawn screening.
+The offline travel option is `?AlleysGalleries=1`. Hosted games retain Classic.
+
 Offline, listen and dedicated matches use BuildDistricts for both scoring modes.
 The authority supplies the match seed and expected team size through the existing
 layout descriptor. Lobby size takes precedence over Map.ExpectedTeamSize. Geometry
@@ -167,6 +184,10 @@ the spawn terraces, so actual street heights vary. The area target is 1,000m² p
   fixed collision even when their finish is shared with destructible roof slabs.
 
 ## Verify
+
+Run `EclipseRecoil.Maps.AlleyGalleries` for the size sweep. For a physical
+generation check use `EclipseRecoil.Maps.TeamSizingPhysics` with
+`-ERMapPlanTemplates=MiddleEasternAlleys -ERMapPlanTeamSize=3 -ERAlleyGalleries`.
 
 
 `EclipseRecoil.Maps.TeamSizingPhysics` checks standing capsule traversal of all six Dust thresholds in both directions. Map generation also checks the Mid sightline to the junction and both teams’ starts against the spawned collision. Use `-ERMapPlanTemplates=MiddleEasternAlleys -ERMapPlanTeamSize=3 -ERMapPhysicsSeeds=1,4,6,10,14,16,18,21,26,28` for ten Dust layouts, or repeat with team size 4. The Alleys gallery from `scripts/preview-map-sizing.py` includes a Mid and Long detail for each Dust plan.

@@ -465,6 +465,8 @@ void AERPlayerController::ShowMenu(bool bShow)
             Choice(Field(), TEXT("Map size"), Sizes,
                 [GI]() { return GI->GetOfflineMapSize() - 2; },
                 [GI](int32 Index) { GI->OfflineMapSize = Index + 2; });
+            if (FCString::Strcmp(Map.Id, TEXT("middle_eastern_alleys")) == 0)
+                IntChoice(TEXT("Map variant"), {TEXT("Classic"), TEXT("Galleries")}, &GI->OfflineAlleyVariant);
             if (FCString::Strcmp(Map.Id, TEXT("central_building")) == 0)
                 IntChoice(TEXT("Map variant"), {TEXT("Random"), TEXT("Open yard"), TEXT("Climbable wall"), TEXT("Fenced crossings")}, &GI->OfflineCrossingChoice);
             if (EROutdoorBackdrop::IsOutdoorMap(Map.Package))

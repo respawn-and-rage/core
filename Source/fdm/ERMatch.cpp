@@ -181,6 +181,7 @@ void AERGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 #endif
             if (GetNetMode() == NM_Standalone && MapName.EndsWith(TEXT("L_MiddleEasternAlleys")))
             {
+                It->LayoutConfig.bAlleyGalleries=UGameplayStatics::GetIntOption(Options,TEXT("AlleysGalleries"),0)==1;
                 if (UGameplayStatics::GetIntOption(Options,TEXT("AlleysGraphLayout"),0)!=0)
                 {
                     It->LayoutConfig.bAlleyGraphLayout=true;
