@@ -74,7 +74,7 @@ bool FERLoadoutCatalogTests::RunTest(const FString&)
     }
     Mutable->ReferenceArsenal=Original;
     const auto* Shotgun=ERLoadouts::Resolve("breacher","gunner",false,C).Items[0].Data.Get();
-    TestEqual(TEXT("Shotgun8 pellets"),Shotgun->Pellets,8);TestEqual(TEXT("Shotgun22 damage"),Shotgun->Damage,22.f);TestEqual(TEXT("Shotgun cadence"),Shotgun->ShotInterval,.35f);
+    TestEqual(TEXT("Shotgun pellets"),Shotgun->Pellets,12);TestEqual(TEXT("Shotgun22 damage"),Shotgun->Damage,22.f);TestEqual(TEXT("Shotgun cadence"),Shotgun->ShotInterval,.35f);
     return true;
 }
 #endif

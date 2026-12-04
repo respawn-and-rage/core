@@ -41,7 +41,7 @@ Slot order is serialized in saved preferences: append, never insert.
 | 1 | Knife | Knife | project | 40 base | 0.5s |
 | 2 | Pistol | Pistol | `deagle` | 53 | .225s |
 | 3 | SMG | SMG | `mp9` | 26 | source |
-| 4 | Shotgun | Shotgun | `xm1014` + override | 22 × 8 pellets | .35s |
+| 4 | Shotgun | Shotgun | `xm1014` + override | 22 × 12 pellets | .35s |
 | 5 | Assault Rifle | Assault | `ak47` | 36 | source |
 | 6 | Marksman Rifle | Carbine | `scar20` | 80 | source |
 | 7 | Sniper Rifle | Sniper | `awp` | 115 | 1.455s |

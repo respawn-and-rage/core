@@ -7,4 +7,4 @@ data=ue.load_asset('/Game/EclipseRecoil/Weapons/Sketchfab/Shotgun/DA_Shotgun')
 assert data
 rules['apply'](data,'Shotgun')
 assert ue.EditorAssetLibrary.save_loaded_asset(data,only_if_is_dirty=False)
-ue.log('ER_SHOTGUN_READY pellets=8 damage=22 interval=.35')
+ue.log('ER_SHOTGUN_READY pellets=12 damage=22 interval=.35')

@@ -11,6 +11,8 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "EngineUtils.h"
+#include "Engine/Engine.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
@@ -29,6 +31,8 @@ namespace
 {
     // 8 x 8 chunks of 32 cells: 12.8m at 5cm, so most panels draw as one component.
     constexpr int32 CellGroupTile=8;
+    TAutoConsoleVariable<int32> GAlleysFractureStats(TEXT("rr.AlleysFractureStats"),0,
+        TEXT("Display the most recent Galleria cell rebuild in milliseconds."));
 }
 
 void AERBlockRoom::ClearCells()
@@ -82,7 +86,8 @@ void AERBlockRoom::BuildCellComponents()
                 // collecting mesh batches for every view on every frame.
                 Mesh->SetMeshDrawPath(EDynamicMeshDrawPath::StaticDraw);
                 Mesh->SetTangentsType(EDynamicMeshComponentTangentsMode::AutoCalculated);
-                Mesh->CollisionType = CTF_UseSimpleAsComplex; Mesh->bEnableComplexCollision = false;
+                Mesh->CollisionType = Panel.bIrregularFracture ? CTF_UseComplexAsSimple:CTF_UseSimpleAsComplex;
+                Mesh->bEnableComplexCollision = Panel.bIrregularFracture;
                 Mesh->SetCollisionProfileName(TEXT("BlockAll"));
                 Mesh->SetCanEverAffectNavigation(false);
                 if (auto* Surface = Panel.Surface ? Panel.Surface : MaterialCatalog->Find(Panel.Material)->Surface.Get()) Mesh->SetMaterial(0, Surface);
@@ -114,7 +119,7 @@ void AERBlockRoom::RebuildCellChunk(int32 Index)
     ERCellMesh::BuildFaces(CellWorld, Index, Quads);
     const double MeshEnd = FPlatformTime::Seconds();
     auto& Boxes = ChunkBoxCache[Index];
-    ERCellMesh::BuildBoxes(CellWorld, Index, Boxes);
+    if(!CellWorld.GetPanels()[SkinPanelIndex].bIrregularFracture)ERCellMesh::BuildBoxes(CellWorld, Index, Boxes);
     const double End = FPlatformTime::Seconds();
     RebuildProfile.MeshMs += (MeshEnd - Start) * 1000; RebuildProfile.CollisionMs += (End - MeshEnd) * 1000;
     RebuildProfile.Quads += Quads.Num(); RebuildProfile.Boxes += Boxes.Num();
@@ -174,18 +179,32 @@ void AERBlockRoom::FlushCellGroups()
             const float Mirror = Q.Normal[Axis] < 0 ? -1.f : 1.f;
             // Overlay elements belong to one parent vertex each: never share them across corners.
             int32 Vertex[4], UV[4], Normal[4];
-            for (int32 I = 0; I < 4; ++I)
+            const bool Single=Q.Corner[2]==Q.Corner[3];
+            for (int32 I = 0; I < (Single ? 3:4); ++I)
             {
                 Vertex[I] = Mesh.AppendVertex(FVector3d(Q.Corner[I]));
                 UV[I] = UVs->AppendElement(FVector2f(Mirror * Q.Corner[I][U], Q.Corner[I][V]) / 100);
                 Normal[I] = Normals->AppendElement(Q.Normal);
             }
-            const int32 A = Mesh.AppendTriangle(Vertex[0], Vertex[1], Vertex[2]), B = Mesh.AppendTriangle(Vertex[0], Vertex[2], Vertex[3]);
-            ensure(A >= 0 && B >= 0);
+            const int32 A = Mesh.AppendTriangle(Vertex[0], Vertex[1], Vertex[2]), B = Single ? INDEX_NONE:Mesh.AppendTriangle(Vertex[0], Vertex[2], Vertex[3]);
+            ensure(A >= 0 && (Single || B >= 0));
             if (A >= 0) { Normals->SetTriangle(A, FIndex3i(Normal[0], Normal[1], Normal[2])); UVs->SetTriangle(A, FIndex3i(UV[0], UV[1], UV[2])); }
             if (B >= 0) { Normals->SetTriangle(B, FIndex3i(Normal[0], Normal[2], Normal[3])); UVs->SetTriangle(B, FIndex3i(UV[0], UV[2], UV[3])); }
         }
+        const bool Empty=Mesh.TriangleCount()==0;
         Component->SetMesh(MoveTemp(Mesh));
+        if(CellWorld.GetPanels()[CellWorld.GetChunks()[Members[0]].Panel].bIrregularFracture)
+        {
+            const double MeshEnd=FPlatformTime::Seconds();
+            CellGroupBoxes[Group]=Empty ? 0:1;
+            Component->GetBodySetup()->bDoubleSidedGeometry=true;
+            Component->UpdateCollision(false);
+            if(Empty)Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            RebuildProfile.MeshMs+=(MeshEnd-Start)*1000;
+            RebuildProfile.CollisionMs+=(FPlatformTime::Seconds()-MeshEnd)*1000;
+            ++RebuildProfile.Groups;
+            continue;
+        }
         const double MeshEnd = FPlatformTime::Seconds();
         FKAggregateGeom Geometry;
         TArray<FBox> GroupBoxes;
@@ -263,6 +282,37 @@ bool AERBlockRoom::ResolveCell(const FHitResult& Hit, FERCellId& Id) const
     const int32* Skin=SkinComponentPanels.Find(Hit.GetComponent());
     if ((!Chunk || !CellWorld.GetChunks().IsValidIndex(*Chunk)) && !Skin) return false;
     const FTransform& Actor = GetActorTransform();
+    if(Chunk)
+    {
+        const int32 PanelIndex=CellWorld.GetChunks()[*Chunk].Panel;
+        const auto& Panel=CellWorld.GetPanels()[PanelIndex];
+        if(Panel.bIrregularFracture && !Panel.bVoronoi)
+        {
+            // Map the contacted triangle back to its undeformed grid face. The
+            // displacement is less than half a cell, so every corner is unambiguous.
+            const FVector Local=Panel.Transform.InverseTransformPosition(Actor.InverseTransformPosition(Hit.ImpactPoint));
+            const auto GridPoint=[&](FVector Point)
+            {
+                for(int32 Axis=0;Axis<3;++Axis)
+                    Point[Axis]=FMath::RoundToDouble(Point[Axis]/Panel.Cell[Axis])*Panel.Cell[Axis];
+                return Point;
+            };
+            for(const int32 Member:CellGroupChunks[ChunkGroups[*Chunk]])
+                for(const auto& Face:ChunkFaceCache[Member])
+                    for(int32 T=1;T<=2;++T)
+                    {
+                        const FVector A(Face.Corner[0]),B(Face.Corner[T]),C(Face.Corner[T+1]);
+                        const FVector Closest=FMath::ClosestPointOnTriangleToPoint(Local,A,B,C);
+                        if(FVector::DistSquared(Closest,Local)>.01)continue;
+                        const FVector Weights=FMath::ComputeBaryCentric2D(Closest,A,B,C);
+                        const FVector U=GridPoint(A),V=GridPoint(B),W=GridPoint(C);
+                        const FVector Point=U*Weights.X+V*Weights.Y+W*Weights.Z;
+                        const FVector Normal=((W-U)^(V-U)).GetSafeNormal();
+                        return CellWorld.LocateCell(PanelIndex,Panel.Transform.TransformPosition(Point),
+                            Panel.Transform.TransformVectorNoScale(Normal),Id);
+                    }
+        }
+    }
     return CellWorld.LocateCell(Skin ? *Skin:CellWorld.GetChunks()[*Chunk].Panel, Actor.InverseTransformPosition(Hit.ImpactPoint),
         Actor.InverseTransformVectorNoScale(Hit.ImpactNormal), Id);
 }
@@ -310,6 +360,21 @@ FERBlockBatchResult AERBlockRoom::ApplyCellBatch(const TMap<FERCellId, float>& D
     EmitGlassBreaks(Batch.BrokenGlassPanes);
     LastUpdateMs = float((FPlatformTime::Seconds() - Start) * 1000); UpdateProfile.TotalMs = LastUpdateMs;
     if (Batch.Destroyed > 0) { ++DamageRevision; RequestSupportCheck(); }
+    if(Batch.Destroyed>0 && GEngine && GAlleysFractureStats.GetValueOnGameThread()!=0)
+    {
+        const auto* Map=Cast<AERProceduralMap>(this);
+        if(Map && Map->LayoutConfig.bAlleyGalleria)
+        {
+            const bool Voronoi=CellWorld.GetPanels().ContainsByPredicate(
+                [](const FERCellPanel& Panel){return Panel.bVoronoi;});
+            const bool Irregular=CellWorld.GetPanels().ContainsByPredicate(
+                [](const FERCellPanel& Panel){return Panel.bIrregularFracture;});
+            GEngine->AddOnScreenDebugMessage(308451,5.f,FColor::Cyan,FString::Printf(
+                TEXT("Alleys %s | %d cells removed | update %.2f ms | mesh %.2f | collision %.2f"),
+                Voronoi ? TEXT("Voronoi 3D"):Irregular ? TEXT("irregular"):TEXT("5 cm"),Batch.Destroyed,LastUpdateMs,
+                UpdateProfile.MeshMs,UpdateProfile.CollisionMs));
+        }
+    }
     return Result;
 }
 
@@ -446,6 +511,12 @@ void AERBlockRoom::CollectCellExplosion(const FVector& Origin, const FERBlockExp
                     if (!((C.Alive[Bit >> 6] >> (Bit & 63)) & 1)) continue;
                     const FERCellId Id{C.Panel, C.X0 + X, Y, C.Z0 + Z};
                     const FVector WorldCenter = Actor.TransformPosition(CellWorld.GetCellCenter(Id));
+                    if(!Profile.SectorForward.IsZero())
+                    {
+                        const FVector Offset=FVector::VectorPlaneProject(WorldCenter-Origin,Profile.SectorUp);
+                        if(!Offset.IsNearlyZero() &&
+                            (Offset.GetSafeNormal()|Profile.SectorForward)<Profile.SectorMinDot)continue;
+                    }
                     const double Distance = FVector::Distance(WorldCenter, Origin);
                     if (Distance >= Profile.OuterRadius || P.bIndestructible ||
                         (GlassBlast.W > 0 && P.bPane && P.Material == EERBlockMaterial::Glass)) continue;
@@ -525,7 +596,9 @@ bool AERBlockRoom::ValidateCells() const
         const int32* Index = CellComponentChunks.Find(Mesh);
         if (!Mesh || !Mesh->IsRegistered() || !Index || *Index != Members[0] || CellMeshes[Members[0]] != Mesh || !Members.Contains(I)) return false;
         if (!Mesh->GetRelativeTransform().Equals(CellWorld.GetPanels()[Chunks[I].Panel].Transform, 1.e-3)) return false;
-        ERCellMesh::BuildFaces(CellWorld, I, Quads); ERCellMesh::BuildBoxes(CellWorld, I, Boxes);
+        ERCellMesh::BuildFaces(CellWorld, I, Quads);
+        Boxes.Reset();
+        if(!P.bIrregularFracture)ERCellMesh::BuildBoxes(CellWorld, I, Boxes);
         if (Quads.Num() != ChunkQuads[I] || Boxes.Num() != ChunkBoxes[I]) return false;
     }
     int32 Grouped = 0;
@@ -537,6 +610,14 @@ bool AERBlockRoom::ValidateCells() const
         Mesh->ProcessMesh([&Triangles](const FDynamicMesh3& M) { Triangles = M.TriangleCount(); });
         // The body holds the chunk boxes after merging across chunk borders.
         const int32 Merged = CellGroupBoxes[Group];
+        if(CellWorld.GetPanels()[Chunks[CellGroupChunks[Group][0]].Panel].bIrregularFracture)
+        {
+            const bool Voronoi=Chunks[CellGroupChunks[Group][0]].Panel>=0 && CellWorld.GetPanels()[Chunks[CellGroupChunks[Group][0]].Panel].bVoronoi;
+            if(Triangles!=(Voronoi ? Expected:2*Expected) || (Merged==0)!=(Triangles==0))return false;
+            if(Triangles && Mesh->GetCollisionEnabled()!=ECollisionEnabled::NoCollision &&
+                !Mesh->GetBodyInstance()->IsValidBodyInstance())return false;
+            continue;
+        }
         if (Triangles != 2 * Expected || Mesh->GetSimpleCollisionShapes().BoxElems.Num() != Merged || Merged > ExpectedBoxes || (Merged == 0) != (ExpectedBoxes == 0)) return false;
         if (ExpectedBoxes && Mesh->GetCollisionEnabled() != ECollisionEnabled::NoCollision && !Mesh->GetBodyInstance()->IsValidBodyInstance()) return false;
     }

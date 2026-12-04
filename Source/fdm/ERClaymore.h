@@ -31,8 +31,8 @@ public:
     UPROPERTY(Config,EditDefaultsOnly) float DamageRadius = 800;
     UPROPERTY(Config,EditDefaultsOnly) float PeakDamage = 300;
     UPROPERTY(Config,EditDefaultsOnly) float ArmorRatio = 1.6f;
-    UPROPERTY(Config,EditDefaultsOnly) float StructuralRadius = 150;
-    UPROPERTY(Config,EditDefaultsOnly) float StructuralDamage = 30;
+    UPROPERTY(Config,EditDefaultsOnly) float StructuralRadius = 200;
+    UPROPERTY(Config,EditDefaultsOnly) float StructuralDamage = 400;
     static bool Placement(class AERCharacter* Character, FHitResult& Hit, FRotator& Rotation, FString* Failure = nullptr);
     static bool Place(class AERCharacter* Character);
     static void RemoveFor(UWorld* World, class AERPlayerState* Owner = nullptr);

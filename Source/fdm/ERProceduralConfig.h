@@ -14,6 +14,12 @@ struct FERProceduralConfig
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0",ClampMax="16")) int32 ExpectedTeamSize=0;
     // Replicated test witness only. Production always samples the seed (zero).
     UPROPERTY() int32 CrossingOverride=0;
+    // One-based selection in the standalone Alleys archive. Zero uses the regular template.
+    UPROPERTY() int32 AlleysArchive=0;
+    UPROPERTY() bool bAlleyReference=false;
+    UPROPERTY() bool bAlleyStreetLayout=false;
+    UPROPERTY() bool bAlleyGraphLayout=false;
+    UPROPERTY() bool bAlleyGalleria=false;
     // Prototype: Rooms connections from the baked PCGEx table. Off keeps the legacy graph.
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="6",ClampMax="10")) int32 RoomCount=8;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="1",ClampMax="3")) int32 Floors=1;

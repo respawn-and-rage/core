@@ -375,6 +375,96 @@ double Fill(TArray<FShop>& Shops,double Open,double Target)
 // runs that merge across, then down: 1 mass, 2 under a raised room, 3 over a shop; open ground and
 // the yards behind shops stay out. The half-turn gives the upper half.
 struct FRun{FVector2D Min,Max;int32 Kind;};
+// A closed lot can give ground back to a junction with a bevel, or project a tapered
+// frontage into a long street. Every piece has the same volume in rendering and collision.
+bool ShapeAlleyLot(FERProceduralLayout& L,const FRun& Run,const TArray<FRect>& Ways,
+    double Height,double AlleyWidth,FRandomStream& Stream,const FTransform& Turn,bool Irregular,bool Pair)
+{
+    const FVector2D Size=Run.Max-Run.Min;
+    if(FMath::Min(Size.X,Size.Y)<240)return false;
+    auto OnWay=[&](FVector2D P)
+    {
+        return Ways.ContainsByPredicate([&](const FRect& R)
+        {return P.X>R.Min.X && P.X<R.Max.X && P.Y>R.Min.Y && P.Y<R.Max.Y;});
+    };
+    auto Box=[&](FVector2D Center,FVector2D Extent,double Yaw)
+    {
+        FERLayoutFixedPiece Piece;
+        Piece.Material=EERBlockMaterial::Brick;
+        Piece.Transform=FTransform(FRotator(0,Yaw,0),FVector(Center,Height*.5),FVector(Extent,Height)/100);
+        L.FixedPieces.Add(Piece);
+        if(Pair){Piece.Transform=Piece.Transform*Turn;L.FixedPieces.Add(Piece);}
+    };
+    auto Footprint=[&](TArray<FVector> Points)
+    {
+        L.InaccessibleGroundPolygons.Add(Points);
+        if(Pair)
+        {
+            for(auto& P:Points)P=Turn.TransformPosition(P);
+            L.InaccessibleGroundPolygons.Add(MoveTemp(Points));
+        }
+    };
+    const int32 First=Stream.RandRange(0,3);
+    for(int32 K=0;K<4;++K)
+    {
+        const int32 Corner=(First+K)%4;
+        const double SX=(Corner&1) ? -1.:1.,SY=(Corner&2) ? -1.:1.;
+        const FVector2D O(SX>0 ? Run.Min.X:Run.Max.X,SY>0 ? Run.Min.Y:Run.Max.Y);
+        auto XY=[&](double X,double Y){return O+FVector2D(SX*X,SY*Y);};
+        const bool OpenX=OnWay(XY(-10,80)),OpenY=OnWay(XY(80,-10));
+        if(!OpenX && !OpenY)continue;
+        // The narrow end of a skewed frontage stays within the guaranteed through-width.
+        const bool AlongX=OpenY && (!OpenX || Size.X>=Size.Y);
+        const double Length=AlongX ? Size.X:Size.Y;
+        const double Depth=AlongX ? Size.Y:Size.X;
+        auto UV=[&](double U,double V){return AlongX ? XY(U,V):XY(V,U);};
+        if(!(OpenX && OpenY) && Length>=750 && OnWay(UV(Length*.5,-12)) && OnWay(UV(Length*.8,-12)))
+        {
+            // Reserve the largest turns for broad straight streets. A single rectangle
+            // must contain the whole approach and leave room on the other side.
+            const bool WideStreet=Irregular && Length>=1500 && Ways.ContainsByPredicate([&](const FRect& Way)
+            {
+                const FBox2D Bounds(Way.Min,Way.Max);
+                return Bounds.IsInside(UV(Length*.10,-750)) && Bounds.IsInside(UV(Length*.90,-12)) &&
+                    Bounds.IsInside(UV(Length*.90,-750)) && Bounds.IsInside(UV(Length*.10,-12));
+            });
+            const double Nose=FMath::Min3(AlleyWidth*(WideStreet ? .62:Irregular ? .34:.25),Length*.12,Depth*.35);
+            // A rotated rectangle buried in the existing mass presents two slanted faces.
+            const double Angle=WideStreet ? Stream.FRandRange(17.f,29.f):Irregular ? Stream.FRandRange(11.f,29.f):15.;
+            const double Lead=Nose/FMath::Tan(FMath::DegreesToRadians(Angle));
+            const FVector2D A=UV(Length*.5-Lead*.5,0),B=UV(Length*.5+Lead*.5,-Nose);
+            const FVector2D End=UV(Length*.5+Lead*.5+Nose*Nose/Lead,0);
+            const FVector2D AB=B-A,BE=End-B;
+            Box((Run.Min+Run.Max)*.5,Size,0);
+            Box((A+End)*.5,{AB.Size(),BE.Size()},FMath::RadiansToDegrees(FMath::Atan2(AB.Y,AB.X)));
+            const FBox Base(FVector(Run.Min,0),FVector(Run.Max,Height));
+            L.InaccessibleGround.Add(Base);
+            if(Pair)L.InaccessibleGround.Add(Base.TransformBy(Turn));
+            Footprint({FVector(A,0),FVector(B,0),FVector(End,0)});
+            return true;
+        }
+        // Cut one exposed corner. Two rectangular cores and the diagonal box exactly
+        // fill the five-sided footprint; the diagonal box overlaps only the cores.
+        const double Cut=FMath::Min3(Irregular ? 950.:550.,Size.X*.45,Size.Y*.45);
+        // Different setbacks on the two streets make the diagonal face follow the lot's
+        // proportions. Keep a continuous masonry core to avoid opening unplanned ways.
+        const bool LongX=(Corner&1)==0;
+        const double DX=Irregular ? FMath::Min(Size.X*.46,Cut*(LongX ? 1.65:.70)):Cut;
+        const double DY=Irregular ? FMath::Min(Size.Y*.46,Cut*(LongX ? .70:1.65)):Cut;
+        Box(XY((Size.X+DX)*.5,Size.Y*.5),{Size.X-DX,Size.Y},0);
+        Box(XY(DX*.5,(Size.Y+DY)*.5),{DX,Size.Y-DY},0);
+        const FVector2D A=XY(DX,0),B=XY(0,DY),Tangent=B-A;
+        const FVector2D Inward(SX*DY,SY*DX);
+        const double Thick=DX*DY/Tangent.Size();
+        Box((A+B+Inward.GetSafeNormal()*Thick)*.5,{Tangent.Size(),Thick},
+            FMath::RadiansToDegrees(FMath::Atan2(Tangent.Y,Tangent.X)));
+        Footprint({FVector(A,0),FVector(XY(Size.X,0),0),FVector(XY(Size.X,Size.Y),0),
+            FVector(XY(0,Size.Y),0),FVector(B,0)});
+        return true;
+    }
+    return false;
+}
+
 TArray<FRun> MassRuns(const TArray<FRect>& Open,const TArray<FRect>& Rooms,const TArray<FShop>& Kept,double HX,double HY)
 {
     TArray<double> Xs{-HX,HX},Ys{-HY,0};
@@ -653,7 +743,18 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
     FERTacticalPlan Plan;FERPlanEmbedding Routes;
     auto Reject=[&](const TCHAR* Why){UE_LOG(LogTemp,Log,TEXT("ER_PLANNED_REJECT template=%s seed=%d try=%d team=%d reason=%s"),*T->TemplateId,C.Seed,PlanTry,Team,Why);return false;};
     const auto Elites=ERPlanArchive::Elites(ERPlanArchive::FamilyFor(Archetype),Team);
-    if(!Elites.IsEmpty())
+    if(C.AlleysArchive)
+    {
+        if(PlanTry || Archetype!=EERMapArchetype::MiddleEasternAlleys || Team!=ERPlanArchive::OfflineAlleyTeamSize ||
+            C.AlleysArchive<1 || C.AlleysArchive>UE_ARRAY_COUNT(ERPlanArchive::OfflineAlleys))return false;
+        const auto& Entry=ERPlanArchive::OfflineAlleys[C.AlleysArchive-1];
+        FERPlanGenome Genome;
+        Genome.GameSeed=Entry.Seed;
+        if(Entry.VantageGene!=INDEX_NONE)Genome.Genes.Emplace(FName(TEXT("AttachVantage")),uint32(Entry.VantageGene));
+        if(!ERTacticalPlan::Decode(Genome,Profile,EERTemplateSymmetry::HalfTurn,Plan))return Reject(TEXT("offline archive"));
+        Plan.Seed=C.Seed;
+    }
+    else if(!Elites.IsEmpty())
     {
         // A forced elite (the Archive test) gets no second try.
         if(T->PlannedElite!=INDEX_NONE && PlanTry>0)return false;
@@ -670,8 +771,11 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
     }
     if(!ERTacticalPlan::Embed(Plan,Routes))return Reject(TEXT("embedding"));
     const FPlannedStyle Style=StyleFor(Archetype);
-    const float Street=R.StreetWidth*Style.WayScale;
-    FPlannedGrid Grid{Plan,Routes,Style,Street,R.AlleyWidth*Style.WayScale,FMath::Max(R.DoorWidth+200.f,420.f)};
+    const bool UpperDistrict=Plan.Nodes.ContainsByPredicate([](const FERPlanNode& N){return N.Level==EERPlanLevel::Upper;});
+    const bool OfflinePreview = C.AlleysArchive == ERPlanArchive::OfflineAlleyPreview;
+    const float Street=C.AlleysArchive ? (UpperDistrict ? (OfflinePreview ? 840.f:800.f):1040.f):R.StreetWidth*Style.WayScale;
+    const float Alley=C.AlleysArchive ? (UpperDistrict ? (OfflinePreview ? 390.f:360.f):500.f):R.AlleyWidth*Style.WayScale;
+    FPlannedGrid Grid{Plan,Routes,Style,Street,Alley,FMath::Max(R.DoorWidth+200.f,420.f)};
 
     // Raised rooms: the block between the two lane nodes they join, one storey up.
     struct FRoom{int32 Node,West,East;FRect Floor;};TArray<FRoom> Rooms;
@@ -795,7 +899,7 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
     }
     if(Failure)return Reject(Failure);
 
-    FERProceduralLayout L;L.LayoutSymmetry=EERTemplateSymmetry::HalfTurn;
+    FERProceduralLayout L;L.LayoutSymmetry=OfflinePreview ? EERTemplateSymmetry::None:EERTemplateSymmetry::HalfTurn;
     L.ArenaSize={HX*2,HY*2,1400};
     L.Corridors.Add({FVector2D(-HX,-HY),FVector2D(HX,HY)});
     const FTransform Turn(FRotator(0,180,0));FRandomStream Random(int32(HashCombine(uint32(C.Seed),0x504c4e44u)));int32 Id=0;
@@ -846,6 +950,8 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
     const auto Open=Grid.Open();
     TArray<FRect> Floors;for(const auto& Room:Rooms)Floors.Add(Room.Floor);
     const FRect Court=Grid.Base(0);
+    FRandomStream LotStream(int32(HashCombine(uint32(C.Seed),0x4c4f5453u)));
+    FRandomStream OtherLotStream(int32(HashCombine(uint32(C.Seed),0x4d415353u)));
     for(const FRun& Run:MassRuns(Open,Floors,Kept,HX,HY))
     {
         const FVector Min(Run.Min,0),Max(Run.Max,0);
@@ -854,6 +960,21 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
         const bool Thin=Style.ThinMass<=0 || FMath::Min(Max.X-Min.X,Max.Y-Min.Y)<=Style.ThinMass;
         const float H=Run.Kind==2 ? Deck:(Run.Kind==1 && Style.MassHeight>0 && Thin ? Style.MassHeight:
             R.StoreyHeight*float(Run.Kind==1 && Style.MassHeight>0 ? Random.RandRange(1,2):Random.RandRange(2,3)));
+        if (OfflinePreview && Run.Kind==1)
+        {
+            // Both sides use their own street fronts, with a solid core even when a lot
+            // has no exposed corner. Building collision follows the fronts on each side.
+            const FRun Other{-Run.Max,-Run.Min,Run.Kind};
+            for (const FRun& Lot : {Run,Other})
+            {
+                auto& Stream=Lot.Min.Y<0 ? LotStream:OtherLotStream;
+                if (ShapeAlleyLot(L,Lot,Open,H,Alley,Stream,Turn,true,false)) continue;
+                Fixed(FVector((Lot.Min+Lot.Max)*.5,H*.5),FVector(Lot.Max-Lot.Min,H),Style.Mass,false);
+                L.InaccessibleGround.Emplace(FVector(Lot.Min,0),FVector(Lot.Max,H));
+            }
+            continue;
+        }
+        if(C.AlleysArchive && Run.Kind==1 && ShapeAlleyLot(L,Run,Open,H,Alley,LotStream,Turn,false,true))continue;
         // A shop keeps the building over it: the mass starts at its ceiling and the floor stays open.
         const float Z0=Run.Kind==3 ? ShopHeight:0.f;
         Fixed(FVector((Min+Max)*.5)+FVector(0,0,(Z0+H)*.5),FVector(Max-Min)+FVector(0,0,H-Z0),Run.Kind==1 ? Style.Mass:EERBlockMaterial::Brick,true);
@@ -870,6 +991,156 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
     Fixed({-HX-20,0,700},{40,HY*2+80,1400},Style.Envelope,true);
     Fixed({0,-HY-20,700},{HX*2,40,1400},Style.Envelope==EERBlockMaterial::Brick ? EERBlockMaterial::Concrete:Style.Envelope,true);
 
+    if(C.AlleysArchive)
+    {
+        FVector2D GradeA=FVector2D::ZeroVector,GradeB=GradeA;
+        float GradeWidth=0;
+        struct FStreetRun { FVector2D A, B; float Width; };
+        TArray<FStreetRun> StreetRuns;
+        for(int32 I=0;I<Plan.Edges.Num();++I)
+        {
+            const auto& Edge=Plan.Edges[I];
+            if((Edge.Kind!=EERPlanEdgeKind::Street && Edge.Kind!=EERPlanEdgeKind::Alley) || Plan.Nodes[Edge.A].Role==EERPlanRole::Base ||
+                Plan.Nodes[Edge.B].Role==EERPlanRole::Base || Plan.MateEdge(I)<I)continue;
+            const auto& Path=Routes.Routes[I];
+            for(int32 First=0;First+1<Path.Num();)
+            {
+                int32 Last=First+1;
+                const FIntPoint Step=Path[Last]-Path[First];
+                while(Last+1<Path.Num() && Path[Last+1]-Path[Last]==Step)++Last;
+                const FVector2D A=Grid.At(Path[First]),B=Grid.At(Path[Last]);
+                First=Last;
+                const float Width=Grid.Width(Edge.Kind);
+                if (OfflinePreview && Width >= 800 && FVector2D::DistSquared(A,B) >= FMath::Square(1650.))
+                    StreetRuns.Add({A,B,Width});
+                if(Width>GradeWidth || (Width==GradeWidth && FVector2D::DistSquared(A,B)>FVector2D::DistSquared(GradeA,GradeB)))
+                {GradeA=A;GradeB=B;GradeWidth=Width;}
+            }
+        }
+        if(GradeWidth<=0)return Reject(TEXT("no open approach for street grade"));
+        const FVector2D Axis=(GradeB-GradeA).GetSafeNormal();
+        const double HalfRun=FVector2D::Distance(GradeA,GradeB)*.5;
+        const FVector2D Middle=(GradeA+GradeB)*.5;
+        L.TerrainCell=50;
+        const int32 HalfColumns=FMath::CeilToInt32((HX+20)/L.TerrainCell),HalfRows=FMath::CeilToInt32((HY+20)/L.TerrainCell);
+        L.TerrainColumns=2*HalfColumns+1;L.TerrainOrigin=FVector2D(-HalfColumns,-HalfRows)*L.TerrainCell;
+        L.TerrainHeights.Init(0,L.TerrainColumns*(2*HalfRows+1));
+        // A flat margin keeps junctions and shop thresholds at the surrounding floor height.
+        auto Height=[&](FVector2D Offset)
+        {
+            const double Along=HalfRun-200.-FMath::Abs(FVector2D::DotProduct(Offset,Axis));
+            const double Across=GradeWidth*.5-45-FMath::Abs(FVector2D::CrossProduct(Offset,Axis));
+            return FMath::Clamp(FMath::Min(Along*.25,Across*(OfflinePreview ? .55 : .36)),0.,OfflinePreview ? 240. : 135.);
+        };
+        // Recess a separate pair of streets. Keeping the approaches apart leaves the
+        // doors, spawn courts and ladder junctions on their own level foundations.
+        StreetRuns.StableSort([](const FStreetRun& A,const FStreetRun& B)
+        {
+            return FVector2D::DistSquared(A.A,A.B)>FVector2D::DistSquared(B.A,B.B);
+        });
+        auto GradeBounds=[](FVector2D A,FVector2D B,double EndInset,double HalfWidth)
+        {
+            const FVector2D Axis=(B-A).GetSafeNormal();
+            const FVector2D Side=FVector2D(FMath::Abs(Axis.Y),FMath::Abs(Axis.X))*HalfWidth;
+            A+=Axis*EndInset;
+            B-=Axis*EndInset;
+            return FBox2D(FVector2D::Min(A,B)-Side,FVector2D::Max(A,B)+Side);
+        };
+        const FBox2D RaisedBounds=GradeBounds(GradeA,GradeB,200,GradeWidth*.5-45);
+        const double RecessEndInset=GradeWidth*.5+25;
+        TOptional<FStreetRun> Lower;
+        for (const FStreetRun& Run : StreetRuns)
+        {
+            const FBox2D Limits=GradeBounds(Run.A,Run.B,RecessEndInset,Run.Width*.5-100);
+            if (!Limits.Intersect(RaisedBounds) &&
+                !Limits.Intersect(FBox2D(-RaisedBounds.Max,-RaisedBounds.Min)) &&
+                !Limits.Intersect(FBox2D(-Limits.Max,-Limits.Min)))
+            {
+                Lower=Run;
+                break;
+            }
+        }
+        if (OfflinePreview && !Lower.IsSet()) return Reject(TEXT("no separate street for recessed grade"));
+        auto Depth=[&](FVector2D P)
+        {
+            if (!Lower.IsSet()) return 0.;
+            const FVector2D Run=Lower->B-Lower->A;
+            const FVector2D Along=Run.GetSafeNormal();
+            const FVector2D Offset=P-(Lower->A+Lower->B)*.5;
+            const double EndClearance=Run.Size()*.5-RecessEndInset-FMath::Abs(Offset|Along);
+            const double SideClearance=Lower->Width*.5-100-FMath::Abs(FVector2D::CrossProduct(Along,Offset));
+            return FMath::Clamp(FMath::Min(EndClearance*.29,SideClearance*.45),0.,185.);
+        };
+        for(int32 J=0;J<L.TerrainHeights.Num();++J)
+        {
+            const FVector2D P=L.TerrainOrigin+FVector2D(J%L.TerrainColumns,J/L.TerrainColumns)*L.TerrainCell;
+            const double Raised=FMath::Max(Height(P-Middle),Height(-P-Middle));
+            L.TerrainHeights[J]=int16(FMath::RoundToInt32(Raised-FMath::Max(Depth(P),Depth(-P))));
+        }
+        L.GradedTerrain=true;
+        if (OfflinePreview)
+        {
+            // Place a walking stair beside the graded street. Its caps cover the local
+            // grade while keeping each riser below the default 30 cm automatic step.
+            constexpr double Tread = 50;
+            constexpr double Width = 140;
+            const FVector2D Side(-Axis.Y, Axis.X);
+            const FVector2D Foot = GradeA + Axis * 200 + Side * 135;
+            const int32 Count = FMath::FloorToInt32(FMath::Min(600., HalfRun - 300.) / Tread);
+            TArray<FVector> Flight{FVector(Foot - Axis * 70, 100)};
+            for (int32 Step = 0; Step < Count; ++Step)
+            {
+                const FVector2D Center = Foot + Axis * ((Step + .5) * Tread);
+                const double Top = (Step + 1) * Tread * .25 + 2;
+                const FVector Size = FMath::Abs(Axis.X) > .5 ? FVector(Tread, Width, Top) : FVector(Width, Tread, Top);
+                Fixed(FVector(Center, Top * .5), Size, EERBlockMaterial::Concrete, true, true);
+                Flight.Emplace(Center, Top + 100);
+            }
+            if (Count > 0)
+            {
+                const FVector2D Exit = Foot + Axis * (Count * Tread + 80);
+                Flight.Emplace(Exit, GroundHeight(L, Exit) + 100);
+                L.StairRoutes.Add(Flight);
+                TArray<FVector> Mate;
+                for (const FVector& Point : Flight) Mate.Add(Turn.TransformPosition(Point));
+                L.StairRoutes.Add(MoveTemp(Mate));
+            }
+        }
+
+    }
+
+    // A cut corner opens a junction to one side. Bring its approaches together toward
+    // that opening, leaving the base courts and the feet of vertical links in place.
+    TArray<FVector2D> Junctions;
+    for(const auto& N:Plan.Nodes)Junctions.Add(Grid.At(N));
+    if(C.AlleysArchive)for(int32 I=0;I<Plan.Nodes.Num();++I)
+    {
+        const auto& N=Plan.Nodes[I];
+        if((!OfflinePreview && N.Mate<=I) || N.Level!=EERPlanLevel::Ground || N.Role==EERPlanRole::Base || N.Role==EERPlanRole::Exit)continue;
+        int32 WaysIn=0;
+        bool Climb=false;
+        for(const auto& Edge:Plan.Edges)if(Edge.A==I || Edge.B==I)
+        {
+            if(Plan.Walkable(Edge))++WaysIn;
+            Climb|=Edge.Kind==EERPlanEdgeKind::Climb;
+        }
+        if(WaysIn<2 || Climb)continue;
+        const double H=Grid.NodeHalf(I);
+        double Nearest=2.5*H+300.;
+        FVector2D Toward=FVector2D::ZeroVector;
+        for(const auto& Lot:L.InaccessibleGroundPolygons)
+        {
+            if(Lot.Num()!=5)continue;
+            const FVector2D Lip((Lot[0]+Lot.Last())*.5);
+            const FVector2D Delta=Lip-Grid.At(N);
+            const double Dist=Delta.Size();
+            if(Dist<Nearest){Nearest=Dist;Toward=Delta.GetSafeNormal();}
+        }
+        Junctions[I]+=Toward*FMath::Min(OfflinePreview ? 340.:220.,H*(OfflinePreview ? .48:.38));
+        if(!OfflinePreview)Junctions[N.Mate]=-Junctions[I];
+    }
+    TOptional<ERLayoutQueries::FLayoutSolids> Frontages;
+    if(OfflinePreview)Frontages.Emplace(L);
     // Shop doors, both halves: street furniture keeps clear of them.
     TArray<FVector> ShopDoors;
     for(const auto& Shop:Kept)if(!Shop.Alcove){const FVector Door(Shop.Point((Shop.U0()+Shop.U1())*.5,Shop.Front),0);ShopDoors.Add(Door);ShopDoors.Add(Turn.TransformPosition(Door));}
@@ -879,7 +1150,7 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
     {
         const auto& E=Plan.Edges[I];const auto& Path=Routes.Routes[I];
         const int32 M=Plan.MateEdge(I);
-        if(Path.Num()<2 || (M!=INDEX_NONE && M<I))continue;
+        if(Path.Num()<2 || (!OfflinePreview && M!=INDEX_NONE && M<I))continue;
         const float W=Grid.Width(E.Kind),Z=E.Kind==EERPlanEdgeKind::Covered ? 112.f:100.f;
         if(E.Kind==EERPlanEdgeKind::Breach)
         {
@@ -899,9 +1170,88 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
             if(J>0 && Path.Num()==2)Points.Emplace((Grid.At(Path[0])+Grid.At(Path[1]))*.5,Z);
             Points.Emplace(Grid.At(Path[J]),Z);
         }
+        if(C.AlleysArchive && (E.Kind==EERPlanEdgeKind::Alley || E.Kind==EERPlanEdgeKind::Street))
+        {
+            TArray<FVector> Rounded;
+            Rounded.Add(Points[0]);
+            for(int32 J=1;J+1<Points.Num();++J)
+            {
+                const FVector In=Points[J]-Points[J-1],Outward=Points[J+1]-Points[J];
+                const FVector U=In.GetSafeNormal(),V=Outward.GetSafeNormal();
+                if(FMath::Abs(U|V)>.01){Rounded.Add(Points[J]);continue;}
+                const double Reach=FMath::Min3(double(W)*.55,In.Size()*.37,Outward.Size()*.37);
+                Rounded.Add(Points[J]-U*Reach);
+                Rounded.Add(Points[J]+(V-U)*Reach*.25);
+                Rounded.Add(Points[J]+V*Reach);
+            }
+            Rounded.Add(Points.Last());
+            Points=MoveTemp(Rounded);
+        }
+        if(C.AlleysArchive)
+        {
+            // Leave the straight frontage before the square. A fixed outer point on
+            // each approach keeps doors and the through-width along the street intact.
+            const int32 FirstNode=FVector2D(Points[0]).Equals(Grid.At(Plan.Nodes[E.A]),1) ? E.A:E.B;
+            const int32 LastNode=FirstNode==E.A ? E.B:E.A;
+            const FVector OldFirst=Points[0],OldLast=Points.Last();
+            if(!Junctions[FirstNode].Equals(FVector2D(OldFirst),1))
+            {
+                const FVector Leg=Points[1]-OldFirst;
+                Points.Insert(OldFirst+Leg.GetSafeNormal()*FMath::Min(600.,Leg.Size()*.36),1);
+                Points[0]=FVector(Junctions[FirstNode],Z);
+            }
+            if(!Junctions[LastNode].Equals(FVector2D(OldLast),1))
+            {
+                const FVector Leg=Points[Points.Num()-2]-OldLast;
+                Points.Insert(OldLast+Leg.GetSafeNormal()*FMath::Min(600.,Leg.Size()*.36),Points.Num()-1);
+                Points.Last()=FVector(Junctions[LastNode],Z);
+            }
+        }
         const bool FromBase=Plan.Nodes[E.A].Role==EERPlanRole::Base || Plan.Nodes[E.B].Role==EERPlanRole::Base;
-        const int32 Index=Route(Points,E.Kind==EERPlanEdgeKind::Covered ? &L.TownInteriorRoutes:(FromBase ? nullptr:&L.TownStreetRoutes));
-        L.PlanEdgeRoutes[I]=Index;if(M!=INDEX_NONE)L.PlanEdgeRoutes[M]=Index+1;
+        if (OfflinePreview && !FromBase && E.Kind!=EERPlanEdgeKind::Covered)
+        {
+            // Follow the open cross-section of each frontage. Leave the graded spans
+            // and stair approaches on their authored axes.
+            TArray<FVector> StreetLine{Points[0]};
+            for(int32 J=1;J<Points.Num();++J)
+            {
+                const FVector A=Points[J-1],B=Points[J];
+                const FVector Mid=(A+B)*.5;
+                const FVector Side=FVector::CrossProduct(FVector::UpVector,B-A).GetSafeNormal();
+                if(FVector::Dist2D(A,B)>=950 && FMath::Abs(GroundHeight(L,FVector2D(Mid)))<1)
+                {
+                    auto Clearance=[&](const FVector& Direction)
+                    {
+                        double Distance=0;
+                        for(double D=50;D<=W*.75;D+=50)
+                        {
+                            if(!Frontages->PawnClear(Mid,Mid+Direction*D))break;
+                            Distance=D;
+                        }
+                        return Distance;
+                    };
+                    const double Offset=FMath::Clamp((Clearance(Side)-Clearance(-Side))*.5,-165.,165.);
+                    const FVector Bend=Mid+Side*Offset;
+                    if(FMath::Abs(Offset)>=50 && Frontages->PawnClear(A,Bend) && Frontages->PawnClear(Bend,B))
+                        StreetLine.Add(Bend);
+                }
+                StreetLine.Add(B);
+            }
+            Points=MoveTemp(StreetLine);
+        }
+
+        auto* Family=E.Kind==EERPlanEdgeKind::Covered ? &L.TownInteriorRoutes:(FromBase ? nullptr:&L.TownStreetRoutes);
+        if (OfflinePreview)
+        {
+            L.PlanEdgeRoutes[I]=L.RoomAccessRoutes.Add(Points);
+            if(Family)Family->Add(Points);
+            if(M!=INDEX_NONE && M<I)continue; // Roofs and furnishings still use the original paired kits.
+        }
+        else
+        {
+            const int32 Index=Route(Points,Family);
+            L.PlanEdgeRoutes[I]=Index;if(M!=INDEX_NONE)L.PlanEdgeRoutes[M]=Index+1;
+        }
         for(int32 J=1;J<Path.Num();++J)
         {
             const FVector2D A=Grid.At(Path[J-1]),B=Grid.At(Path[J]),Mid=(A+B)*.5;
@@ -914,7 +1264,7 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
                 Fixed(FVector(Mid,R.StoreyHeight+10),Yaw==0 ? FVector(Run+W,W,20):FVector(W,Run+W,20),EERBlockMaterial::Concrete,M!=I,true);
                 Space(Mid,FVector2D(Run*.5-W*.5-20,W*.5-15),Yaw,Random.RandRange(0,1) ? EERInteriorKind::Shop:EERInteriorKind::Home,1|4,R.StoreyHeight-10,Doors);
             }
-            else if(E.Kind==EERPlanEdgeKind::Street)Space(Mid,FVector2D(Run*.5-W*.5-40,W*.5-10),Yaw,EERInteriorKind::Street,1|4,400,Doors);
+            else if(E.Kind==EERPlanEdgeKind::Street && !(C.AlleysArchive && FMath::Abs(GroundHeight(L,Mid))>1))Space(Mid,FVector2D(Run*.5-W*.5-40,W*.5-10),Yaw,EERInteriorKind::Street,1|4,400,Doors);
         }
         L.FeatureNames.AddUnique(E.Kind==EERPlanEdgeKind::Covered ? TEXT("Planned.Covered"):(E.Kind==EERPlanEdgeKind::Alley ? TEXT("Planned.Alley"):TEXT("Planned.Street")));
     }
@@ -924,7 +1274,15 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
         const auto& N=Plan.Nodes[I];
         if(N.Level!=EERPlanLevel::Ground || (N.Team!=0 && !(N.Team==INDEX_NONE && N.Mate>=I)))continue;
         const FVector2D P=Grid.At(N);const float H=Grid.NodeHalf(I);const bool Pair=N.Mate!=I;
-        if(N.Role==EERPlanRole::Choke){Fixed(FVector(P,R.StoreyHeight-20),FVector(H*2,H*2,40),EERBlockMaterial::Brick,Pair);L.FeatureNames.AddUnique(TEXT("Planned.Choke"));}
+        if(N.Role==EERPlanRole::Choke)
+        {
+            // A climb meets the edge of this square at storey height. Its doorway
+            // already marks the choke; a second lintel would roof over the ladder.
+            const bool HasClimb=Plan.Edges.ContainsByPredicate([&](const FERPlanEdge& E)
+                {return E.Kind==EERPlanEdgeKind::Climb && (E.A==I || E.B==I);});
+            if(!HasClimb)Fixed(FVector(P,R.StoreyHeight-20),FVector(H*2,H*2,40),EERBlockMaterial::Brick,Pair);
+            L.FeatureNames.AddUnique(TEXT("Planned.Choke"));
+        }
         if(N.Role==EERPlanRole::Mid)
         {
             Space(P,FVector2D(H-40),0,EERInteriorKind::Court,0,400,{FVector(P+FVector2D(H,0),0),FVector(P-FVector2D(H,0),0),FVector(P+FVector2D(0,H),0),FVector(P-FVector2D(0,H),0)});
@@ -943,7 +1301,7 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
     for(int32 I=0;I<Plan.Nodes.Num();++I)
     {
         const auto& N=Plan.Nodes[I];if(N.Level!=EERPlanLevel::Ground)continue;
-        L.PlanNodePositions[I]=FVector(Grid.At(N),100);
+        L.PlanNodePositions[I]=FVector(Junctions[I],100);
         const FRect Owned=N.Role==EERPlanRole::Base ? Grid.Base(N.Team):FRect{Grid.At(N)-FVector2D(Grid.NodeHalf(I)),Grid.At(N)+FVector2D(Grid.NodeHalf(I))};
         L.PlanNodeAreas[I]=FBox(FVector(Owned.Min,0),FVector(Owned.Max,250));
     }
@@ -1059,10 +1417,29 @@ bool ERProcedural::BuildPlannedTry(const FERProceduralConfig& C,int32 PlanTry,FE
     {
         const int32 From=Parent[At];
         const int32 Edge=Plan.Edges.IndexOfByPredicate([&](const FERPlanEdge& E){return Plan.Walkable(E) && Plan.OnGround(E) && ((E.A==From && E.B==At) || (E.B==From && E.A==At));});
+        if(C.AlleysArchive)
+        {
+            const auto& Way=L.RoomAccessRoutes[L.PlanEdgeRoutes[Edge]];
+            const bool Forward=FVector2D(Way[0]).Equals(Junctions[At],1);
+            for(int32 J=0;J<Way.Num();++J)
+            {
+                const FVector P=Forward ? Way[J]:Way[Way.Num()-1-J];
+                if(Patrol.IsEmpty() || !FVector2D(Patrol.Last()).Equals(FVector2D(P),1))Patrol.Emplace(P.X,P.Y,100);
+            }
+            continue;
+        }
         TArray<FIntPoint> Path=Routes.Routes[Edge];if(Plan.Edges[Edge].A!=At)Algo::Reverse(Path);
         for(const auto& P:Path)if(Patrol.IsEmpty() || FVector2D(Patrol.Last())!=Grid.At(P))Patrol.Emplace(Grid.At(P),100);
     }
     Algo::Reverse(Patrol);
+    if(C.AlleysArchive)
+    {
+        DrapeRoute(L,Patrol,100);
+        // Shop connectors begin at the street centre, even when their doors are level.
+        for(auto* Paths:{&L.RoomAccessRoutes,&L.TownStreetRoutes,&L.TownInteriorRoutes})
+            for(auto& Path:*Paths)if(!Path.IsEmpty() && Path[0].Z<Deck)
+                DrapeRoute(L,Path,Path[0].Z);
+    }
     // Town reads the patrol as a closed loop: walk back the same way so the loop closes on itself.
     {TArray<FVector> Back=Patrol;Back.Pop();Algo::Reverse(Back);Patrol.Append(Back);}
     L.Routes={Exit,Patrol,L.RoomAccessRoutes[L.RoomAccessRoutes.Num()-3]};

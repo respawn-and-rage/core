@@ -1,13 +1,47 @@
 #include "ERCellMesher.h"
+#include "ERCellVoronoi.h"
 
 void ERCellMesh::BuildFaces(const FERCellWorld& World, int32 ChunkIndex, TArray<FQuad>& Quads,bool FracturesOnly)
 {
     Quads.Reset();
     const auto& C = World.GetChunks()[ChunkIndex];
     const auto& P = World.GetPanels()[C.Panel];
+    if(P.bVoronoi){ERCellVoronoi::Build(World,ChunkIndex,Quads);return;}
     if (C.AliveCount == 0) return;
     const FIntVector Ext(C.SX, P.Dims.Y, C.SZ);
     auto Alive = [&](const FIntVector& L) { return World.IsAlive(C.Panel, C.X0 + L.X, L.Y, C.Z0 + L.Z); };
+    // Only split faces touching a displaced corner. Intact stretches keep their
+    // merged faces. Pin chunk seams so a neighbor can rebuild independently.
+    TMap<FIntVector,FVector3f> Corners;
+    if(P.bIrregularFracture && C.AliveCount<Ext.X*Ext.Y*Ext.Z)
+    {
+        for(int32 X=0;X<Ext.X;++X)
+            for(int32 Y=0;Y<Ext.Y;++Y)
+                for(int32 Z=0;Z<Ext.Z;++Z)
+                {
+                    if(Alive({X,Y,Z}))continue;
+                    for(int32 DX=0;DX<=1;++DX)
+                        for(int32 DY=0;DY<=1;++DY)
+                            for(int32 DZ=0;DZ<=1;++DZ)
+                            {
+                                const FIntVector Key(X+DX,Y+DY,Z+DZ);
+                                if(Key.X==0 || Key.X==Ext.X || Corners.Contains(Key))continue;
+                                const FIntVector Grid=Key+FIntVector(C.X0,0,C.Z0);
+                                // A thin board shares its fracture outline on both skins.
+                                FIntVector Seed=Grid;
+                                if(P.Dims.Y==1)Seed.Y=0;
+                                // A broken floor keeps a jagged outline in plan, but the
+                                // upper course cannot project over the lower riser.
+                                if(P.bVerticalFractureEdges)Seed.Z=0;
+                                FRandomStream Random(static_cast<int32>(GetTypeHash(Seed)));
+                                FVector Position(Grid.X,Grid.Y,Grid.Z);
+                                for(int32 Axis=0;Axis<3;++Axis)
+                                    if(Grid[Axis]>0 && Grid[Axis]<P.Dims[Axis])
+                                        Position[Axis]+=Random.FRandRange(-.26f,.26f);
+                                Corners.Add(Key,FVector3f(Position*P.Cell));
+                            }
+                }
+    }
     TArray<uint8> Mask;
     for (int32 Axis = 0; Axis < 3; ++Axis)
     {
@@ -23,7 +57,20 @@ void ERCellMesh::BuildFaces(const FERCellWorld& World, int32 ChunkIndex, TArray<
                         FIntVector L; L[Axis] = D; L[U] = A; L[V] = B;
                         FIntVector N = L; N[Axis] += Sign;
                         const bool bFace = Alive(L) && !Alive(N) && (!FracturesOnly || World.WasInitiallyAlive({C.Panel,C.X0+N.X,N.Y,C.Z0+N.Z}));
-                        Mask[A + Ext[U] * B] = bFace; bAny |= bFace;
+                        uint8 Face=bFace ? 1:0;
+                        if(bFace && !Corners.IsEmpty())
+                        {
+                            FIntVector Key=L;
+                            if(Sign>0)++Key[Axis];
+                            for(int32 DU=0;DU<=1;++DU)
+                                for(int32 DV=0;DV<=1;++DV)
+                                {
+                                    Key[U]=A+DU;
+                                    Key[V]=B+DV;
+                                    if(Corners.Contains(Key))Face=2;
+                                }
+                        }
+                        Mask[A + Ext[U] * B] = Face; bAny |= bFace;
                     }
                 if (!bAny) continue;
                 for (int32 B = 0; B < Ext[V]; ++B)
@@ -31,17 +78,21 @@ void ERCellMesh::BuildFaces(const FERCellWorld& World, int32 ChunkIndex, TArray<
                     {
                         if (!Mask[A + Ext[U] * B]) continue;
                         int32 A1 = A + 1;
-                        while (A1 < Ext[U] && Mask[A1 + Ext[U] * B]) ++A1;
+                        const bool Merge=Mask[A + Ext[U]*B]==1;
+                        while (Merge && A1 < Ext[U] && Mask[A1 + Ext[U] * B]==1) ++A1;
                         int32 B1 = B + 1;
-                        for (; B1 < Ext[V]; ++B1)
+                        for (; Merge && B1 < Ext[V]; ++B1)
                         {
                             bool bRow = true;
-                            for (int32 K = A; K < A1 && bRow; ++K) bRow = Mask[K + Ext[U] * B1] != 0;
+                            for (int32 K = A; K < A1 && bRow; ++K) bRow = Mask[K + Ext[U] * B1] == 1;
                             if (!bRow) break;
                         }
                         for (int32 Y = B; Y < B1; ++Y) for (int32 X = A; X < A1; ++X) Mask[X + Ext[U] * Y] = 0;
                         auto Corner = [&](int32 CU, int32 CV)
                         {
+                            FIntVector Key;
+                            Key[Axis]=D+(Sign>0 ? 1:0);Key[U]=CU;Key[V]=CV;
+                            if(const auto* Moved=Corners.Find(Key))return *Moved;
                             FVector Cell; Cell[Axis] = D + (Sign > 0 ? 1 : 0); Cell[U] = CU; Cell[V] = CV;
                             Cell.X += C.X0; Cell.Z += C.Z0;
                             return FVector3f(Cell * P.Cell);
@@ -52,6 +103,7 @@ void ERCellMesh::BuildFaces(const FERCellWorld& World, int32 ChunkIndex, TArray<
                         // Unreal front faces wind clockwise seen from the normal side:
                         // (c1-c0) x (c2-c0) points away from it, as in FRectangleMeshGenerator.
                         if (FVector3f::DotProduct((Q.Corner[1] - Q.Corner[0]) ^ (Q.Corner[2] - Q.Corner[0]), Q.Normal) > 0) Swap(Q.Corner[1], Q.Corner[3]);
+                        if(!Merge)Q.Normal=((Q.Corner[3]-Q.Corner[1])^(Q.Corner[2]-Q.Corner[0])).GetSafeNormal();
                     }
             }
     }

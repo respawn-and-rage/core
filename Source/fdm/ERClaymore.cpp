@@ -214,8 +214,17 @@ void AERClaymore::Detonate()
         UGameplayStatics::ApplyPointDamage(T,Damage,Direction,H,Controller,this,UDamageType::StaticClass());
     }
     MulticastDetonation(BlastEffect);
-    // Dedicated structural profile; front-biased origin, no HE profile inheritance.
-    if(State==EERClaymoreState::Triggered)AERBlockRoom::ApplyWorldExplosion(GetWorld(),GetActorLocation()+GetActorForwardVector()*StructuralRadius,FERBlockExplosionProfile::Linear(StructuralRadius,StructuralDamage),this);
+    if(State==EERClaymoreState::Triggered)
+    {
+        FERBlockExplosionProfile Structure;
+        Structure.BaseDamage=StructuralDamage;
+        Structure.OuterRadius=StructuralRadius;
+        Structure.InnerRadius=FMath::Min(Structure.InnerRadius,Structure.OuterRadius);
+        Structure.SectorForward=GetActorForwardVector();
+        Structure.SectorUp=GetActorUpVector();
+        Structure.SectorMinDot=FMath::Cos(FMath::DegreesToRadians(ConeHalfAngle));
+        AERBlockRoom::ApplyWorldExplosion(GetWorld(),GetActorLocation()+Structure.SectorUp*10.,Structure,this);
+    }
     Terminate();
 }
 float AERClaymore::TakeDamage(float Amount,const FDamageEvent& Event,AController*,AActor* Causer)

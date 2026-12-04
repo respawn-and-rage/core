@@ -7,6 +7,7 @@ namespace ERProcedural
 {
 double PlayableAreaM2(const FERProceduralLayout& L)
 {
+    if(L.DistrictFootprintM2>0)return L.DistrictFootprintM2;
     if(!L.FlatGroundQuads.IsEmpty())
     {
         double TwiceArea=0;

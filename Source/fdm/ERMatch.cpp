@@ -11,6 +11,7 @@
 #include "ERLobbyProbe.h"
 #include "ERCapacityProbe.h"
 #include "ERMapCatalog.h"
+#include "ERPlanArchive.h"
 #include "EROutdoorBackdrop.h"
 #include "ERDepotNight.h"
 #include "ERRecon.h"
@@ -179,6 +180,45 @@ void AERGameMode::InitGame(const FString& MapName, const FString& Options, FStri
             if(GetNetMode() != NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("ERIndustrialMapProbe")))
                 It->LayoutConfig.CrossingOverride=UGameplayStatics::GetIntOption(Options,TEXT("MapCrossing"),0);
 #endif
+            if (GetNetMode() == NM_Standalone && MapName.EndsWith(TEXT("L_MiddleEasternAlleys")))
+            {
+                const int32 Slot = UGameplayStatics::GetIntOption(Options, TEXT("AlleysArchive"), 0);
+                if (UGameplayStatics::GetIntOption(Options,TEXT("AlleysGalleria"),0)!=0)
+                {
+                    It->LayoutConfig.bAlleyGalleria=true;
+                    It->LayoutConfig.ExpectedTeamSize=3;
+                    It->LayoutConfig.Seed=308;
+                    It->bSelectMapCandidates=false;
+                }
+                else if (UGameplayStatics::GetIntOption(Options,TEXT("AlleysGraphLayout"),0)!=0)
+                {
+                    It->LayoutConfig.bAlleyGraphLayout=true;
+                    It->LayoutConfig.ExpectedTeamSize=4;
+                    It->LayoutConfig.Seed=308;
+                    It->bSelectMapCandidates=false;
+                }
+                else if (UGameplayStatics::GetIntOption(Options,TEXT("AlleysStreetLayout"),0)!=0)
+                {
+                    It->LayoutConfig.bAlleyStreetLayout=true;
+                    It->LayoutConfig.ExpectedTeamSize=4;
+                    It->LayoutConfig.Seed=308;
+                    It->bSelectMapCandidates=false;
+                }
+                else if (UGameplayStatics::HasOption(Options,TEXT("AlleysReference")))
+                {
+                    It->LayoutConfig.bAlleyReference=true;
+                    It->LayoutConfig.ExpectedTeamSize=4;
+                    It->LayoutConfig.Seed=1;
+                    It->bSelectMapCandidates=false;
+                }
+                else if (Slot >= 1 && Slot <= UE_ARRAY_COUNT(ERPlanArchive::OfflineAlleys))
+                {
+                    It->LayoutConfig.AlleysArchive = Slot;
+                    It->LayoutConfig.ExpectedTeamSize = ERPlanArchive::OfflineAlleyTeamSize;
+                    It->LayoutConfig.Seed = ERPlanArchive::OfflineAlleys[Slot-1].Seed;
+                    It->bSelectMapCandidates = false;
+                }
+            }
             It->LayoutConfig.Floors=UGameplayStatics::GetIntOption(Options,TEXT("MapFloors"),It->LayoutConfig.Floors);
             It->LayoutConfig.RoomCount=UGameplayStatics::GetIntOption(Options,TEXT("MapRooms"),It->LayoutConfig.RoomCount);
             It->LayoutConfig.AdditionalMaterials=UGameplayStatics::GetIntOption(Options,TEXT("MapMaterials"),It->LayoutConfig.AdditionalMaterials)!=0;
@@ -639,7 +679,8 @@ void AERGameMode::ResetRound(bool AllowMapTravel)
             for(const auto& Bot:TestBots)if(IsValid(Bot.Get()) && Bot->TrainingStart)
             {Bot->TrainingStart->Destroy();Bot->TrainingStart=nullptr;}
             const int32 Previous=It->LayoutConfig.Seed;
-            It->LayoutConfig.Seed=ERServer::Get(GetWorld(),"Map.FixedSeed")>0?int32(ERServer::Get(GetWorld(),"Map.Seed")):int32(HashCombine(uint32(Previous),It->GetMapEpoch()+7919u));
+            if (!It->LayoutConfig.AlleysArchive && !It->LayoutConfig.bAlleyReference && !It->LayoutConfig.bAlleyStreetLayout && !It->LayoutConfig.bAlleyGraphLayout && !It->LayoutConfig.bAlleyGalleria)
+                It->LayoutConfig.Seed=ERServer::Get(GetWorld(),"Map.FixedSeed")>0?int32(ERServer::Get(GetWorld(),"Map.Seed")):int32(HashCombine(uint32(Previous),It->GetMapEpoch()+7919u));
             if(!It->Regenerate()){It->LayoutConfig.Seed=Previous;It->Regenerate();}
         }
     for(TActorIterator<AController> It(GetWorld());It;++It)

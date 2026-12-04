@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alleys · Fratture della muratura</title>
+<style>
+body{margin:0;background:#18212b;color:#f1ede3;font:17px system-ui}main{max-width:1080px;margin:auto;padding:24px}h1{font-size:28px}button,select{font:inherit;padding:9px 14px;border:1px solid #657381;border-radius:7px;color:inherit;background:#253342}button,select,label{cursor:pointer}nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}canvas{width:100%;touch-action:none;cursor:grab}p,output{color:#c4d2df}button:hover{background:#415367}
+</style>
+<main>
+<h1>Soletta in mattoni · 120 × 80 × 15 cm</h1>
+<nav><select aria-label="Geometria"></select><button id="hole">Foro di confronto</button><button id="reset">Soletta integra</button><label><input type="checkbox" id="edges"> Mostra celle</label></nav>
+<p>Trascina per ruotare. Tocca una cella per rimuoverla. Le superfici di frattura sono arancioni.</p>
+<canvas width="960" height="600"></canvas>
+<output></output>
+</main>
+<script>
+const models=/*MODELS*/;
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+const select=document.querySelector('select'),edges=document.querySelector('#edges');
+for(const name of Object.keys(models)) select.add(new Option(name,name));
+select.selectedIndex=2;
+let removed=new Set(),yaw=.22,pitch=.95,drag;
+const ids=new Int32Array(canvas.width*canvas.height);
+function render(){
+ const cells=models[select.value],w=canvas.width,h=canvas.height;
+ const image=ctx.createImageData(w,h),depth=new Float32Array(w*h).fill(-Infinity);
+ ids.fill(-1);
+ function project([x,y,z]){
+  x-=60;y-=40;z-=7.5;
+  const a=x*Math.cos(yaw)+y*Math.sin(yaw),b=y*Math.cos(yaw)-x*Math.sin(yaw);
+  return [w/2+4*a,h/2-4*(b*Math.sin(pitch)+z*Math.cos(pitch)),z*Math.sin(pitch)-b*Math.cos(pitch)];
+ }
+ let cuts=0;
+ cells.forEach(([,faces],id)=>{
+  if(removed.has(id))return;
+  for(const [face,neighbor] of faces){
+   if(neighbor>=0&&!removed.has(neighbor))continue;
+   const points=face.map(project),base=neighbor<0?[222,207,178]:[245,167,93];
+   if(neighbor>=0)cuts+=face.length-2;
+   for(let k=1;k<points.length-1;k++){
+    const [a,b,c]=[points[0],points[k],points[k+1]];
+    const dx=b[0]-a[0],dy=b[1]-a[1],ex=c[0]-a[0],ey=c[1]-a[1];
+    const det=dx*ey-dy*ex;
+    if(det>=-1e-8)continue;
+    const dz=(b[2]-a[2])*4,ez=(c[2]-a[2])*4;
+    const nx=dy*ez-dz*ey,ny=dz*ex-dx*ez;
+    const light=.55+.45*(.32*nx+.43*ny-.84*det)/Math.hypot(nx,ny,det);
+    for(let y=Math.max(0,Math.floor(Math.min(a[1],b[1],c[1])));y<=Math.min(h-1,Math.max(a[1],b[1],c[1]));y++)
+     for(let x=Math.max(0,Math.floor(Math.min(a[0],b[0],c[0])));x<=Math.min(w-1,Math.max(a[0],b[0],c[0]));x++){
+      const u=((x-a[0])*ey-(y-a[1])*ex)/det,v=(dx*(y-a[1])-dy*(x-a[0]))/det;
+      if(Math.min(u,v,1-u-v)<-1e-8)continue;
+      const z=a[2]+u*(b[2]-a[2])+v*(c[2]-a[2]),i=y*w+x;
+      if(z<=depth[i])continue;
+      depth[i]=z;ids[i]=id;
+      for(let j=0;j<3;j++)image.data[i*4+j]=base[j]*light;
+      image.data[i*4+3]=255;
+     }
+   }
+  }
+ });
+ if(edges.checked)for(let i=w;i<ids.length;i++)
+  if(ids[i]>=0&&(ids[i]!==ids[i-1]||ids[i]!==ids[i-w]))image.data.set([69,55,46,255],4*i);
+ ctx.putImageData(image,0,0);
+ document.querySelector('output').textContent=cells.length+' celle · '+removed.size+' rimosse · '+cuts+' triangoli sulle fratture';
+}
+function sample(){
+ removed.clear();
+ models[select.value].forEach(([[x,y,z]],i)=>{
+  if(((x-60)/22)**2+((y-40)/18)**2+((z-7.5)/30)**2<1)removed.add(i);
+ });
+ render();
+}
+select.onchange=sample;edges.onchange=render;
+document.querySelector('#hole').onclick=sample;
+document.querySelector('#reset').onclick=()=>{removed.clear();render()};
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};
+canvas.onpointermove=e=>{
+ if(!drag)return;
+ yaw=drag[2]+(e.clientX-drag[0])*.009;
+ pitch=drag[3]+(e.clientY-drag[1])*.009;
+ render();
+};
+canvas.onpointerup=e=>{
+ if(!drag)return;
+ if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4){
+  const rect=canvas.getBoundingClientRect();
+  const id=ids[Math.floor((e.clientY-rect.top)*canvas.height/rect.height)*canvas.width+Math.floor((e.clientX-rect.left)*canvas.width/rect.width)];
+  if(id>=0)removed.add(id);
+ }
+ drag=null;render();
+};
+canvas.onpointercancel=()=>{drag=null};
+sample();
+</script>
+</html>

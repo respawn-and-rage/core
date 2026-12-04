@@ -85,6 +85,7 @@ struct FERRoomsNode
 struct FERRoomsLink { int32 A=0,B=0; FVector Start,End; float Width=360,Height=340,Cut=55; };
 struct FERRoomsScreen { FTransform Frame; FVector Size; int32 Link=INDEX_NONE,Room=INDEX_NONE; };
 // Solid prism behind a visible quad. Front normal points into the room.
+struct FERReferenceFace { FVector2f UV[3]; int32 Material=0; };
 struct FERRoomsFace { FVector A,B,C,D; class UMaterialInterface* Surface=nullptr; bool Roof=false; bool CorridorFloor=false; };
 struct FERLayoutCover
 {
@@ -192,6 +193,7 @@ struct FERProceduralLayout
     TArray<FBox> TownBuildings,TownCourts;
     // Initial inaccessible footprints, including closed lots and perimeter
     // recesses. Their clipped XY union is excluded from primary playable area.
+    double DistrictFootprintM2=0; // Union of both levels, including breakable decks.
     TArray<FBox> InaccessibleGround;
     TArray<TArray<FVector>> InaccessibleGroundPolygons,TownFootprints;
     TArray<TArray<FVector>> TownStreetRoutes,TownInteriorRoutes;
@@ -302,6 +304,7 @@ struct FERProceduralLayout
     TArray<FERRoomsLink> RoomLinks;
     TArray<FERRoomsScreen> RoomScreens;
     TArray<FERRoomsFace> RoomShell;
+    TArray<FERReferenceFace> ReferenceFinish;
     TArray<FVector> RoomLightPoints;
     FVector Spawn = FVector::ZeroVector;
 };
@@ -346,6 +349,7 @@ namespace ERProcedural
     // bend every walk, so they shrink until bases sit a comparable walk apart, not a comparable area.
     inline float AreaDensity(EERMapArchetype Archetype)
     {
+        if(Archetype==EERMapArchetype::MiddleEasternAlleys)return .65f;
         return (Archetype==EERMapArchetype::UrbanTown || Archetype==EERMapArchetype::Ruins) ? .7f:1.f;
     }
     // Never below the 1v1 budget: every template keeps its smallest valid plan.

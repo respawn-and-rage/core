@@ -52,6 +52,8 @@ public:
     TArray<FName> RoundMapHistory;
     int32 MapChoice = 0;
     int32 OfflineCrossingChoice = 0;
+    int32 OfflineMapSize = 0;
+    int32 GetOfflineMapSize() const;
     int32 OfflineSkyChoice = 0;
     int32 PlayerTeam = 0;
     int32 AlphaBots = 0;

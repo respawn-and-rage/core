@@ -1,0 +1,750 @@
+{
+  "schema_version": 2,
+  "sample_spacing_m": 0.61,
+  "method": {
+    "width": "bounded axial cross-section at eye height (median)",
+    "exposure": "fraction of contact endpoints with overhead geometry within 5 m",
+    "notes": "Surface regions are elevation bands. Edges describe sampled contacts. Room identity, plazas, doorways and stair types need manual confirmation."
+  },
+  "nodes": [
+    {
+      "id": 1,
+      "elevation_m": -4.88,
+      "sampled_area_m2": 62.1,
+      "ceiling_within_5m_ratio": 0.93,
+      "space_hint": "covered_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 2,
+      "elevation_m": -3.25,
+      "sampled_area_m2": 624.3,
+      "ceiling_within_5m_ratio": 0.49,
+      "space_hint": "mixed_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 3,
+      "elevation_m": -3.2,
+      "sampled_area_m2": 36.4,
+      "ceiling_within_5m_ratio": 0.01,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 4,
+      "elevation_m": -1.6,
+      "sampled_area_m2": 47.6,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 5,
+      "elevation_m": -1.55,
+      "sampled_area_m2": 45.3,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 6,
+      "elevation_m": -1.6,
+      "sampled_area_m2": 37.2,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 7,
+      "elevation_m": -1.6,
+      "sampled_area_m2": 36.8,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 8,
+      "elevation_m": -2.0,
+      "sampled_area_m2": 23.0,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 9,
+      "elevation_m": -1.83,
+      "sampled_area_m2": 9.7,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 10,
+      "elevation_m": 0.0,
+      "sampled_area_m2": 1715.7,
+      "ceiling_within_5m_ratio": 0.07,
+      "space_hint": "open_area",
+      "plaza_candidate": true
+    },
+    {
+      "id": 11,
+      "elevation_m": 0.0,
+      "sampled_area_m2": 491.6,
+      "ceiling_within_5m_ratio": 0.04,
+      "space_hint": "open_area",
+      "plaza_candidate": true
+    },
+    {
+      "id": 12,
+      "elevation_m": 0.0,
+      "sampled_area_m2": 266.8,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": true
+    },
+    {
+      "id": 13,
+      "elevation_m": 0.0,
+      "sampled_area_m2": 10.4,
+      "ceiling_within_5m_ratio": 0.54,
+      "space_hint": "mixed_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 14,
+      "elevation_m": 0.81,
+      "sampled_area_m2": 282.4,
+      "ceiling_within_5m_ratio": 0.79,
+      "space_hint": "covered_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 15,
+      "elevation_m": 0.81,
+      "sampled_area_m2": 122.3,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": true
+    },
+    {
+      "id": 16,
+      "elevation_m": 1.63,
+      "sampled_area_m2": 81.0,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": true
+    },
+    {
+      "id": 17,
+      "elevation_m": 1.6,
+      "sampled_area_m2": 59.8,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 18,
+      "elevation_m": 1.61,
+      "sampled_area_m2": 53.1,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": true
+    },
+    {
+      "id": 19,
+      "elevation_m": 1.62,
+      "sampled_area_m2": 40.9,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 20,
+      "elevation_m": 1.14,
+      "sampled_area_m2": 40.9,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 21,
+      "elevation_m": 1.63,
+      "sampled_area_m2": 11.1,
+      "ceiling_within_5m_ratio": 0.0,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 22,
+      "elevation_m": 3.25,
+      "sampled_area_m2": 668.9,
+      "ceiling_within_5m_ratio": 0.02,
+      "space_hint": "open_area",
+      "plaza_candidate": false
+    },
+    {
+      "id": 23,
+      "elevation_m": 2.44,
+      "sampled_area_m2": 450.0,
+      "ceiling_within_5m_ratio": 0.01,
+      "space_hint": "open_area",
+      "plaza_candidate": true
+    }
+  ],
+  "edges": [
+    {
+      "from": 1,
+      "to": 3,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 8.13,
+      "width_sample_count": 16,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.19,
+      "elevation_delta_m": 1.68,
+      "local_rise_m": 0.23,
+      "contact_count": 16,
+      "width_for_blockout_m": 8.1
+    },
+    {
+      "from": 2,
+      "to": 4,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 9.75,
+      "width_sample_count": 16,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.65,
+      "local_rise_m": 0.2,
+      "contact_count": 16,
+      "width_for_blockout_m": 9.8
+    },
+    {
+      "from": 2,
+      "to": 5,
+      "kind_hint": "street",
+      "width_profile": "street",
+      "width_m": 6.5,
+      "width_sample_count": 10,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.7,
+      "local_rise_m": 0.15,
+      "contact_count": 10,
+      "width_for_blockout_m": 6.5
+    },
+    {
+      "from": 2,
+      "to": 6,
+      "kind_hint": "street",
+      "width_profile": "street",
+      "width_m": 6.5,
+      "width_sample_count": 10,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.65,
+      "local_rise_m": 0.15,
+      "contact_count": 10,
+      "width_for_blockout_m": 6.5
+    },
+    {
+      "from": 2,
+      "to": 8,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 10.54,
+      "width_sample_count": 12,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.25,
+      "local_rise_m": 0.08,
+      "contact_count": 12,
+      "width_for_blockout_m": 10.0
+    },
+    {
+      "from": 2,
+      "to": 9,
+      "kind_hint": "alley",
+      "width_profile": "narrow",
+      "width_m": 3.25,
+      "width_sample_count": 5,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.42,
+      "local_rise_m": 0.41,
+      "contact_count": 5,
+      "width_for_blockout_m": 3.2
+    },
+    {
+      "from": 3,
+      "to": 7,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 8.13,
+      "width_sample_count": 16,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.6,
+      "local_rise_m": 0.23,
+      "contact_count": 16,
+      "width_for_blockout_m": 8.1
+    },
+    {
+      "from": 4,
+      "to": 11,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 12.56,
+      "width_sample_count": 16,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.6,
+      "local_rise_m": 0.2,
+      "contact_count": 16,
+      "width_for_blockout_m": 10.0
+    },
+    {
+      "from": 5,
+      "to": 10,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 8.94,
+      "width_sample_count": 15,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.55,
+      "local_rise_m": 0.15,
+      "contact_count": 15,
+      "width_for_blockout_m": 8.9
+    },
+    {
+      "from": 6,
+      "to": 10,
+      "kind_hint": "street",
+      "width_profile": "street",
+      "width_m": 6.5,
+      "width_sample_count": 10,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.6,
+      "local_rise_m": 0.15,
+      "contact_count": 10,
+      "width_for_blockout_m": 6.5
+    },
+    {
+      "from": 7,
+      "to": 10,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 8.13,
+      "width_sample_count": 16,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.6,
+      "local_rise_m": 0.23,
+      "contact_count": 16,
+      "width_for_blockout_m": 8.1
+    },
+    {
+      "from": 8,
+      "to": 11,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 14.31,
+      "width_sample_count": 2,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 2.0,
+      "local_rise_m": 0.2,
+      "contact_count": 2,
+      "width_for_blockout_m": 10.0
+    },
+    {
+      "from": 9,
+      "to": 13,
+      "kind_hint": "street",
+      "width_profile": "street",
+      "width_m": 5.46,
+      "width_sample_count": 5,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.83,
+      "local_rise_m": 0.41,
+      "contact_count": 5,
+      "width_for_blockout_m": 5.5
+    },
+    {
+      "from": 10,
+      "to": 16,
+      "kind_hint": "open_space_transition",
+      "width_profile": "wide",
+      "width_m": 57.9,
+      "width_sample_count": 5,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.63,
+      "local_rise_m": 0.41,
+      "contact_count": 5,
+      "width_for_blockout_m": null
+    },
+    {
+      "from": 10,
+      "to": 17,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 11.17,
+      "width_sample_count": 12,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.6,
+      "local_rise_m": 0.15,
+      "contact_count": 12,
+      "width_for_blockout_m": 10.0
+    },
+    {
+      "from": 10,
+      "to": 18,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 8.13,
+      "width_sample_count": 13,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.61,
+      "local_rise_m": 0.15,
+      "contact_count": 13,
+      "width_for_blockout_m": 8.1
+    },
+    {
+      "from": 10,
+      "to": 20,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 13.4,
+      "width_sample_count": 20,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.14,
+      "local_rise_m": 0.15,
+      "contact_count": 20,
+      "width_for_blockout_m": 10.0
+    },
+    {
+      "from": 10,
+      "to": 21,
+      "kind_hint": "street",
+      "width_profile": "street",
+      "width_m": 6.5,
+      "width_sample_count": 5,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.63,
+      "local_rise_m": 0.41,
+      "contact_count": 5,
+      "width_for_blockout_m": 6.5
+    },
+    {
+      "from": 11,
+      "to": 14,
+      "kind_hint": "covered_transition",
+      "width_profile": "narrow",
+      "width_m": 3.25,
+      "width_sample_count": 4,
+      "exposure": "mixed",
+      "ceiling_within_5m_ratio": 0.5,
+      "elevation_delta_m": 0.81,
+      "local_rise_m": 0.41,
+      "contact_count": 4,
+      "width_for_blockout_m": 3.2
+    },
+    {
+      "from": 11,
+      "to": 15,
+      "kind_hint": "open_space_transition",
+      "width_profile": "wide",
+      "width_m": 19.51,
+      "width_sample_count": 4,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 0.81,
+      "local_rise_m": 0.41,
+      "contact_count": 4,
+      "width_for_blockout_m": null
+    },
+    {
+      "from": 12,
+      "to": 14,
+      "kind_hint": "open_space_transition",
+      "width_profile": "wide",
+      "width_m": 16.26,
+      "width_sample_count": 11,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 0.81,
+      "local_rise_m": 0.41,
+      "contact_count": 11,
+      "width_for_blockout_m": null
+    },
+    {
+      "from": 12,
+      "to": 19,
+      "kind_hint": "street",
+      "width_profile": "street",
+      "width_m": 6.5,
+      "width_sample_count": 10,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.62,
+      "local_rise_m": 0.15,
+      "contact_count": 10,
+      "width_for_blockout_m": 6.5
+    },
+    {
+      "from": 13,
+      "to": 14,
+      "kind_hint": "covered_passage",
+      "width_profile": "street",
+      "width_m": 4.88,
+      "width_sample_count": 5,
+      "exposure": "covered",
+      "ceiling_within_5m_ratio": 1.0,
+      "elevation_delta_m": 0.81,
+      "local_rise_m": 0.41,
+      "contact_count": 5,
+      "width_for_blockout_m": 4.9
+    },
+    {
+      "from": 17,
+      "to": 22,
+      "kind_hint": "wide_street",
+      "width_profile": "wide",
+      "width_m": 14.62,
+      "width_sample_count": 21,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.65,
+      "local_rise_m": 0.15,
+      "contact_count": 21,
+      "width_for_blockout_m": 10.0
+    },
+    {
+      "from": 18,
+      "to": 23,
+      "kind_hint": "open_space_transition",
+      "width_profile": "wide",
+      "width_m": 34.14,
+      "width_sample_count": 16,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 0.83,
+      "local_rise_m": 0.15,
+      "contact_count": 16,
+      "width_for_blockout_m": null
+    },
+    {
+      "from": 19,
+      "to": 22,
+      "kind_hint": "street",
+      "width_profile": "street",
+      "width_m": 6.5,
+      "width_sample_count": 10,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 1.63,
+      "local_rise_m": 0.15,
+      "contact_count": 10,
+      "width_for_blockout_m": 6.5
+    },
+    {
+      "from": 21,
+      "to": 23,
+      "kind_hint": "street",
+      "width_profile": "street",
+      "width_m": 6.5,
+      "width_sample_count": 6,
+      "exposure": "open",
+      "ceiling_within_5m_ratio": 0.0,
+      "elevation_delta_m": 0.81,
+      "local_rise_m": 0.41,
+      "contact_count": 6,
+      "width_for_blockout_m": 6.5
+    }
+  ],
+  "original_embedding_m": [
+    [
+      -15.827,
+      -60.435
+    ],
+    [
+      -29.226,
+      5.943
+    ],
+    [
+      2.184,
+      -60.816
+    ],
+    [
+      -48.808,
+      5.589
+    ],
+    [
+      -17.414,
+      -9.218
+    ],
+    [
+      -31.477,
+      -23.157
+    ],
+    [
+      2.354,
+      -45.873
+    ],
+    [
+      -28.057,
+      24.453
+    ],
+    [
+      -11.477,
+      5.852
+    ],
+    [
+      8.187,
+      -19.083
+    ],
+    [
+      -48.629,
+      37.445
+    ],
+    [
+      3.491,
+      42.886
+    ],
+    [
+      -11.41,
+      29.997
+    ],
+    [
+      -11.763,
+      42.913
+    ],
+    [
+      -48.646,
+      60.816
+    ],
+    [
+      15.984,
+      -45.998
+    ],
+    [
+      19.78,
+      6.639
+    ],
+    [
+      34.618,
+      -27.837
+    ],
+    [
+      19.6,
+      42.809
+    ],
+    [
+      5.643,
+      7.818
+    ],
+    [
+      48.808,
+      -14.359
+    ],
+    [
+      19.74,
+      26.147
+    ],
+    [
+      48.736,
+      -27.818
+    ]
+  ],
+  "junctions": [
+    {
+      "node_id": 10,
+      "kind": "staggered_t_junction",
+      "design_origin": "original_alleys",
+      "local_frame": {
+        "units": "m",
+        "origin": "node_center",
+        "z": "relative_to_node_elevation"
+      },
+      "spine": {
+        "centerline_m": [
+          [
+            0,
+            -11,
+            0
+          ],
+          [
+            0,
+            11,
+            0
+          ]
+        ],
+        "width_m": 9
+      },
+      "ports": [
+        {
+          "adjacent_node_id": 5,
+          "threshold_m": [
+            -10,
+            -5,
+            0
+          ],
+          "inward_direction": [
+            1,
+            0,
+            0
+          ],
+          "width_m": 8.9
+        },
+        {
+          "adjacent_node_id": 18,
+          "threshold_m": [
+            10,
+            5,
+            0
+          ],
+          "inward_direction": [
+            -1,
+            0,
+            0
+          ],
+          "width_m": 8.1
+        }
+      ],
+      "internal_route_m": [
+        [
+          -10,
+          -5,
+          0
+        ],
+        [
+          0,
+          -5,
+          0
+        ],
+        [
+          0,
+          5,
+          0
+        ],
+        [
+          10,
+          5,
+          0
+        ]
+      ],
+      "offset_along_spine_m": 10
+    }
+  ],
+  "corridor_width_scale": 0.68
+}

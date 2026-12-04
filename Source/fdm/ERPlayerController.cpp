@@ -267,6 +267,12 @@ int32 UERGameInstance::GetStartingWeapon() const
     const auto* PC = Cast<AERPlayerController>(GetFirstLocalPlayerController());
     return PC && !PC->bReferenceArsenalMenu ? PrimaryWeapon : ReferenceStartingWeapon;
 }
+int32 UERGameInstance::GetOfflineMapSize() const
+{
+    const int32 Size = OfflineMapSize ? OfflineMapSize : FMath::RoundToInt(ServerRules.Get("Map.ExpectedTeamSize"));
+    return FMath::Clamp(Size, 2, 8);
+}
+
 void UERGameInstance::StartSession()
 {
     if (SessionMode == 2) { Join(ServerAddress); return; }
@@ -289,6 +295,7 @@ void UERGameInstance::StartSession()
     }
     if (SessionMode == 0)
     {
+        SessionRules.Set("Map.ExpectedTeamSize", GetOfflineMapSize());
         if (FCString::Strcmp(Map.Id, TEXT("central_building")) == 0 && OfflineCrossingChoice > 0)
             Options += FString::Printf(TEXT("?MapCrossing=%d"), OfflineCrossingChoice);
         if (EROutdoorBackdrop::IsOutdoorMap(Map.Package) && OfflineSkyChoice > 0)
@@ -1004,7 +1011,26 @@ void AERPlayerController::SelectSlot(int32 Slot)
 }
 void AERPlayerController::SelectNumber(int32 Index)
 {
-    if (const auto* C = Cast<AERCharacter>(GetPawn()); C && (C->UsesReferenceArsenal() || Index < 5)) SelectSlot(Index);
+    const auto* Character = Cast<AERCharacter>(GetPawn());
+    if (!Character) return;
+    if (Character->bPresetInventory)
+    {
+        if (Index < 3)
+        {
+            if (Character->FindCatalogSlot(Index) != INDEX_NONE) SelectSlot(Index);
+        }
+        else if (Index == 3)
+        {
+            for (int32 Key = 3; Key <= 7; ++Key)
+                if (Character->FindCatalogSlot(Key) != INDEX_NONE)
+                {
+                    SelectSlot(Key);
+                    break;
+                }
+        }
+        return;
+    }
+    if (Character->UsesReferenceArsenal() || Index < 5) SelectSlot(Index);
 }
 void AERPlayerController::NextWeapon()
 {

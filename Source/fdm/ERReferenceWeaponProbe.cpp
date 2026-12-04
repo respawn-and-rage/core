@@ -59,7 +59,7 @@ void AERReferenceWeaponProbe::BeginCombatChecks()
     auto* H=CastChecked<AERCharacter>(Host->GetPawn());
     H->ServerSelectWeapon(3);Host->SetControlRotation(FRotator(80,0,0));
     H->Weapon->StartFire();H->Weapon->StopFire();
-    Check(H->Weapon->LastShotTraceCount==8 && H->Weapon->MagazineAmmo==6,TEXT("shotgun_eight_server_pellets_one_shell"));
+    Check(H->Weapon->LastShotTraceCount==12 && H->Weapon->MagazineAmmo==6,TEXT("shotgun_twelve_server_pellets_one_shell"));
     H->ServerSelectWeapon(1);H->Weapon->MagazineAmmo=6;H->Weapon->Reload();
     Advance(20,.3f);
 }

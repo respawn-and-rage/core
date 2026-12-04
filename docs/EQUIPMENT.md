@@ -4,6 +4,9 @@ Loadouts and utility: grenades, launcher, smoke, Claymores.
 
 **Code:** `ERLoadout`, `ERGrenadeBallistics.h`, `ERGrenadeExplosion`, `ERSmokeCloud`, `ERClaymore`; quantities in `Config/DefaultGame.ini`.
 
+Preset shortcuts are 1 for knife, 2 for pistol, 3 for SMG and 4 for the equipped
+primary. An absent secondary has no shortcut action. F, G and H select utility.
+
 ## Loadouts
 
 Five stable presets, each with `gunner`, `offense`, `defense` variants, resolved by
@@ -73,6 +76,8 @@ and extends through a 110° forward cone. Cover and armor still apply, so a full
 armored target at full health can survive near the edge of the activation sector.
 A bullet hit detonates the mine with the same blast, even during arming. Surface
 loss disarms; logout, team change, round end and regeneration clear mines.
+The structural blast uses the default HE falloff and material shielding, filtered
+to the forward sector along the placement surface.
 
 ## Verify
 

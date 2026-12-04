@@ -2,9 +2,11 @@
 
 **Code:** `ERCellWorld`, `ERCellMesher`, `ERCellSupport`, `ERCellNetShard`, `ERBlockRoom`, `ERBlockCombat`, `ERDestructibleMesh`.
 
-Every destructible surface is made of logical **5cm cells** (wood, drywall, sheet and glass
+The default resolution is **5 cm** (wood, drywall, sheet and glass
 use their real thickness). There is one path for all maps: `AERBlockRoom`/`AERProceduralMap`
 own a `FERCellWorld`. `UERBlockWorld` survives only as an empty subobject for saved maps.
+
+The standalone [Alleys Galleria](maps/alleys.md) uses a displaced grid on the brick deck, parapets, wooden crates, doors and straps. The optional ERCellVoronoi mode clips exposed 3D bisectors and slab surfaces on the deck. Both modes use the rendered triangles for collision. Support and volume queries use the logical grid.
 
 ## Storage and mesh
 

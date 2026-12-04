@@ -23,6 +23,14 @@ struct FERPlanElite
 
 namespace ERPlanArchive
 {
+    struct FOfflineAlley
+    {
+        int32 Seed;
+        int32 VantageGene;
+    };
+    inline constexpr int32 OfflineAlleyTeamSize=4;
+    inline constexpr int32 OfflineAlleyPreview = 5;
+    inline constexpr FOfflineAlley OfflineAlleys[]={{289,INDEX_NONE},{653,INDEX_NONE},{221,INDEX_NONE},{615,2},{308,INDEX_NONE}};
     EERPlanFamily FamilyFor(EERMapArchetype Archetype);
     const TCHAR* FamilyName(EERPlanFamily Family);
     // The family's elites at one team size, in archive order; empty when the lab kept none.

@@ -55,7 +55,7 @@ geometry or layout is imported. What each template should tend to:
 | Central Building | Lake, Safehouse, Bank | Three equal-weight small-team families with a waterfront villa, a central bank with service access, or a raised house in a narrow garden. |
 | Town | Chinatown and Inferno (1v1–16v16) | A street ring around building masses, passages through them, narrow side alleys, upper rooms and roofs over the street, small courts. |
 | Village | Shoots, St. Marc | Long multi-storey timber blocks facing a central lane, or separate houses and sheds around a yard; side lanes and corner shacks. |
-| Alleys | Dust II, Mirage, Monastery | Three equally weighted families for 3v3 and 4v4: a low street and a raised approach with a longitudinal tunnel, a low middle street with two raised flanks, or a raised cloister with two lower bypasses. |
+| Alleys | District graph | Paired streets, stacked plazas and stair halls. Profiles from 2v2 through 8v8 add outer districts and upper connections. |
 | [Ruins](maps/ruins.md) | Aztec, Ancient, Anubis | Winding passages around four to eight enclosed ruins, recessed flanks and one or two raised bridges above a walkable canal. |
 | Rocky | Lunacy | Circular rock field divided by a climbable crest, two tunnels and small lunar outposts. |
 
@@ -171,6 +171,9 @@ and persists through arena regeneration. Standard lighting uses the authored lig
 Skybox palette. Sunset picks a FreeStylized panorama, with warm direct light at
 19.25° elevation, cool skylight and a dedicated fill for the first-person rig.
 Checkouts without those textures fall back to the Atmospheric Skybox sunset palette.
+Play Offline shows Map size (2v2 through 8v8) for every map. Procedural maps
+use it for generation. Depot has a fixed layout. Bot counts are independent.
+
 Play Offline offers a named sky picker with previews for outdoor maps. It has 15
 standard panoramas, six sunset panoramas and four night panoramas. Every sunset uses the same 19.25°
 lighting and rotates the panorama to align its sun or brightest opening in azimuth.
@@ -206,10 +209,8 @@ with the Metal galleries for Central Building and Village, and compare the
 
 `Map.ExpectedTeamSize` (1..16) budgets **1000m² per expected player on open ground**:
 `target area = team size × 2000m² × AreaDensity`, never below 2000m², **±10% of area**, not per
-axis. `ERProcedural::AreaDensity` is 1 for Central Building, Village, Fire Training, Rocky and Alleys, 0.7 for
-Town and Ruins: closed streets bend every walk, so they shrink until
-bases sit a comparable walk apart. Alleys keeps the full budget until a smaller district passes
-real-collision spawn occlusion on every tested seed. A seed of the [Planned family](maps/town.md#planned-family)
+axis. `ERProcedural::AreaDensity` is 1 for Central Building, Village, Fire Training and Rocky,
+0.7 for Town and Ruins, and 0.65 for Alleys. A seed of the [Planned family](maps/town.md#planned-family)
 is a street district in every template, so it takes Town's density (`PlannedAreaM2`). `TargetAreaM2` is the only place that knows the budget.
 Upper floors, roofs and
 lower passages do not count. Central Building counts

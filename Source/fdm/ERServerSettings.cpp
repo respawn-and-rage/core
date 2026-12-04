@@ -114,8 +114,8 @@ const TArray<FERServerSetting>& ERServer::Settings()
         Add(TEXT("Claymore.ArmDelay"),TEXT("Claymore"),TEXT("Arming delay"),TEXT("s"),2.f,0.1f,30.f,false,false);
         Add(TEXT("Claymore.Lifetime"),TEXT("Claymore"),TEXT("Lifetime after arming"),TEXT("s"),60.f,1.f,600.f,false,false);
         Add(TEXT("Claymore.Placement"),TEXT("Claymore"),TEXT("Placement duration"),TEXT("s"),2.2f,0.5f,10.f,true,false);
-        Add(TEXT("Claymore.StructuralRadius"),TEXT("Claymore"),TEXT("Structural damage radius"),TEXT("m"),1.5f,0.1f,10.f,true,false);
-        Add(TEXT("Claymore.StructuralDamage"),TEXT("Claymore"),TEXT("Peak structural damage"),TEXT("HP"),30.f,0.f,5000.f,true,false);
+        Add(TEXT("Claymore.StructuralRadius"),TEXT("Claymore"),TEXT("Structural damage radius"),TEXT("m"),2.f,0.1f,10.f,true,false);
+        Add(TEXT("Claymore.StructuralDamage"),TEXT("Claymore"),TEXT("Peak structural damage"),TEXT("HP"),400.f,0.f,5000.f,true,false);
         Add(TEXT("Knife.Head"),TEXT("Knife"),TEXT("Head / neck damage"),TEXT("×"),2.f,0.f,5.f,true,false);
         Add(TEXT("Knife.Limbs"),TEXT("Knife"),TEXT("Limb damage"),TEXT("×"),0.625f,0.f,5.f,true,false);
         Add(TEXT("Knife.RearBonus"),TEXT("Knife"),TEXT("Rear head / torso bonus"),TEXT("HP"),20.f,0.f,1000.f,true,false);

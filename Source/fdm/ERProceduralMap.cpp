@@ -1,4 +1,7 @@
 #include "ERProceduralMap.h"
+#include "ERAlleyReference.h"
+#include "ERAlleyStreetLayout.h"
+#include "ERAlleyGraphLayout.h"
 #include "ERMeshCells.h"
 #include "EROutdoorBackdrop.h"
 #include "ERLadder.h"
@@ -223,7 +226,14 @@ bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoom
 }
 bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
+    if(C.bAlleyGalleria)return ERAlleyGraphLayout::BuildGalleria(C,Out,Cells);
+    if(C.bAlleyGraphLayout)return ERAlleyGraphLayout::Build(C,Out,Cells);
+    if(C.bAlleyStreetLayout)return ERAlleyStreetLayout::Build(C,Out,Cells);
+    if(C.bAlleyReference)return ERAlleyReference::Build(C,Out,Cells);
     if(C.ExpectedTeamSize<0 || C.ExpectedTeamSize>16)return false;
+    if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::MiddleEasternAlleys &&
+       !C.AlleysArchive && C.ExpectedTeamSize>0)
+        return ERAlleyGraphLayout::BuildDistricts(C,Out,Cells);
     // Shared passes over an accepted layout. A gameplay layout that would lose its spawn screening
     // to the open-ground pass keeps the plain plan instead: the passes never cost a valid map.
     auto Finish=[&](FERProceduralLayout& Layout,bool Enrich=true)
@@ -261,10 +271,11 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
     if(C.TemplateAsset && C.ExpectedTeamSize>0)
     {
         TStrongObjectPtr<UERMapTemplate> Recipe(DuplicateObject<UERMapTemplate>(C.TemplateAsset,GetTransientPackage()));
+        if(C.AlleysArchive)Recipe->PlannedFamily=true;
         Recipe->PlannedElite=C.TemplateAsset->PlannedElite;
         // Bounded deterministic composition retries, with unchanged requested
         // seed and cosmetic stream. Every peer selects the same accepted plan.
-        const int32 Attempts=C.TemplateAsset->Archetype==EERMapArchetype::MiddleEasternAlleys ? 1024:16;
+        const int32 Attempts=C.AlleysArchive ? 8:C.TemplateAsset->Archetype==EERMapArchetype::MiddleEasternAlleys ? 1024:16;
         const uint32 Plan=C.MapCandidate ? HashCombine(uint32(C.Seed),uint32(C.MapCandidate)*0x2f0b4a87u):uint32(C.Seed);
         int32 GeometryRejected=0,SpawnRejected=0;
         FERProceduralLayout BestSpawnFit;int32 BestSpawnZones=0,ZoneTries=0,ZoneStalls=0;
@@ -307,7 +318,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
                     Next=MoveTemp(Fitted);
                 }
             }
-            const float Budget=TargetAreaM2(C.ExpectedTeamSize,*C.TemplateAsset,C.Seed,C.CrossingOverride);
+            const float Budget=C.AlleysArchive ? PlannedAreaM2(C.ExpectedTeamSize):TargetAreaM2(C.ExpectedTeamSize,*C.TemplateAsset,C.Seed,C.CrossingOverride);
             if(C.TemplateAsset->Archetype!=EERMapArchetype::LegacyAssembly && FMath::Abs(PlayableAreaM2(Next)-Budget)>Budget*.1+.01)continue;
             if(Next.RockyCoverOnly && RequestedZones>1)
             {
@@ -650,7 +661,10 @@ bool AERProceduralMap::ValidateGeneratedCollision() const
     if(!Occluded || !Zones)UE_LOG(LogTemp,Warning,TEXT("ER_MAP_COLLISION_REJECT seed=%d team=%d occluded=%d zones=%d"),LayoutConfig.Seed,LayoutConfig.ExpectedTeamSize,Occluded ? 1:0,Zones ? 1:0);
     const bool Doors=ERPlayability::AlleyViewsValidInWorld(GetWorld(),GetActorTransform(),Layout);
     if(!Doors)UE_LOG(LogTemp,Warning,TEXT("ER_ALLEY_VIEW_REJECT seed=%d"),LayoutConfig.Seed);
-    return Occluded && Zones && Doors;
+    const bool Accepted=Occluded && Zones && Doors;
+    if(Accepted && LayoutConfig.bAlleyGraphLayout && !ERAlleyGraphLayout::ExportObj(Layout))
+        UE_LOG(LogTemp,Warning,TEXT("ER_ALLEY_GRAPH_OBJ_EXPORT_FAILED"));
+    return Accepted;
 }
 void AERProceduralMap::OnGenerationFinished()
 {
@@ -852,7 +866,8 @@ void AERProceduralMap::ConfigureTemplateFloors()
     }
     default: break;
     }
-    const bool GeneratedGround=Layout.GradedTerrain || !Layout.FlatGroundQuads.IsEmpty();
+    const bool Reference=!Layout.ReferenceFinish.IsEmpty();
+    const bool GeneratedGround=Reference || Layout.GradedTerrain || !Layout.FlatGroundQuads.IsEmpty();
     Floor->SetStaticMesh(GeneratedGround ? nullptr:BlockMesh.Get());Floor->SetRelativeLocation(FVector(0,0,-10));Floor->SetRelativeScale3D(FVector(Size.X+40,Size.Y+40,20)/100);
     Floor->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);Floor->SetVisibility(true);
     if(auto* Surface=Layout.GroundSurface ? Layout.GroundSurface:FloorSurface.Get())Floor->SetMaterial(0,Surface);
@@ -864,7 +879,8 @@ void AERProceduralMap::ConfigureTemplateFloors()
         AlleyTerrain->SetComplexAsSimpleCollisionEnabled(true,false);AlleyTerrain->SetCollisionProfileName(TEXT("BlockAll"));
         AlleyTerrain->SetTangentsType(EDynamicMeshComponentTangentsMode::AutoCalculated);
         AlleyTerrain->SetMaterial(0,Layout.GroundSurface);AlleyTerrain->RegisterComponent();
-        if(!Layout.FlatGroundQuads.IsEmpty())ERProcedural::BuildFlatGround(AlleyTerrain,Layout);
+        if(Reference)ERAlleyReference::Realize(AlleyTerrain,Layout);
+        else if(!Layout.FlatGroundQuads.IsEmpty())ERProcedural::BuildFlatGround(AlleyTerrain,Layout);
         else if(!Layout.TerrainHeights.IsEmpty())ERProcedural::BuildTerrainField(AlleyTerrain,Layout);else if(Layout.CircularArena)ERProcedural::BuildCentralTerrain(AlleyTerrain,Layout);else if(Template->Archetype==EERMapArchetype::Village)ERProcedural::BuildVillageTerrain(AlleyTerrain,Layout);else ERProcedural::BuildAlleyTerrain(AlleyTerrain,Layout);
     }
     if(!Layout.TerrainRockBase.IsEmpty())
@@ -930,7 +946,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
     };
     Ceilings->SetHiddenInGame(Template->RoofMesh!=nullptr || Template->Archetype==EERMapArchetype::FireTraining);
     if(auto* Finish=Layout.ThemeCeiling ? Layout.ThemeCeiling:CeilingSurface.Get())Ceilings->SetMaterial(0,Finish);
-    if(bCeilings && !FireTraining)Ceilings->AddInstance(FTransform(FQuat::Identity,FVector(0,0,Size.Z+10),FVector(Size.X+40,Size.Y+40,20)/100));
+    if(bCeilings && !FireTraining && !Reference)Ceilings->AddInstance(FTransform(FQuat::Identity,FVector(0,0,Size.Z+10),FVector(Size.X+40,Size.Y+40,20)/100));
     for(const auto& Piece:Layout.FixedPieces)
     {
         if(OutdoorSky && Template->Archetype==EERMapArchetype::Village &&

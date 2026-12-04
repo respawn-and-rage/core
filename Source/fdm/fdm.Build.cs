@@ -12,6 +12,7 @@ public class fdm : ModuleRules
         RuntimeDependencies.Add("$(ProjectDir)/Branding/Fonts/Teko/Fonts/Teko-Variable.ttf", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/Branding/Fonts/Teko/ThirdPartyLicenses/Teko-OFL.txt", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/Branding/Fonts/Teko/CREDITS.txt", StagedFileType.NonUFS);
+        RuntimeDependencies.Add("$(ProjectDir)/Config/AlleysGalleria.json", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/Config/GameplayMessages/respawn-and-rage-gameplay-messages.en-US.json", StagedFileType.NonUFS);
         RuntimeDependencies.Add("$(ProjectDir)/scripts/export-match-stats.py", StagedFileType.NonUFS);
         PrivateDependencyModuleNames.Add("Json");

@@ -36,6 +36,10 @@ struct FERBlockExplosionProfile
     // Pre-profile linear envelope: Damage * (1 - d / Radius).
     static FERBlockExplosionProfile Linear(float Radius, float Damage)
     { FERBlockExplosionProfile P; P.BaseDamage=Damage; P.InnerRadius=0; P.OuterRadius=Radius; P.FalloffExponent=1; return P; }
+    // Optional runtime sector, projected onto the placement surface.
+    FVector SectorForward=FVector::ZeroVector;
+    FVector SectorUp=FVector::UpVector;
+    double SectorMinDot=0.;
     bool IsValid() const;
 };
 struct FERBlockBatchResult

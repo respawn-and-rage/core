@@ -67,8 +67,10 @@ void AERHUD::DrawWeaponInventory(const AERCharacter* Character)
         const float Opacity=Empty?.33f:.9f;
         FLinearColor IconColor=Selected?TeamColor:FLinearColor::White;
         IconColor.A=Opacity;
-        // Presets bind stable catalog keys, independent of inventory ordering.
-        const FKey DefaultKey = FERControls::SlotKey(Character->UsesReferenceArsenal() ? Key : Slot);
+        // All primary weapons in a preset share shortcut 4.
+        int32 Shortcut = Character->UsesReferenceArsenal() ? Key : Slot;
+        if (Character->bPresetInventory && Key >= 3 && Key <= 7) Shortcut = 3;
+        const FKey DefaultKey = FERControls::SlotKey(Shortcut);
         const FString Input = FERControls::ShortLabel(PC ? PC->ControlKey(DefaultKey) : DefaultKey);
         const float KeyColumnWidth = FMath::Max(28.0 * S, MeasureHUDText(Input, .5f).X + 8.0 * S);
         FCanvasTileItem Tile(FVector2D(Right-KeyColumnWidth-Size.X,CenterY-Size.Y*.5f),Texture->GetResource(),Size,

@@ -31,6 +31,9 @@ struct FERCellPanelDesc
     FVector Cell = FVector::ZeroVector;
     // Reinforcement of this construction; base cell calibration stays unchanged.
     float Strength = 1;
+    bool bIrregularFracture = false;
+    bool bVoronoi = false;
+    bool bVerticalFractureEdges = false; // align a walkable slab’s exposed lips through its depth
     // Owned by the template palette; affects rendering/identity, never cell physics.
     class UMaterialInterface* Surface = nullptr;
     class UMaterialInterface* InteriorSurface = nullptr;
