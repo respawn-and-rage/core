@@ -197,8 +197,21 @@ bool FERCellMeshCollisionTest::RunTest(const FString& Parameters)
     // A single 5cm hole lets a ray through but is not a passage for the capsule.
     const FERCellId Hole = CellAt(W, 4 * 8, 15, 0, 20);
     const FVector Center = W.GetCellCenter(Hole);
+    auto BoardTriangles = [Room]()
+    {
+        TArray<UPrimitiveComponent*> Parts;
+        Room->GetCellComponents(Parts);
+        int32 Count = 0;
+        for (auto* Part : Parts)
+            if (Part->GetName().StartsWith(TEXT("Cells_P32_G")))
+                CastChecked<UDynamicMeshComponent>(Part)->ProcessMesh(
+                    [&](const UE::Geometry::FDynamicMesh3& M){ Count += M.TriangleCount(); });
+        return Count;
+    };
+    TestEqual(TEXT("intact multi-chunk board renders as one box"), BoardTriangles(), 12);
     TestTrue(TEXT("intact board blocks the ray"), RayBlocked(World, Center + FVector(40, 0, 0), Center - FVector(40, 0, 0)));
     { TMap<FERCellId, float> D; D.Add(Hole, TNumericLimits<float>::Max()); Room->ApplyCellBatch(D); }
+    TestTrue(TEXT("first missing cell restores detailed faces"), BoardTriangles() > 12);
     TestFalse(TEXT("ray passes the removed 5cm cell"), RayBlocked(World, Center + FVector(40, 0, 0), Center - FVector(40, 0, 0)));
     TestTrue(TEXT("neighbour cell still blocks"), RayBlocked(World, Center + FVector(40, 5, 0), Center - FVector(40, -5, 0)));
     TestFalse(TEXT("capsule cannot pass a 5cm hole"), CapsuleCrosses(World, FVector(-110, Center.Y, 95), FVector(-190, Center.Y, 95)));

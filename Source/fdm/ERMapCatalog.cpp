@@ -14,7 +14,8 @@ TConstArrayView<FERMapCatalogEntry> All()
         {TEXT("village"),TEXT("Village"),TEXT("/Game/EclipseRecoil/Maps/L_Village"),true,true},
         {TEXT("town"),TEXT("Town"),TEXT("/Game/EclipseRecoil/Maps/L_Town"),true,true},
         {TEXT("rocky"),TEXT("Rocky"),TEXT("/Game/EclipseRecoil/Maps/L_Rocky"),true,true},
-        {TEXT("ruins"),TEXT("Ruins"),TEXT("/Game/EclipseRecoil/Maps/L_Ruins"),true,true}};
+        {TEXT("ruins"),TEXT("Ruins"),TEXT("/Game/EclipseRecoil/Maps/L_Ruins"),true,true},
+        {TEXT("wall"),TEXT("Wall"),TEXT("/Game/EclipseRecoil/Maps/L_Wall"),true,true}};
     return Entries;
 }
 const FERMapCatalogEntry& At(int32 Index){const auto Entries=All();return Entries[FMath::Clamp(Index,0,Entries.Num()-1)];}

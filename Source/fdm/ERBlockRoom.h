@@ -31,6 +31,15 @@ struct FERBlockCollapseSettings
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0.1",ClampMax="20")) float DebrisSettleAfter=2;
 };
 
+// Protocol 153: lower Wall crest and raised flank corridors with open tower bridges.
+// Protocol 152: open Wall towers with lower brick parapets.
+// Protocol 151: Wall wing rooms and roof connections.
+// Protocol 150: separate Wall flank corridors and ladder exits.
+// Protocol 149: half-turn Wall bases and covered passage through the divider.
+// Protocol 148: asymmetric Wall bases, one corridor and destructible towers.
+// Protocol 147: compact Wall courts, solid side corridors and protected towers.
+// Protocol 146: revised Wall courts, gallery and ladder layout.
+// Protocol 145: original Wall arena.
 // Protocol 144: retire the Galleria preview flag.
 // Protocol 143: breakable Alleys slabs and thin walls.
 // Protocol 142: brick finishes on Alleys stairs and elevated slabs.
@@ -90,7 +99,7 @@ struct FERBlockCollapseSettings
 // Protocol 120: authored solid-cell volumes for Alleys masonry.
 // Protocol 121: connected exits for the destructible houses in Alleys.
 // Protocol 122: upper-level ladder rails align with the grip traces.
-namespace ERCellProtocol { inline constexpr uint32 Version=144; }
+namespace ERCellProtocol { inline constexpr uint32 Version=153; }
 USTRUCT()
 struct FERBlockNetworkDescriptor
 {

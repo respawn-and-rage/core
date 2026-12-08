@@ -158,7 +158,7 @@ bool EROutdoorBackdrop::IsOutdoorMap(const FString& Name)
 {
     return Name.EndsWith(TEXT("L_Village")) || Name.EndsWith(TEXT("L_Depot")) ||
         Name.EndsWith(TEXT("L_CentralBuilding")) || Name.EndsWith(TEXT("L_MiddleEasternAlleys")) ||
-        Name.EndsWith(TEXT("L_Town")) || Name.EndsWith(TEXT("L_Rocky")) || Name.EndsWith(TEXT("L_Ruins")) || Name.EndsWith(TEXT("L_FireTraining"));
+        Name.EndsWith(TEXT("L_Wall")) || Name.EndsWith(TEXT("L_Town")) || Name.EndsWith(TEXT("L_Rocky")) || Name.EndsWith(TEXT("L_Ruins")) || Name.EndsWith(TEXT("L_FireTraining"));
 }
 
 bool EROutdoorBackdrop::IsNight(int32 SkyChoice)

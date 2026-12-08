@@ -343,7 +343,11 @@ void AERBlockRoom::SpawnExplosionEffect(const FVector& Origin)
 }
 FString AERBlockRoom::GetStatistics() const
 {
-    int32 Quads=0,Boxes=0,Debris=0,Physics=0; for (int32 Q:ChunkQuads) Quads+=Q; for (int32 B:ChunkBoxes) Boxes+=B;
+    int32 Quads=0,Boxes=0,Debris=0,Physics=0;
+    for (const auto& Members : CellGroupChunks)
+        if (auto* Mesh = CellMeshes[Members[0]].Get())
+            Mesh->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& M){ Quads += FMath::DivideAndRoundUp(M.TriangleCount(), 2); });
+    for (int32 B:ChunkBoxes) Boxes+=B;
     for(const auto& Entry:SkinMeshes)if(Entry.Value){Entry.Value->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& M){Quads+=FMath::DivideAndRoundUp(M.TriangleCount(),2);});Boxes+=Entry.Value->GetSimpleCollisionShapes().BoxElems.Num();}
     GetDebrisCounts(Debris,Physics);
     return FString::Printf(TEXT("%s resolution=%.0fcm cells=%lld alive=%lld destroyed=%lld detached=%lld panels=%d chunks=%d groups=%d quads=%d boxes=%d generation=%.2fms update=%.2fms chunks_updated=%d mesh=%.2fms collision=%.2fms debris=%d physics=%d support=%.2fms pending=%d"),
@@ -372,9 +376,9 @@ FERBlockMemoryProfile AERBlockRoom::GetMemoryProfile() const
         // CPU mesh copy; GPU vertex/index buffers are outside tracked memory.
         FResourceSizeEx Size(EResourceSizeMode::Exclusive); Mesh->GetResourceSizeEx(Size);
         Result.InstanceResourceBytes+=Size.GetTotalMemoryBytes();
-        Mesh->ProcessMesh([&Result](const UE::Geometry::FDynamicMesh3& M){Result.InstanceResourceBytes+=M.GetByteCount();});
+        Mesh->ProcessMesh([&Result](const UE::Geometry::FDynamicMesh3& M){Result.InstanceResourceBytes+=M.GetByteCount(); Result.Quads+=FMath::DivideAndRoundUp(M.TriangleCount(),2);});
         if (Mesh->GetBodyInstance() && Mesh->GetBodyInstance()->IsValidBodyInstance()) ++Result.CollisionBodies;
-        for (int32 Chunk:Members) { Result.Quads+=ChunkQuads[Chunk]; Result.CollisionBoxes+=ChunkBoxes[Chunk]; }
+        for (int32 Chunk:Members) { Result.CollisionBoxes+=ChunkBoxes[Chunk]; }
     }
     Result.MappingBytes+=SkinMeshes.GetAllocatedSize()+SkinComponentPanels.GetAllocatedSize()+DirtySkinPanels.GetAllocatedSize();
     Result.MappingBytes+=SkinClipCaches.GetAllocatedSize();

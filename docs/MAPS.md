@@ -13,6 +13,7 @@ entries expose rotation toggles; a Town-only pool remains Town-only. All maps co
 | `town` | `L_Town` | `DA_Town` | yes |
 | `rocky` | `L_Rocky` | `DA_Rocky` | yes |
 | `ruins` | `L_Ruins` | `DA_Ruins` | yes |
+| `wall` | `L_Wall` | `DA_Wall` | yes |
 | `depot` | `L_Depot` | fixed reference | offline only |
 
 Recipes live in `Art/MapTemplates`. Reproduce a layout with
@@ -55,6 +56,7 @@ geometry or layout is imported. What each template should tend to:
 | Village | Shoots, St. Marc | Long multi-storey timber blocks facing a central lane, or separate houses and sheds around a yard; side lanes and corner shacks. |
 | Alleys | District graph | Paired streets, stacked plazas and stair halls. Profiles from 2v2 through 8v8 add outer districts and upper connections. |
 | [Ruins](maps/ruins.md) | Aztec, Ancient, Anubis | Winding passages around four to eight enclosed ruins, recessed flanks and one or two raised bridges above a walkable canal. |
+| [Wall](maps/wall.md) | The Wall, The Wall 2 | Slotted central wall, separate flank corridors and destructible brick towers. |
 | Rocky | Lunacy | Circular rock field divided by a climbable crest, two tunnels and small lunar outposts. |
 
 ## Shared rules
@@ -161,7 +163,7 @@ geometry or layout is imported. What each template should tend to:
 ## Outdoor backdrop
 
 When an offline, hosted or dedicated match loads Central Building, Alleys, Fire Training, Village, Town,
-Rocky, Ruins or Depot with a random sky, it chooses standard daylight (58%), sunset (28%) or night (14%),
+Rocky, Ruins, Wall or Depot with a random sky, it chooses standard daylight (58%), sunset (28%) or night (14%),
 then picks a panorama from that group. The choice replicates to joining clients
 and persists through arena regeneration. Standard lighting uses the authored lights and the full Atmospheric
 Skybox palette. Sunset picks a FreeStylized panorama, with warm direct light at
@@ -206,7 +208,7 @@ with the Metal galleries for Central Building and Village, and compare the
 `Map.ExpectedTeamSize` (1..16) budgets **1000m² per expected player on open ground**:
 `target area = team size × 2000m² × AreaDensity`, never below 2000m², **±10% of area**, not per
 axis. `ERProcedural::AreaDensity` is 1 for Central Building, Village, Fire Training and Rocky,
-0.7 for Town and Ruins, and 0.65 for Alleys. `TargetAreaM2` is the only place that knows the budget.
+0.7 for Town and Ruins, 0.65 for Alleys, and 0.5 for Wall. `TargetAreaM2` is the only place that knows the budget.
 Upper floors, roofs and
 lower passages do not count. Central Building counts
 the circular or elliptical footprint (`PlayableAreaM2`). Its [three small-team families](maps/central-building.md) set explicit budgets for 3v3 and 4v4. Ruins measures its floor strips around closed courtyards and perimeter recesses. Town subtracts

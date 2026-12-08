@@ -1620,6 +1620,7 @@ const TCHAR* ERPlayability::ArchetypeName(EERMapArchetype Archetype)
     case EERMapArchetype::Village:return TEXT("Village");
     case EERMapArchetype::UrbanTown:return TEXT("Town");
     case EERMapArchetype::Ruins:return TEXT("Ruins");
+    case EERMapArchetype::Wall:return TEXT("Wall");
     case EERMapArchetype::Rocky:return TEXT("Rocky");
     default:return TEXT("LegacyAssembly");
     }

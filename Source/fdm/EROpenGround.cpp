@@ -262,7 +262,7 @@ void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
     }
     // Levelled pads, courts and plazas are still open floor: only what stands on them is blocked.
     const TArray<uint8> Outside=Blocked;
-    for(const auto* Set:{&L.InaccessibleGround,&L.WarehouseBaseCourts,&L.UnderpassBreaches,&L.ElevatedDecks,&L.OverheadClosures,&L.VillageFloorHoles,&L.LowCovers})
+    for(const auto* Set:{&L.InaccessibleGround,&L.WarehouseBaseCourts,&L.UnderpassBreaches,&L.ElevatedDecks,&L.OverheadClosures,&L.OpenGroundExcluded,&L.VillageFloorHoles,&L.LowCovers})
         for(const auto& Box:*Set)MarkBox(Box);
     if(L.WaterFrame.IsIdentity())
     {
@@ -556,7 +556,7 @@ void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
         const FVector U(-N.Y,N.X,0),At=Edge+N*71,In=Edge-N*84;
         const int32 X=FMath::FloorToInt32((At.X-Origin.X)/Cell),Y=FMath::FloorToInt32((At.Y-Origin.Y)/Cell);
         if(X<4 || Y<4 || X>=NX-4 || Y>=NY-4 || Outside[Y*NX+X])return false;
-        for(const auto* Set:{&L.InaccessibleGround,&L.WarehouseBaseCourts})
+        for(const auto* Set:{&L.InaccessibleGround,&L.WarehouseBaseCourts,&L.OpenGroundExcluded})
             for(const auto& Box:*Set)if(Box.ExpandBy(FVector(100,100,10000)).IsInsideOrOn(At))return false;
         for(const auto& Box:L.PoolWater)
             if(Box.ExpandBy(FVector(100,100,10000)).IsInsideOrOn(L.WaterFrame.UnrotateVector(At)))return false;

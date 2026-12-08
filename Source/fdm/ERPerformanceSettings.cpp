@@ -91,10 +91,14 @@ void FSettings::Apply() const
         for(const auto& Original:Baseline) Set(Original.Name,Original.Value);
         return;
     }
-    // Scalability groups first: they rewrite the individual r.* values set below.
+    // Publish the shadow switch before scalability callbacks refresh the renderer.
+    Set(TEXT("r.ShadowQuality"),Shadows==0 ? 0:Shadows==1 ? 2:5);
     // Medium Lumen is the engine's irradiance-volume gather: on these maps it keeps the bounce
     // light of the screen-probe gather at a lower GPU cost. High uses the top group.
-    Set(TEXT("sg.GlobalIlluminationQuality"),GI && LumenQuality ? 3:1);
+    // Group 1 also enables distance-field AO, which leaks skylight along stretched
+    // modular walls. Use group 0 without Lumen. Keep its scene for Lumen reflections.
+    const int32 GIGroup = GI ? (LumenQuality ? 3 : 1) : (Reflections == 2 ? 1 : 0);
+    Set(TEXT("sg.GlobalIlluminationQuality"), GIGroup);
     Set(TEXT("sg.ReflectionQuality"),Reflections==2 ? 2+LumenQuality:1);
     Set(TEXT("sg.PostProcessQuality"),PostProcess);
     Set(TEXT("t.MaxFPS"),FrameCaps[FrameCap]);
@@ -108,7 +112,6 @@ void FSettings::Apply() const
     Set(TEXT("r.Lumen.HardwareRayTracing"),HardwareRT);
     Set(TEXT("r.RayTracing.ForceAllRayTracingEffects"),HardwareRT ? -1:0);
     Set(TEXT("sg.ShadowQuality"),Shadows);
-    Set(TEXT("r.ShadowQuality"),Shadows==0 ? 0:Shadows==1 ? 2:5);
     Set(TEXT("r.Shadow.Virtual.OnePassProjection.MaxLightsPerPixel"),Shadows<=1 ? 4:16);
     Set(TEXT("r.Shadow.MaxResolution"),Shadows==0 ? 256:Shadows==1 ? 512:Shadows==2 ? 1024:2048);
     Set(TEXT("r.Shadow.DistanceScale"),Shadows==0 ? .25f:Shadows==1 ? .5f:1.f);
@@ -141,7 +144,8 @@ void FSettings::ApplyPreset(EPreset Preset)
     case EPreset::Competitive:
         // The automatic governor would spend headroom above 60 FPS on resolution.
         Automatic=0; GI=HardwareRT=Reflections=LumenQuality=0;
-        Shadows=Effects=PostProcess=0; Textures=1; FrameCap=3;
+        // Keep direct sunlight occluded under roofs even without Lumen.
+        Shadows=1; Effects=PostProcess=0; Textures=1; FrameCap=3;
         break;
     case EPreset::Performance:
         GI=HardwareRT=Reflections=LumenQuality=0;

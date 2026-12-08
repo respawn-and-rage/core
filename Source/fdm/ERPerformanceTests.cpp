@@ -57,6 +57,18 @@ bool FERPerformancePreferencesTest::RunTest(const FString&)
     TestEqual(TEXT("Competitive still minimizes effects"),Value(TEXT("sg.EffectsQuality")),0);
     TestEqual(TEXT("Competitive still disables cloth"),Value(TEXT("p.ClothPhysics")),0);
     TestEqual(TEXT("Competitive preset trims bullet holes"),Loaded.BulletHoleLimit(),16);
+    TestEqual(TEXT("Competitive keeps Lumen off"),Value(TEXT("r.DynamicGlobalIlluminationMethod")),0);
+    TestEqual(TEXT("Competitive uses low shadows"),Value(TEXT("sg.ShadowQuality")),1);
+    TestTrue(TEXT("Competitive projects shadows"),Value(TEXT("r.ShadowQuality"))>0);
+    TestEqual(TEXT("Competitive disables distance-field AO"),Value(TEXT("r.DistanceFieldAO")),0);
+    TestEqual(TEXT("Competitive retains contact shading"),Value(TEXT("r.AmbientOcclusionLevels")),1);
+    const auto* SkyScale=IConsoleManager::Get().FindConsoleVariable(TEXT("r.SkylightIntensityMultiplier"));
+    TestEqual(TEXT("Competitive limits unoccluded sky fill"),SkyScale->GetFloat(),.25f);
+    Loaded.Shadows=0;
+    Loaded.Apply();
+    TestEqual(TEXT("Manual shadow disable remains available"),Value(TEXT("r.ShadowQuality")),0);
+    Loaded.ApplyPreset(ERPerformance::EPreset::Competitive);
+    TestTrue(TEXT("Reselecting Competitive restores shadows"),Value(TEXT("r.ShadowQuality"))>0);
     Loaded.ApplyPreset(ERPerformance::EPreset::Quality);
     TestEqual(TEXT("Quality preset uses Lumen"),Value(TEXT("r.DynamicGlobalIlluminationMethod")),1);
     TestEqual(TEXT("Quality preset uses high Lumen group"),Value(TEXT("sg.GlobalIlluminationQuality")),3);
@@ -72,6 +84,8 @@ bool FERPerformancePreferencesTest::RunTest(const FString&)
     TestEqual(TEXT("Default uses balanced shadows"),Value(TEXT("sg.ShadowQuality")),2);
     TestEqual(TEXT("Default keeps Lumen"),Value(TEXT("r.DynamicGlobalIlluminationMethod")),1);
     TestEqual(TEXT("Default uses the medium Lumen group"),Value(TEXT("sg.GlobalIlluminationQuality")),1);
+    TestEqual(TEXT("Balanced restores sky intensity"),SkyScale->GetFloat(),1.f);
+    TestEqual(TEXT("Balanced restores distance-field AO"),Value(TEXT("r.DistanceFieldAO")),1);
     ERPerformance::FSettings Restored; Restored.Load();
     TestEqual(TEXT("Default preset is saved"),Restored.Defaults,0);
     TestEqual(TEXT("Default uses automatic resolution"),Restored.Automatic,1);

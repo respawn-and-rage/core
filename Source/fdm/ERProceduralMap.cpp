@@ -131,6 +131,7 @@ static bool BuildLevel(const FERProceduralConfig& C, const FERBlockRoomConfig& B
 }
 bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
+    if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Wall) return BuildWall(C,Out,Cells);
     if(C.TemplateAsset && C.TemplateAsset->Symmetry==EERTemplateSymmetry::Mirror &&
        C.TemplateAsset->Archetype!=EERMapArchetype::LegacyAssembly && C.TemplateAsset->Archetype!=EERMapArchetype::Rocky && C.TemplateAsset->Archetype!=EERMapArchetype::Ruins &&
        (C.TemplateAsset->Archetype!=EERMapArchetype::CentralBuilding || !C.TemplateAsset->CentralBuilding.CircularTerrain))
@@ -837,6 +838,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
     case EERMapArchetype::CentralBuilding:
     case EERMapArchetype::Village:
     case EERMapArchetype::UrbanTown:
+    case EERMapArchetype::Wall:
     case EERMapArchetype::Ruins:
     case EERMapArchetype::Rocky:
     case EERMapArchetype::MiddleEasternAlleys:
@@ -944,7 +946,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
         if(OutdoorSky && Template->Archetype==EERMapArchetype::Village &&
             Piece.VisualOnly && Piece.Mesh==Template->Village.SkyDomeMesh)continue;
         if(Template->Archetype==EERMapArchetype::Village && Piece.VisualOnly && GetNetMode()==NM_DedicatedServer)continue;
-        if(Piece.Roof && !bCeilings && !FireTraining && Template->Archetype!=EERMapArchetype::UrbanTown)continue;
+        if(Piece.Roof && !bCeilings && !FireTraining && Template->Archetype!=EERMapArchetype::UrbanTown && Template->Archetype!=EERMapArchetype::Wall)continue;
         if(Piece.CollisionOnly){(Piece.PawnBarrier ? FenceCollision:FixedCollision)->AddInstance(Piece.Transform);continue;}
         if(Piece.PawnBarrier)
         {
@@ -1032,7 +1034,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
         auto* Ladder=GetWorld()->SpawnActor<AERLadder>(AERLadder::StaticClass(),Desc.Frame*GetActorTransform(),Params);
         if(Ladder){Ladder->Height=Desc.Height;Ladder->DeckHeight=Desc.DeckHeight;LadderActors.Add(Ladder);}
     }
-    if(HasAuthority() && Layout.Routes.Num()>1 && (Template->Archetype==EERMapArchetype::CentralBuilding || Template->Archetype==EERMapArchetype::MiddleEasternAlleys || Template->Archetype==EERMapArchetype::FireTraining || Template->Archetype==EERMapArchetype::Village || Template->Archetype==EERMapArchetype::UrbanTown || Template->Archetype==EERMapArchetype::Rocky || Template->Archetype==EERMapArchetype::Ruins))
+    if(HasAuthority() && Layout.Routes.Num()>1 && (Template->Archetype==EERMapArchetype::CentralBuilding || Template->Archetype==EERMapArchetype::MiddleEasternAlleys || Template->Archetype==EERMapArchetype::FireTraining || Template->Archetype==EERMapArchetype::Village || Template->Archetype==EERMapArchetype::UrbanTown || Template->Archetype==EERMapArchetype::Rocky || Template->Archetype==EERMapArchetype::Ruins || Template->Archetype==EERMapArchetype::Wall))
     {
         // Crossing rules have different route lengths. Never leave saved
         // placeholder points at the origin or feed bots obsolete waypoints.

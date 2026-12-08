@@ -861,6 +861,16 @@ void AERPlayerController::ForwardReleased()
 }
 void AERPlayerController::WalkPressed() { if (!bMenuOpen) if (auto* C = Cast<AERCharacter>(GetPawn())) Cast<UERMovement>(C->GetCharacterMovement())->bWalkHeld = true; }
 void AERPlayerController::WalkReleased() { if (auto* C = Cast<AERCharacter>(GetPawn())) Cast<UERMovement>(C->GetCharacterMovement())->bWalkHeld = false; }
+static constexpr float LadderInput(float Forward, double Pitch)
+{
+    if (Forward <= 0 || Pitch >= -10) return Forward;
+    return Pitch <= -20 ? -Forward : 0.f;
+}
+
+static_assert(LadderInput(1, 0) == 1 && LadderInput(1, -10) == 1);
+static_assert(LadderInput(1, -15) == 0 && LadderInput(1, -20) == -1);
+static_assert(LadderInput(-1, -15) == -1 && LadderInput(-1, -45) == -1);
+
 void AERPlayerController::Move(const FInputActionValue& Value)
 {
     auto* PlayerCharacter = Cast<AERCharacter>(GetPawn()); if (!PlayerCharacter || PlayerCharacter->Health->bDead || bMenuOpen) return;
@@ -880,8 +890,7 @@ void AERPlayerController::Move(const FInputActionValue& Value)
     {
         if (const auto* Ladder = Movement->FindLadder())
         {
-            const bool bForwardWhileLookingDown = Axis.Y > 0 && FRotator::NormalizeAxis(GetControlRotation().Pitch) < 0;
-            const float ClimbInput = bForwardWhileLookingDown ? -Axis.Y : Axis.Y;
+            const float ClimbInput = LadderInput(Axis.Y, FRotator::NormalizeAxis(GetControlRotation().Pitch));
             PlayerCharacter->AddMovementInput(-Ladder->GetActorForwardVector(), ClimbInput);
         }
         return;

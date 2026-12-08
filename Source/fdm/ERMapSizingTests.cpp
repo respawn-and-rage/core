@@ -3,6 +3,8 @@
 #include "ERMapTestTemplates.h"
 #include "ERCharacter.h"
 #include "ERMovement.h"
+#include "ERLadder.h"
+#include "EngineUtils.h"
 #include "ERProceduralMap.h"
 #include "ERServerSettings.h"
 #include "Engine/World.h"
@@ -122,6 +124,12 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
             O->SetField(TEXT("canal_tunnel"),Outline(L.RuinsPassageRoof));
             O->SetField(TEXT("canal_alley_route"),Points(L.CrossingRoutes[1]));
         }
+    }
+    if(Id==TEXT("Wall"))
+    {
+        TArray<FVector> Access;
+        for(int32 I=0;I<L.GroundLadderStart;++I)Access.Add(L.Ladders[I].Frame.GetLocation());
+        O->SetField(TEXT("wall_ladders"),Points(Access));
     }
     O->SetNumberField(TEXT("target_area_m2"),ERProcedural::TargetAreaM2(TeamSize,*C.TemplateAsset,Seed,C.CrossingOverride));O->SetNumberField(TEXT("area_m2"),ERProcedural::PlayableAreaM2(L));O->SetNumberField(TEXT("area_tolerance_percent"),10);
     O->SetBoolField(TEXT("circular"),L.CircularArena);O->SetBoolField(TEXT("central_hill"),L.CentralHill);
@@ -314,7 +322,7 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     O->SetNumberField(TEXT("gross_area_m2"),L.ArenaSize.X*L.ArenaSize.Y*(L.CircularArena ? PI*.25:1.)/10000.);
     auto Paths=[&](const TArray<TArray<FVector>>& Set,const TCHAR* Kind)
     {for(const auto& Path:Set)if(Path.Num()>1){auto R=MakeShared<FJsonObject>();R->SetStringField(TEXT("kind"),Kind);R->SetField(TEXT("points"),Points(Path));Routes.Add(MakeShared<FJsonValueObject>(R));}};
-    if(Id==TEXT("Ruins") || Id==TEXT("Town") || Id==TEXT("Rocky") || L.FeatureNames.Contains(TEXT("FlankThroughHouse")) || L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery")))Paths(L.RoomAccessRoutes,TEXT("passage"));
+    if(Id==TEXT("Ruins") || Id==TEXT("Town") || Id==TEXT("Rocky") || Id==TEXT("Wall") || L.FeatureNames.Contains(TEXT("FlankThroughHouse")) || L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery")))Paths(L.RoomAccessRoutes,TEXT("passage"));
     Paths(L.TownStreetRoutes,TEXT("town_street"));Paths(L.TownInteriorRoutes,TEXT("town_interior"));
     Paths(L.CrossingRoutes,Id==TEXT("Rocky") ? TEXT("tunnel"):TEXT("crossing"));Paths(L.DistrictRoutes,TEXT("crossing"));Paths(L.VillagePassages,TEXT("passage"));Paths(L.VillageSideBypasses,TEXT("flank"));
     if(O->HasField(TEXT("fire_family")))
@@ -1144,6 +1152,141 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 }
             }
             TArray<TArray<FVector>> Paths=L.CrossingRoutes;Paths.Append(L.RoomAccessRoutes);Paths.Append(L.VillagePassages);Paths.Append(L.VillageSideBypasses);Paths.Append(L.VillageWaterCrossings);
+            if(Id==TEXT("Wall"))
+            {
+                TestTrue(TEXT("the court is wider than it is long"), L.ArenaSize.X>L.ArenaSize.Y);
+                TestTrue(TEXT("paired courts use a half-turn"), L.LayoutSymmetry==EERTemplateSymmetry::HalfTurn);
+                TestEqual(TEXT("two independent elevated flank routes"), L.CrossingRoutes.Num(), 2);
+                TestEqual(TEXT("clean forecourts need no generated cover"), L.GroundFeatures, 0);
+                TestTrue(TEXT("both covered wings contain pairs of furnished rooms"),
+                    L.Interiors.Num()>=6 && L.Interiors.Num()%2==0 && L.InteriorPieces>0);
+                for(const auto& Room:L.Interiors)
+                {
+                    if(!TestEqual(TEXT("wing room has an aisle door and a court opening"),Room.Doors.Num(),2))continue;
+                    const FVector Sight(0,55,0);
+                    const FVector Opening=Room.Doors[1]+FVector(0,0,165);
+                    TestFalse(TEXT("each wing room has an open line onto the court"),
+                        World->LineTraceTestByChannel(Opening-Sight,Opening+Sight,ECC_Visibility,Q));
+                }
+                TestTrue(TEXT("opposing Wall spawns block sight and shots"),
+                    ERPlayability::InitialSpawnsOccludedInWorld(World,Map->GetActorTransform(),L));
+                for(const auto& Path:L.CrossingRoutes)
+                    for(int32 I=1;I<Path.Num();++I)
+                    {
+                        const int32 Samples=FMath::Max(1,FMath::CeilToInt32(FVector::Dist2D(Path[I-1],Path[I])/175.));
+                        for(int32 J=0;J<=Samples;++J)
+                        {
+                            const FVector Point=FMath::Lerp(Path[I-1],Path[I],double(J)/Samples);
+                            TestTrue(TEXT("each part of the corridor has a physical floor"),
+                                World->LineTraceSingleByChannel(Hit,Point,Point-FVector(0,0,120),ECC_Pawn,Q) &&
+                                FMath::IsNearlyEqual(Hit.ImpactPoint.Z,420.,1.));
+                        }
+                    }
+                TestTrue(TEXT("the divider is solid above the slits"),
+                    World->LineTraceTestByChannel({0,-190,400},{0,190,400},ECC_Pawn,Q));
+                const double Outer=L.ArenaSize.X*.5;
+                const double HalfLength=L.ArenaSize.Y*.5;
+                for(double Side:{-1.,1.})
+                {
+                    const double Rear=Side*(HalfLength-5);
+                    const double Court=Side*600;
+                    const double WingX=-Side*(Outer-170);
+                    for(double XSide:{-1.,1.})
+                        TestTrue(TEXT("both flank corridors have a solid footing in this court"),
+                            World->LineTraceTestByChannel({XSide*(Outer-500),Court,110},
+                                {XSide*(Outer-100),Court,110},ECC_Pawn,Q));
+                    TestTrue(TEXT("tower connector meets the raised flank at the rear perimeter"),
+                        World->LineTraceSingleByChannel(Hit,{Side*700,Rear,515},{Side*700,Rear,400},ECC_Pawn,Q) &&
+                        FMath::IsNearlyEqual(Hit.ImpactPoint.Z,420.,1.));
+                    TestFalse(TEXT("tower connector has an open edge facing the court"),
+                        World->LineTraceTestByChannel({Side*700,Rear-Side*100,480},
+                            {Side*700,Rear-Side*360,480},ECC_Pawn,Q));
+                    TestTrue(TEXT("covered wing reaches nearly to the opposite wall"),
+                        World->LineTraceSingleByChannel(Hit,{WingX,Rear,395},{WingX,Rear,280},ECC_Pawn,Q) &&
+                        FMath::IsNearlyEqual(Hit.ImpactPoint.Z,300.,1.));
+                    const double Gap=Side*(HalfLength-715);
+                    TestTrue(TEXT("the short corridor spans the gap to the roof steps"),
+                        World->LineTraceSingleByChannel(Hit,{WingX,Gap,515},{WingX,Gap,400},ECC_Pawn,Q) &&
+                        FMath::IsNearlyEqual(Hit.ImpactPoint.Z,420.,1.));
+                }
+                TestTrue(TEXT("the central crest is 7.2 metres high"),
+                    World->LineTraceSingleByChannel(Hit,{0,0,870},{0,0,620},ECC_Pawn,Q) &&
+                    FMath::IsNearlyEqual(Hit.ImpactPoint.Z,720.,1.));
+                for(double X:{-.55*(L.ArenaSize.X*.5-340),.55*(L.ArenaSize.X*.5-340)})
+                {
+                    for(ECollisionChannel Channel:{ECC_Visibility,ECC_GameTraceChannel1})
+                    {
+                        TestFalse(TEXT("slit passes sight and projectiles at ground eye height"), World->LineTraceTestByChannel(
+                            {X,-200,172},{X,200,172},Channel,Q));
+                        TestTrue(TEXT("the stone below the slit stays closed"), World->LineTraceTestByChannel(
+                            {X,-200,100},{X,200,100},Channel,Q));
+                    }
+                }
+                for(double Side:{-1.,1.})
+                {
+                    const double Front=Side*(HalfLength-400);
+                    const FVector Eye(0,Front+Side*65,932);
+                    const FVector Stance(Eye.X,Eye.Y,855);
+                    TestFalse(TEXT("the tower viewpoint fits a standing player"),
+                        World->OverlapBlockingTestByChannel(Stance,FQuat::Identity,ECC_Pawn,Capsule,Q));
+                    TestTrue(TEXT("the tower platform supports the viewpoint"),
+                        World->LineTraceSingleByChannel(Hit,Stance,Stance-FVector(0,0,110),ECC_Pawn,Q) &&
+                        FMath::IsNearlyEqual(Hit.ImpactPoint.Z,760.,1.));
+                    for(ECollisionChannel Channel:{ECC_Visibility,ECC_GameTraceChannel1})
+                    {
+                        TestTrue(TEXT("low parapet still provides cover at floor level"),
+                            World->LineTraceTestByChannel({0,Front+Side*75,810},{0,Front-Side*75,810},Channel,Q));
+                        for(double Depth:{HalfLength-1080,280.})
+                            for(double Across:{-.28,0.,.28})
+                            {
+                                const FVector Target(Across*Outer,Side*Depth,165);
+                                TestFalse(TEXT("a standing player on the tower has a clear line into their own court"),
+                                    World->LineTraceTestByChannel(Eye,Target,Channel,Q));
+                            }
+                    }
+                }
+                int32 Ladders=0;
+                for(TActorIterator<AERLadder> It(World);It;++It)
+                {
+                    AERLadder& Ladder=**It;
+                    if(Ladder.IsActorBeingDestroyed())continue;
+                    ++Ladders;
+                    const FTransform Frame=Ladder.GetActorTransform();
+                    const FVector Inward=-Frame.GetRotation().GetForwardVector();
+                    const FVector Foot=Frame.TransformPosition({85,0,100});
+                    const FVector Landing=Ladder.Landing(92.5f);
+                    if(FMath::IsNearlyEqual(Ladder.DeckHeight+float(Frame.GetLocation().Z),760.f))
+                    {
+                        TestFalse(TEXT("tower platform is open to the sky"),
+                            World->LineTraceTestByChannel(Landing,Landing+FVector(0,0,360),ECC_Visibility,Q));
+                    }
+                    TestTrue(TEXT("physical rungs at the foot and top"),Ladder.HasRung(0) && Ladder.HasRung(Ladder.DeckHeight-20));
+                    TestTrue(TEXT("ladder landing has a floor"),World->LineTraceTestByChannel(
+                        Landing,Landing-FVector(0,0,115),ECC_Pawn,Q));
+                    TestFalse(TEXT("ladder landing has standing clearance"),World->OverlapBlockingTestByChannel(
+                        Landing,FQuat::Identity,ECC_Pawn,Capsule,Q));
+                    auto* Walker=World->SpawnActor<AERCharacter>(Foot,Inward.Rotation());
+                    if(!TestNotNull(TEXT("standing pawn at Wall ladder"),Walker))continue;
+                    auto* Movement=CastChecked<UERMovement>(Walker->GetCharacterMovement());
+                    Movement->bRunPhysicsWithNoController=true;
+                    Movement->SetMovementMode(MOVE_Walking);
+                    bool Climbed=false;
+                    for(int32 Tick=0;Tick<600;++Tick)
+                    {
+                        Movement->MoveAutonomous(0,1.f/60,0,Inward*Movement->GetMaxAcceleration());
+                        Climbed|=Movement->IsOnLadder();
+                        if(Climbed && !Movement->IsTraversing() && FVector::Dist(Walker->GetActorLocation(),Landing)<35)break;
+                    }
+                    if(!Climbed || FVector::Dist(Walker->GetActorLocation(),Landing)>=35)AddError(FString::Printf(
+                        TEXT("Wall seed=%d ladder foot %s stops at %s before landing %s"),Seed,
+                        *Foot.ToString(),*Walker->GetActorLocation().ToString(),*Landing.ToString()));
+                    Walker->Destroy();
+                }
+                TestEqual(TEXT("crest ladders, four flank ladders and two climbs per tower"),Ladders,12);
+                Paths.Append(L.GroundRoutes);
+                Paths.Append(L.RooftopRoutes);
+                Paths.Append(L.StairRoutes);
+            }
             if(!L.VillageFord.IsEmpty())Paths.Add(L.VillageFord);
             if(Map->LayoutConfig.bAlleyGalleries && L.Routes.IsValidIndex(1))Paths.Add(L.Routes[1]);
             // A straight capsule sweep cuts through the next riser. On authored
@@ -1201,12 +1344,46 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 // Walking is allowed to contact a walkable terrain slope. A
                 // vertical wall, ceiling or steep face must still fail.
                 const bool WalkableFloor=Blocked && Hit.GetComponent() && (Hit.GetComponent()->GetFName()==TEXT("AlleyTerrain") || Hit.GetComponent()->GetFName()==TEXT("RidgeBedrock")) && Hit.ImpactNormal.Z>=.72;
-                if(L.FeatureNames.Contains(TEXT("Alleys.Galleries")) && L.RoomAccessRoutes.Contains(Path) && Path.Num()>4)
+                if((Id==TEXT("Wall") && L.StairRoutes.Contains(Path)) ||
+                    (L.FeatureNames.Contains(TEXT("Alleys.Galleries")) && L.RoomAccessRoutes.Contains(Path) && Path.Num()>4))
                 {
                     TestTrue(FString::Printf(TEXT("Supported stair traversal %s to %s"),*A.ToString(),*B.ToString()),CanStep(A,B));
                     continue;
                 }
                 if(Blocked && !WalkableFloor)AddError(FString::Printf(TEXT("%s seed%d standing route %s -> %s component=%s normal=%s point=%s"),*Id,Seed,*A.ToString(),*B.ToString(),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactNormal.ToString(),*Hit.ImpactPoint.ToString()));
+            }
+            if(Id==TEXT("Wall"))
+            {
+                const auto& Cells=Map->GetCellWorld();
+                TestEqual(TEXT("generation starts with intact masonry"),Cells.GetRemovedCount(),int64(0));
+                TMap<FERCellId,float> Damage;
+                TArray<FERCellId> Parapets;
+                for(int32 Index=0;Index<Cells.GetPanels().Num();++Index)
+                {
+                    const auto& Panel=Cells.GetPanels()[Index];
+                    if(Panel.Material!=EERBlockMaterial::Brick)continue;
+                    const FVector Position=Panel.Transform.GetLocation();
+                    if(FMath::IsNearlyEqual(Position.Z,760.,.1))
+                        Parapets.Add({Index,Panel.Dims.X/2,Panel.Dims.Y/2,Panel.Dims.Z/2});
+                    if(!Panel.bAnchorBottom || Position.Y>0 || !FMath::IsNearlyEqual(Position.Z,300.,.1))continue;
+                    for(int32 X=0;X<Panel.Dims.X;++X)for(int32 Y=0;Y<Panel.Dims.Y;++Y)
+                    {
+                        const FERCellId Cell{Index,X,Y,0};
+                        if(Cells.IsAlive(Cell))Damage.Add(Cell,Cells.GetHealth(Cell)+1);
+                    }
+                }
+                Map->ApplyCellBatch(Damage);
+                for(int32 Step=0;Step<1000 && Map->IsSupportPending();++Step)Map->StepSupport();
+                TestFalse(TEXT("tower support evaluation finishes"),Map->IsSupportPending());
+                TestTrue(TEXT("severing the brick footings collapses the attached masonry"),
+                    !Damage.IsEmpty() && Cells.GetRemovedCount()>Damage.Num() && Map->ValidateCells());
+                int32 Collapsed=0, Intact=0;
+                for(const FERCellId& Cell:Parapets)
+                {
+                    if(Cells.IsAlive(Cell))++Intact;
+                    else ++Collapsed;
+                }
+                TestTrue(TEXT("only the unsupported tower loses its parapet"),Collapsed>0 && Intact>0);
             }
             UE_LOG(LogTemp,Display,TEXT("ER_MAP_SIZING_PHYSICS template=%s team=%d seed=%d routes=%d"),*Id,TeamSize,Seed,Paths.Num());
         }

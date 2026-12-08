@@ -158,6 +158,7 @@ struct FERProceduralLayout
     // Secondary spawn pockets: boxes they must stay out of, and how far towards the opponents
     // they may stand and join a route, as shares of the distance between the two banks of starts.
     TArray<FBox> SpawnPocketExcluded;
+    TArray<FBox> OpenGroundExcluded; // Authored courts kept clear of generated features.
     double SpawnPocketReach=.35,SpawnPocketJoinReach=.40;
     // Furniture is appended last: everything from these indices on belongs to the interior kit.
     int32 InteriorPieces=0,InteriorPanelStart=INDEX_NONE,InteriorFixedStart=INDEX_NONE;
@@ -340,6 +341,7 @@ namespace ERProcedural
     // bend every walk, so they shrink until bases sit a comparable walk apart, not a comparable area.
     inline float AreaDensity(EERMapArchetype Archetype)
     {
+        if(Archetype==EERMapArchetype::Wall)return .5f;
         if(Archetype==EERMapArchetype::MiddleEasternAlleys)return .65f;
         return (Archetype==EERMapArchetype::UrbanTown || Archetype==EERMapArchetype::Ruins) ? .7f:1.f;
     }
@@ -405,6 +407,7 @@ namespace ERProcedural
     bool BuildVillage(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildUrbanTown(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     constexpr double RockyTunnelMouth=570;
+    bool BuildWall(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildRuins(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildRocky(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     // Attempts 0..FireTrainingAttempts-1 sample the seed; the last is the verified reference layout.

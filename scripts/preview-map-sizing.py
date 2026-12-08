@@ -18,11 +18,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = {'CentralBuilding': 'Central Building', 'MiddleEasternAlleys': 'Vicoli',
-         'FireTraining': 'Fire Training', 'Village': 'Village', 'Town': 'Town', 'Rocky': 'Rocky', 'Ruins': 'Ruins'}
+         'FireTraining': 'Fire Training', 'Village': 'Village', 'Town': 'Town', 'Rocky': 'Rocky', 'Ruins': 'Ruins', 'Wall': 'Wall'}
 NOTES = {'CentralBuilding': 'Edificio centrale: 1 piano + tetto', 'MiddleEasternAlleys': '2 vie, 1 muro centrale, sottopasso',
          'FireTraining': '1 navata lunga e stretta, passerelle locali',
          'Village': '1 blocco, 2 passaggi a gomito + fianchi', 'Town': 'Anello spezzato, corti rientranti e passaggi a L',
-         'Rocky': 'Creste, cenge e conca centrale', 'Ruins': 'Corti del tempio, ponti e canale'}
+         'Rocky': 'Creste, cenge e conca centrale', 'Ruins': 'Corti del tempio, ponti e canale',
+         'Wall': 'Muro 7,2 m · corridoi e passerella della torre a +4,2 m'}
 BACKGROUND = '#f7f6f1'
 PALETTE = ['#c1b5a3', '#aa8070', '#929b9d', '#ad9065', '#b9aa84', '#717c88', '#b6d8d7']
 FONT = '/System/Library/Fonts/Supplemental/Arial.ttf'
@@ -253,7 +254,7 @@ def card(d, plan, x, y, w, h, scale):
     crossings_drawn=0
     for route in plan['routes']:
         kind=route['kind']
-        if kind in ('stairs','town_street','town_interior'):
+        if kind in ('town_street','town_interior') or (kind=='stairs' and ident!='Wall'):
             continue
         color={'connector':'#2b817b','lower':'#7043a2','tunnel':'#7043a2','upper':'#186d84',
                'rock_shelf':'#a96a35','ford':'#26798c','bridge':'#875424','cave':'#9c2f84'}.get(kind,'#6d9462')
@@ -263,6 +264,10 @@ def card(d, plan, x, y, w, h, scale):
         if plan.get('central_family') and kind=='crossing':
             color='#31663a' if crossings_drawn==0 else '#a54b1e'
             crossings_drawn+=1
+        if ident=='Wall' and kind=='upper' and all(v[1]==0 for v in route['points']):
+            continue
+        if ident=='Wall' and kind in ('crossing','stairs'):
+            color='#42a8c0'
         d.line([p(v) for v in route['points']],color,3 if kind in ('connector','tunnel','upper') else 1.8,kind in ('lower','tunnel','cave'))
         if family=='Safehouse' and kind=='upper':
             a,b=p(route['points'][-1])
@@ -291,6 +296,13 @@ def card(d, plan, x, y, w, h, scale):
         for v in plan.get('roof_ladders',[]):
             a,b=p(v)
             d.polygon([(a,b-4),(a+4,b),(a,b+4),(a-4,b)],'#533e84')
+    if plan['template']=='Wall':
+        for v in plan.get('wall_ladders',[]):
+            a,b=p(v)
+            d.circle(a,b,6,'#f7f6f1')
+            d.polygon([(a,b-4),(a+4,b),(a,b+4),(a-4,b)],'#533e84')
+        d.text(x+w-252,y+75,'Rombi viola · scale a pioli',15,color='#533e84')
+        d.text(x+w-252,y+96,'Azzurro · corridoio rialzato',15,color='#24728c')
     for firing in plan.get('firing_positions',[]):
         d.line([p(v) for v in firing['path']],'#386d91',2)
         fx,fy=p(firing['point']);d.circle(fx,fy,3.5,'#386d91');d.text(fx+7,fy-14,'F',13,color='#386d91',bold=True)

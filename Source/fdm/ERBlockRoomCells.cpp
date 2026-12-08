@@ -153,6 +153,22 @@ static void MergeAdjoiningBoxes(TArray<FBox>& Boxes)
     }
 }
 
+// Only collapse a complete rectangular panel. A tile of a larger panel can
+// have partially exposed sides when its neighbour changes. Keep the chunk
+// caches warm so the first opening needs only the normal dirty updates.
+static bool IsSolidRenderPanel(const FERCellWorld& World, const TArray<int32>& Members)
+{
+    const auto& Panel = World.GetPanels()[World.GetChunks()[Members[0]].Panel];
+    if (Members.Num() <= 1 || Members.Num() != Panel.ChunksX * Panel.ChunksZ ||
+        Panel.bIrregularFracture || Panel.bVoronoi) return false;
+    for (int32 Index : Members)
+    {
+        const auto& Chunk = World.GetChunks()[Index];
+        if (Chunk.AliveCount != Chunk.SX * Panel.Dims.Y * Chunk.SZ) return false;
+    }
+    return true;
+}
+
 void AERBlockRoom::FlushCellGroups()
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(ERCell_FlushGroups);
@@ -167,7 +183,7 @@ void AERBlockRoom::FlushCellGroups()
         Mesh.EnableAttributes();
         auto* Normals = Mesh.Attributes()->PrimaryNormals();
         auto* UVs = Mesh.Attributes()->PrimaryUV();
-        for (int32 Chunk : Members) for (const auto& Q : ChunkFaceCache[Chunk])
+        auto AppendFace = [&](const ERCellMesh::FQuad& Q)
         {
             // Planar UVs in metres on the face plane; the PBR surfaces map by world position.
             // U is mirrored on negative faces so every tangent frame is right-handed:
@@ -188,6 +204,35 @@ void AERBlockRoom::FlushCellGroups()
             ensure(A >= 0 && (Single || B >= 0));
             if (A >= 0) { Normals->SetTriangle(A, FIndex3i(Normal[0], Normal[1], Normal[2])); UVs->SetTriangle(A, FIndex3i(UV[0], UV[1], UV[2])); }
             if (B >= 0) { Normals->SetTriangle(B, FIndex3i(Normal[0], Normal[2], Normal[3])); UVs->SetTriangle(B, FIndex3i(UV[0], UV[2], UV[3])); }
+        };
+        if (IsSolidRenderPanel(CellWorld, Members))
+        {
+            const auto& Panel = CellWorld.GetPanels()[CellWorld.GetChunks()[Members[0]].Panel];
+            const FVector3f Size(FVector(Panel.Dims) * Panel.Cell);
+            for (int32 Axis = 0; Axis < 3; ++Axis)
+            {
+                const int32 U = (Axis + 1) % 3, V = (Axis + 2) % 3;
+                for (int32 Sign : {-1, 1})
+                {
+                    ERCellMesh::FQuad Face;
+                    Face.Normal = FVector3f::ZeroVector;
+                    Face.Normal[Axis] = Sign;
+                    for (auto& Corner : Face.Corner)
+                    {
+                        Corner = FVector3f::ZeroVector;
+                        if (Sign > 0) Corner[Axis] = Size[Axis];
+                    }
+                    Face.Corner[1][U] = Face.Corner[2][U] = Size[U];
+                    Face.Corner[3][V] = Face.Corner[2][V] = Size[V];
+                    if (Sign > 0) Swap(Face.Corner[1], Face.Corner[3]);
+                    AppendFace(Face);
+                }
+            }
+        }
+        else
+        {
+            for (int32 Chunk : Members)
+                for (const auto& Face : ChunkFaceCache[Chunk]) AppendFace(Face);
         }
         const bool Empty=Mesh.TriangleCount()==0;
         Component->SetMesh(MoveTemp(Mesh));
@@ -591,6 +636,7 @@ bool AERBlockRoom::ValidateCells() const
         int32 Expected = 0, ExpectedBoxes = 0, Triangles = 0;
         for (int32 Chunk : CellGroupChunks[Group]) { Expected += ChunkQuads[Chunk]; ExpectedBoxes += ChunkBoxes[Chunk]; ++Grouped; }
         Mesh->ProcessMesh([&Triangles](const FDynamicMesh3& M) { Triangles = M.TriangleCount(); });
+        if (IsSolidRenderPanel(CellWorld, CellGroupChunks[Group])) Expected = 6;
         // The body holds the chunk boxes after merging across chunk borders.
         const int32 Merged = CellGroupBoxes[Group];
         if(CellWorld.GetPanels()[Chunks[CellGroupChunks[Group][0]].Panel].bIrregularFracture)

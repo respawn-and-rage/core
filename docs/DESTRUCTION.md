@@ -15,6 +15,9 @@ chunk; one `UDynamicMeshComponent` (`Cells_P<id>_G<group>`) draws and collides f
 to 8×8 chunks of one panel, so most panels are a single component, intact or damaged. Dirty
 chunks and their face neighbours rebuild their caches; each touched group then uploads mesh and
 collision together, once per batch. Group names are deterministic movement bases.
+A full rectangular panel spanning multiple chunks in one group renders as six faces
+until a cell is missing. The chunk caches stay available for openings and regeneration.
+Irregular fracture, Voronoi, skinned and multi-group panels retain their own geometry.
 A group's body merges chunk boxes that adjoin with the same cross-section, so an intact panel
 is one box: a world raycast lying exactly in the plane between two boxes of one body misses
 both (sweeps hit). Probe floors with a sweep, or off the chunk grid, on damaged panels.

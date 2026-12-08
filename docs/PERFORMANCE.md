@@ -7,10 +7,15 @@ applies the base profile for local and packaged runs; do not restore launcher ov
 
 | Preset | Resolution | AA | GI | Reflections | Shadows | Effects | Post | Textures | Cap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Competitive | manual 67% | TAAU | off | off | off | minimum | low | medium | 144 |
+| Competitive | manual 67% | TAAU | off | off | low | minimum | low | medium | 144 |
 | Performance | auto | TAAU | off | off | low | low | medium | medium | 90 |
 | **Balanced** (default) | auto | TAAU | Lumen medium | SSR | medium | medium | high | high | 90 |
 | Quality | auto | TAAU | Lumen high + HW RT | Lumen | high | high | ultra | ultra | 90 |
+
+Competitive keeps low dynamic shadows so roofs can block direct sunlight. Shadows Off remains a manual option.
+With both Lumen GI and Lumen reflections off, group 0 disables distance-field ambient
+occlusion. `DefaultScalability.ini` reduces the unoccluded sky contribution and keeps
+one screen-space ambient occlusion level at minimum post quality for contact shading.
 
 Fresh profiles, `SetDefaults` and legacy `Defaults=1` select Balanced; saved custom choices stay.
 Lumen medium is the engine's group 1 (irradiance-volume final gather) and Lumen high its group 3.
