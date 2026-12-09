@@ -18,6 +18,12 @@ collision together, once per batch. Group names are deterministic movement bases
 A full rectangular panel spanning multiple chunks in one group renders as six faces
 until a cell is missing. The chunk caches stay available for openings and regeneration.
 Irregular fracture, Voronoi, skinned and multi-group panels retain their own geometry.
+For ordinary rectangular panels, the render mesh extends the outer boundary by a different
+submillimetre amount per block material to separate coincident faces. Chunk seams, interior
+cut coordinates, UVs and collision boxes retain their grid positions. This does not resolve
+overlaps within one material, imported skins or irregular geometry. Fixed procedural
+boxes use the same material margins. Their original named instances remain exact
+collision and movement bases, with separate visible instances on rendering clients.
 A group's body merges chunk boxes that adjoin with the same cross-section, so an intact panel
 is one box: a world raycast lying exactly in the plane between two boxes of one body misses
 both (sweeps hit). Probe floors with a sweep, or off the chunk grid, on damaged panels.

@@ -1,4 +1,6 @@
 #include "EROutdoorBackdrop.h"
+#include "ERPerformanceSettings.h"
+#include "HAL/IConsoleManager.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -62,6 +64,48 @@ UTexture2D* LoadSkyTexture(const FString& Name, uint32 Flags = LOAD_None)
 {
     const FString Path = FString(BackdropPath) + Name + TEXT(".") + Name;
     return LoadObject<UTexture2D>(nullptr, *Path, nullptr, Flags);
+}
+
+// A uniform skylight leaks through roofs without diffuse GI. Sample the sky
+// with broad shadowed lights so openings and newly broken roofs admit light.
+TArray<TWeakObjectPtr<UDirectionalLightComponent>> SkyFills;
+void ConfigureSkyFill(AActor& Host,bool Sunset,bool Night)
+{
+    // Three azimuths keep an opening lit even when a side wall blocks one direction.
+    const FLinearColor Tint=Night ? FLinearColor(.82f,.95f,1.f)
+        : Sunset ? FLinearColor(.8f,.72f,.8f) : FLinearColor(.94f,.97f,1.f);
+    // Night already has a shadowless downward key. Approximate its bounce onto
+    // walls and ceilings without paying for daytime sky shadows in the dark.
+    const float Lux=Night ? .22f : Sunset ? .35f : 1.f;
+    const bool Enabled=ERPerformance::Get().GI==0;
+    for(int32 I=0;I<3;++I)
+    {
+        const FName Name(*FString::Printf(TEXT("ERShadowedSky%d"),I));
+        auto* Fill=FindObjectFast<UDirectionalLightComponent>(&Host,Name);
+        if(!Fill)
+        {
+            Fill=NewObject<UDirectionalLightComponent>(&Host,Name);
+            Host.AddInstanceComponent(Fill);
+            SkyFills.Add(Fill);
+            Fill->SetupAttachment(Host.GetRootComponent());
+            Fill->SetMobility(EComponentMobility::Movable);
+            Fill->SetAtmosphereSunLight(false);
+            Fill->SetAffectGlobalIllumination(false);
+            Fill->SetAffectReflection(false);
+            Fill->SetSpecularScale(0);
+            Fill->SetVolumetricScatteringIntensity(0);
+            Fill->SetLightSourceAngle(20);
+            Fill->SetForwardShadingPriority(0);
+        }
+        const float Pitch=Night ? (I==0 ? -28.f:20.f) : -40.f;
+        Fill->SetWorldRotation(FRotator(Pitch,15+120*I,0));
+        Fill->SetCastShadows(!Night);
+        Fill->SetLightColor(Tint);
+        Fill->SetIntensity(Lux);
+        Fill->SetVisibility(Enabled);
+        if(!Fill->IsRegistered())Fill->RegisterComponent();
+    }
+    EROutdoorBackdrop::SetFallbackLighting(Enabled);
 }
 
 void ApplySunsetLighting(AActor& Host, UDirectionalLightComponent& Sun, float Elevation)
@@ -158,7 +202,17 @@ bool EROutdoorBackdrop::IsOutdoorMap(const FString& Name)
 {
     return Name.EndsWith(TEXT("L_Village")) || Name.EndsWith(TEXT("L_Depot")) ||
         Name.EndsWith(TEXT("L_CentralBuilding")) || Name.EndsWith(TEXT("L_MiddleEasternAlleys")) ||
-        Name.EndsWith(TEXT("L_Wall")) || Name.EndsWith(TEXT("L_Town")) || Name.EndsWith(TEXT("L_Rocky")) || Name.EndsWith(TEXT("L_Ruins")) || Name.EndsWith(TEXT("L_FireTraining"));
+        Name.EndsWith(TEXT("L_Wall")) || Name.EndsWith(TEXT("L_Twbb")) || Name.EndsWith(TEXT("L_Town")) || Name.EndsWith(TEXT("L_Rocky")) || Name.EndsWith(TEXT("L_Ruins")) || Name.EndsWith(TEXT("L_FireTraining"));
+}
+
+void EROutdoorBackdrop::SetFallbackLighting(bool Enabled)
+{
+    SkyFills.RemoveAll([](const auto& Fill){return !Fill.IsValid() || !Fill->IsRegistered();});
+    for(const auto& Fill:SkyFills)Fill->SetVisibility(Enabled);
+    // Keep the ordinary low-profile sky in scenes without a procedural backdrop.
+    // In outdoor levels the shadowed lights supply almost all of the sky contribution.
+    if(auto* Sky=IConsoleManager::Get().FindConsoleVariable(TEXT("r.SkylightIntensityMultiplier")))
+        Sky->Set(!Enabled ? 1.f:SkyFills.IsEmpty() ? .25f:.0015f,ECVF_SetByGameOverride);
 }
 
 bool EROutdoorBackdrop::IsNight(int32 SkyChoice)
@@ -383,6 +437,7 @@ bool EROutdoorBackdrop::Apply(AActor& Host, uint32 Seed, const FLinearColor& Gro
         const float LightYaw=FMath::RadiansToDegrees(FMath::Atan2(TowardSun.Y,TowardSun.X));
         YawOffset=FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(LightYaw,PanoramaYaw));
     }
+    ConfigureSkyFill(Host,bSunset,bNight);
     SkyFinish->SetScalarParameterValue(TEXT("PanoramaYawRadians"),YawOffset);
 
     UE_LOG(LogTemp,Display,TEXT("ER_OUTDOOR_BACKDROP panorama=%s seed=%u yaw_offset=%.1f lighting=%s lighting_seed=%u"),

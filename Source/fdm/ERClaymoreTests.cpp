@@ -12,6 +12,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
+#include "TimerManager.h"
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERClaymoreLifecycleTest,"EclipseRecoil.Loadout.ClaymoreLifecycle",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERClaymoreLifecycleTest::RunTest(const FString&)
@@ -150,6 +151,61 @@ bool FERClaymoreLifecycleTest::RunTest(const FString&)
     TestEqual(TEXT("Support rebuild does not reset lifetime"),Unsupported->ExpiresAt,Deadline);
     Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision);Unsupported->Tick(.1f);
     TestTrue(TEXT("Lost support disarms"),Unsupported->State==EERClaymoreState::Terminal);
+
+    const FVector GrenadePosition(0,3000,10);
+    auto* ExposedMine=W->SpawnActor<AERClaymore>(GrenadePosition+FVector(350,0,0),FRotator::ZeroRotator);
+    auto* CoveredMine=W->SpawnActor<AERClaymore>(GrenadePosition+FVector(0,350,0),FRotator::ZeroRotator);
+    auto* DistantMine=W->SpawnActor<AERClaymore>(GrenadePosition-FVector(700,0,0),FRotator::ZeroRotator);
+    for(auto* Mine : {ExposedMine,CoveredMine,DistantMine})Mine->DispatchBeginPlay();
+    ExposedMine->SessionOwner=Owner;ExposedMine->PlacedTeam=uint8(Owner->Team);
+    ObstacleActor=W->SpawnActor<AActor>();Obstacle=NewObject<UStaticMeshComponent>(ObstacleActor);
+    ObstacleActor->SetRootComponent(Obstacle);ObstacleActor->AddInstanceComponent(Obstacle);
+    Obstacle->SetStaticMesh(Floor->GetStaticMesh());Obstacle->SetCollisionProfileName(TEXT("BlockAll"));
+    Obstacle->SetCollisionObjectType(ECC_WorldStatic);Obstacle->RegisterComponent();
+    Obstacle->SetWorldScale3D(FVector(2,.2f,2));
+
+    const FVector MinePosition(0,6000,10);
+    auto* SourceMine=W->SpawnActor<AERClaymore>(MinePosition,FRotator::ZeroRotator);
+    auto* ForwardMine=W->SpawnActor<AERClaymore>(MinePosition+FVector(650,-100,0),FRotator::ZeroRotator);
+    auto* HiddenMine=W->SpawnActor<AERClaymore>(MinePosition+FVector(300,350,0),FRotator::ZeroRotator);
+    for(auto* Mine : {SourceMine,ForwardMine,HiddenMine})Mine->DispatchBeginPlay();
+    Obstacle->SetWorldLocation(MinePosition+FVector(130,150,0));
+    auto* ForwardGrenade=W->SpawnActor<AERProjectile>(MinePosition+FVector(450,0,0),FRotator::ZeroRotator);
+    ForwardGrenade->Payload=EERPayload::LaunchedHE;ForwardGrenade->Damage=0;
+    auto* RearGrenade=W->SpawnActor<AERProjectile>(MinePosition-FVector(400,0,0),FRotator::ZeroRotator);
+    RearGrenade->Payload=EERPayload::HE;
+    auto* FarGrenade=W->SpawnActor<AERProjectile>(MinePosition+FVector(900,0,0),FRotator::ZeroRotator);
+    FarGrenade->Payload=EERPayload::HE;
+    SourceMine->TakeDamage(1,BulletHit,nullptr,Gun);
+    TestTrue(TEXT("Claymore queues a nearby mine and grenade without detonating them inline"),
+        ForwardMine->bBlastDetonationPending && ForwardMine->State==EERClaymoreState::Arming &&
+        !ForwardGrenade->CanQueueBlastDetonation() && !ForwardGrenade->HasDetonated());
+    TestTrue(TEXT("Claymore checks intact cover before queuing the next hop"),!HiddenMine->bBlastDetonationPending);
+    TestTrue(TEXT("Grenade outside the first Claymore radius is initially unaffected"),FarGrenade->CanQueueBlastDetonation());
+
+    Obstacle->SetWorldLocation(GrenadePosition+FVector(0,175,0));
+    auto* BlastTarget=W->SpawnActor<AERCharacter>(GrenadePosition+FVector(725,0,82.5),FRotator::ZeroRotator);
+    BlastTarget->Health->ProtectionEndServerTime=0;
+    BlastTarget->LastHitDirection=FVector::ZeroVector;
+    auto* Grenade=W->SpawnActor<AERProjectile>(GrenadePosition,FRotator::ZeroRotator);
+    Grenade->Payload=EERPayload::HE;Grenade->Damage=140;Grenade->ExplosionRadius=600;
+    Grenade->TakeDamage(1,BulletHit,nullptr,Gun);
+    TestTrue(TEXT("Grenade detonates while the exposed mine is still queued"),
+        Grenade->HasDetonated() && ExposedMine->bBlastDetonationPending && ExposedMine->State==EERClaymoreState::Arming);
+    ExposedMine->Tick(.1f); // A queued blast still detonates the mine if its support is gone.
+    TestTrue(TEXT("Losing support leaves the queued detonation intact"),ExposedMine->State==EERClaymoreState::Arming);
+    W->GetTimerManager().Tick(.01f);
+    TestTrue(TEXT("Claymore blast detonates the exposed grenade"),ForwardGrenade->HasDetonated());
+    TestTrue(TEXT("Claymore blast detonates the exposed mine"),ForwardMine->State==EERClaymoreState::Terminal);
+    TestTrue(TEXT("Covered mine survives the Claymore blast"),HiddenMine->State==EERClaymoreState::Arming);
+    TestFalse(TEXT("Grenade behind the Claymore survives"),RearGrenade->HasDetonated());
+    TestTrue(TEXT("Second Claymore queues the grenade outside the first blast radius"),
+        !FarGrenade->CanQueueBlastDetonation() && !FarGrenade->HasDetonated());
+    TestTrue(TEXT("Grenade blast detonates the exposed mine during arming"),ExposedMine->State==EERClaymoreState::Terminal);
+    const FVector ChainBlastDirection=(BlastTarget->GetActorLocation()-ExposedMine->GetActorLocation()).GetSafeNormal();
+    TestTrue(TEXT("Chained mine damages a target outside the grenade radius"),BlastTarget->LastHitDirection.Equals(ChainBlastDirection));
+    TestTrue(TEXT("Intact cover protects a mine from the blast"),CoveredMine->State==EERClaymoreState::Arming);
+    TestTrue(TEXT("Mine outside grenade range is unaffected"),DistantMine->State==EERClaymoreState::Arming);
     W->DestroyWorld(false);return true;
 }
 #endif

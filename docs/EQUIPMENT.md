@@ -74,8 +74,12 @@ after arming, with no count cap. Trigger radius is `damage radius × TriggerPerc
 team-colored rays stopping at cover. Damage peaks at 300 HP with quadratic falloff
 and extends through a 110° forward cone. Cover and armor still apply, so a fully
 armored target at full health can survive near the edge of the activation sector.
-A bullet hit detonates the mine with the same blast, even during arming. Surface
-loss disarms; logout, team change, round end and regeneration clear mines.
+A bullet hit or exposure to a damaging grenade blast detonates the mine, even
+during arming. Grenade blasts use the same range and intact-cover checks as for
+other grenades in the chain. Each Claymore blast can chain to live grenades and
+other Claymores within its damage radius and forward cone, with intact cover
+checked before damage. Surface loss disarms mines unless a detonation is already
+queued. Logout, team change, round end and regeneration clear mines.
 The structural blast uses the default HE falloff and material shielding, filtered
 to the forward sector along the placement surface.
 

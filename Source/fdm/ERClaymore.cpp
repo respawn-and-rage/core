@@ -18,6 +18,7 @@
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 AERClaymore::AERClaymore()
@@ -162,18 +163,24 @@ void AERClaymore::UpdateLasers()
 }
 bool AERClaymore::VisibleTarget(AERCharacter* T) const
 {
-    if(!T || T->Health->bDead || !T->bNetworkReady)return false;
+    return T && !T->Health->bDead && T->bNetworkReady && IsBlastExposed(*T);
+}
+bool AERClaymore::IsBlastExposed(const AActor& TargetActor) const
+{
     const FVector Start=GetActorLocation()+GetActorUpVector()*8;
-    // The blast has its own forward-only cone and never damages targets behind the device.
-    const FVector Delta=FVector::VectorPlaneProject(T->GetActorLocation()-Start,GetActorUpVector());
+    const FVector TargetPosition=TargetActor.GetActorLocation();
+    const FVector Delta=FVector::VectorPlaneProject(TargetPosition-Start,GetActorUpVector());
     if(Delta.IsNearlyZero() || FVector::DotProduct(Delta.GetSafeNormal(),GetActorForwardVector())<FMath::Cos(FMath::DegreesToRadians(ConeHalfAngle)))return false;
-    FHitResult H;FCollisionQueryParams Q(SCENE_QUERY_STAT(ERClaymoreLOS),true,this);Q.AddIgnoredActor(T);
-    return !GetWorld()->LineTraceSingleByObjectType(H,Start,T->GetActorLocation(),FCollisionObjectQueryParams(ECC_WorldStatic),Q);
+    FHitResult H;FCollisionQueryParams Q(SCENE_QUERY_STAT(ERClaymoreLOS),true,this);Q.AddIgnoredActor(&TargetActor);
+    return !GetWorld()->LineTraceSingleByObjectType(H,Start,TargetPosition,FCollisionObjectQueryParams(ECC_WorldStatic),Q);
 }
 void AERClaymore::Tick(float Delta)
 {
     Super::Tick(Delta);UpdateLasers();if(!HasAuthority() || State==EERClaymoreState::Terminal)return;
-    if(!IsValid(SessionOwner) || SessionOwner->IsInactive() || uint8(SessionOwner->Team)!=PlacedTeam || !HasSupport()) { Terminate();return; }
+    if(!IsValid(SessionOwner) || SessionOwner->IsInactive() || uint8(SessionOwner->Team)!=PlacedTeam) { Terminate();return; }
+    // Let a queued detonation resolve even if the incoming blast removed the support.
+    if(bBlastDetonationPending)return;
+    if(!HasSupport()) { Terminate();return; }
     const double Now=GetWorld()->GetTimeSeconds();
     if(State==EERClaymoreState::Arming && Now>=ArmAt)
     { State=EERClaymoreState::Armed;ExpiresAt=Now+Lifetime;if(SessionOwner) { ++SessionOwner->ActiveClaymores;bCounted=true;SessionOwner->ForceNetUpdate(); }ForceNetUpdate(); }
@@ -194,11 +201,32 @@ void AERClaymore::Terminate()
     if(bCounted && IsValid(SessionOwner)) { SessionOwner->ActiveClaymores=FMath::Max(0,SessionOwner->ActiveClaymores-1);SessionOwner->ForceNetUpdate();bCounted=false; }
     SetActorTickEnabled(false);Destroy();
 }
+void AERClaymore::QueueBlastDetonation()
+{
+    if(!HasAuthority() || bBlastDetonationPending ||
+        (State!=EERClaymoreState::Armed && State!=EERClaymoreState::Arming))return;
+    bBlastDetonationPending=true;
+    GetWorldTimerManager().SetTimerForNextTick(this,&AERClaymore::Detonate);
+}
 void AERClaymore::Detonate()
 {
     if(!HasAuthority() || (State!=EERClaymoreState::Armed && State!=EERClaymoreState::Arming))return;
     if(State==EERClaymoreState::Armed && GetWorld()->GetTimeSeconds()>=ExpiresAt) { Terminate();return; }
     State=EERClaymoreState::Triggered;ForceNetUpdate();
+    const FVector Position=GetActorLocation();
+    // Snapshot exposure before damage callbacks and structural changes.
+    const auto ReachesExplosive=[&](const AActor& TargetActor)
+    {
+        const float Distance=FVector::Dist(Position,TargetActor.GetActorLocation());
+        return ERWeaponBallistics::GrenadeDamage(PeakDamage,Distance,0,DamageRadius)>0 && IsBlastExposed(TargetActor);
+    };
+    if(PeakDamage>0)
+    {
+        for(TActorIterator<AERProjectile> It(GetWorld());It;++It)
+            if(It->CanQueueBlastDetonation() && ReachesExplosive(**It))It->QueueBlastDetonation(Position);
+        for(TActorIterator<AERClaymore> It(GetWorld());It;++It)
+            if(*It!=this && ReachesExplosive(**It))It->QueueBlastDetonation();
+    }
     auto* Controller=SessionOwner?Cast<AController>(SessionOwner->GetOwner()):nullptr;
     TArray<FOverlapResult> Candidates;FCollisionQueryParams Q(SCENE_QUERY_STAT(ERClaymoreDamage),false,this);
     GetWorld()->OverlapMultiByObjectType(Candidates,GetActorLocation(),FQuat::Identity,FCollisionObjectQueryParams(ECC_Pawn),FCollisionShape::MakeSphere(DamageRadius),Q);

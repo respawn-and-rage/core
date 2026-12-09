@@ -321,8 +321,9 @@ void AERGameMode::BeginPlay()
     if (FParse::Param(FCommandLine::Get(),TEXT("ERFieldClothingProbe"))) GetWorld()->SpawnActor<AERFieldClothingProbe>();
     if (FParse::Param(FCommandLine::Get(),TEXT("ERBotLoadoutProbe"))) GetWorld()->SpawnActor<AERBotLoadoutProbe>();
     if (FParse::Param(FCommandLine::Get(),TEXT("ERReconProbe"))) GetWorld()->SpawnActor<AERReconProbe>();
-    if (GetWorld()->GetMapName().Contains(TEXT("L_CentralBuilding")) &&
-        (FParse::Param(FCommandLine::Get(),TEXT("ERIndustrialMapProbe")) || FParse::Param(FCommandLine::Get(),TEXT("ERWaterEffectsGallery"))))
+    if ((GetWorld()->GetMapName().Contains(TEXT("L_CentralBuilding")) &&
+         (FParse::Param(FCommandLine::Get(),TEXT("ERIndustrialMapProbe")) || FParse::Param(FCommandLine::Get(),TEXT("ERWaterEffectsGallery")))) ||
+        (GetWorld()->GetMapName().Contains(TEXT("L_Wall")) && FParse::Param(FCommandLine::Get(),TEXT("ERLightingGallery"))))
         GetWorld()->SpawnActor<AERIndustrialMapProbe>();
     if (FParse::Param(FCommandLine::Get(), TEXT("ERProtectionRespawnGallery")) || FParse::Param(FCommandLine::Get(), TEXT("ERProtectionGallery")) || FParse::Param(FCommandLine::Get(), TEXT("ERPostureGallery")) || FParse::Param(FCommandLine::Get(), TEXT("ERTeamGallery")) || FParse::Param(FCommandLine::Get(), TEXT("ERCorpseGallery")) || FParse::Param(FCommandLine::Get(), TEXT("ERSkinGallery")) || FParse::Param(FCommandLine::Get(), TEXT("ERFPSForearmsGallery"))) GetWorld()->SpawnActor<AERTeamGallery>();
 #endif

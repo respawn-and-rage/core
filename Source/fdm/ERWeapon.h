@@ -265,6 +265,8 @@ public:
     static FVector SafeHandPosition(class AERCharacter* Character, bool bOverhead, const AActor* Ignore = nullptr);
     virtual float TakeDamage(float Amount, const FDamageEvent& Event, AController* DamageInstigator, AActor* Causer) override;
     bool HasDetonated() const { return bImpacted; }
+    bool CanQueueBlastDetonation() const;
+    void QueueBlastDetonation(const FVector& BlastOrigin);
     FVector ReleasedFrom = FVector::ZeroVector;
     FVector ReleasedVelocity = FVector::ZeroVector;
     static bool UsesFuse(EERPayload Kind);

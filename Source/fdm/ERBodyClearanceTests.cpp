@@ -1,6 +1,7 @@
 #include "ERCharacter.h"
 #include "ERMovement.h"
 #include "Camera/CameraComponent.h"
+#include "AIController.h"
 #include "ERWeapon.h"
 #include "Components/BoxComponent.h"
 #include "ERLadder.h"
@@ -129,6 +130,16 @@ bool FERBodyClearanceTest::RunTest(const FString&)
     const double ContactX=Pawn->GetActorLocation().X;
     Move->MoveUpdatedComponent(FVector(-30,0,0),FQuat::Identity,true,&Hit);
     TestTrue(TEXT("Player can back away from a gun"),Pawn->GetActorLocation().X<ContactX-29);
+    // A rotating neighbour can overlap the clearance probe while the physical capsule is clear.
+    Pawn->SetActorLocation(FVector(-255,400,120));
+    const FVector BeforeContact=Pawn->GetActorLocation();
+    for(int32 Frame=0;Frame<30;++Frame)
+        Move->SafeMoveUpdatedComponent(FVector(1,0,0),FQuat::Identity,true,Hit);
+    AddInfo(FString::Printf(TEXT("Contact x=%.3f, blocking=%d"),Pawn->GetActorLocation().X,int32(Hit.bBlockingHit)));
+    TestTrue(TEXT("Repeated clearance contact blocks without kicking the player backwards"),
+        Hit.bBlockingHit && Pawn->GetActorLocation().Equals(BeforeContact,.01));
+    Move->SafeMoveUpdatedComponent(FVector(-20,0,0),FQuat::Identity,true,Hit);
+    TestTrue(TEXT("Can withdraw from overlapping clearance"),Pawn->GetActorLocation().X<BeforeContact.X-19);
     GunBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Move->MoveUpdatedComponent(FVector(150,0,0),FQuat::Identity,true,&Hit);
     TestTrue(TEXT("Stowing releases the reserved space"),Pawn->GetActorLocation().X>ContactX+20);
@@ -142,6 +153,31 @@ bool FERBodyClearanceTest::RunTest(const FString&)
     TestTrue(TEXT("Approaching an intact rung stows the rifle"),Pawn->IsWeaponStowed());
     Pawn->SetActorLocation(FVector(400,-600,94.65));
     TestFalse(TEXT("Leaving the ladder restores the rifle"),Pawn->IsWeaponStowed());
+    // A short per-frame approach used to alternate between advancing and bouncing off the wall.
+    auto* Viewer=World->SpawnActor<AERCharacter>(FVector(0,1200,100),FRotator::ZeroRotator);
+    // A standalone AI controller is local even in a test world without a viewport.
+    World->SpawnActor<AAIController>()->Possess(Viewer);
+    Viewer->Health->bDead=true;
+    Viewer->bHasDeathFocus=true;
+    Viewer->DeathFocusPosition=FVector(560,1200,100);
+    auto* Barrier=Box(FVector(105,1200,200),FVector(10,400,400));
+    Barrier->SetCollisionObjectType(ECC_WorldStatic);
+    TestTrue(TEXT("Local death camera is active"),Viewer->IsLocallyControlled() && Viewer->IsDeathCameraActive());
+    FMinimalViewInfo View;
+    double PreviousX=-1000;
+    bool Stable=true;
+    for(int32 Frame=0;Frame<240;++Frame)
+    {
+        Viewer->CalcCamera(1.f/120.f,View);
+        Stable &= View.Location.X>=PreviousX-.001 && View.Location.X<=85.01;
+        PreviousX=View.Location.X;
+    }
+    AddInfo(FString::Printf(TEXT("Blocked camera %s, FOV %.2f"),*View.Location.ToString(),View.FOV));
+    TestTrue(TEXT("Death camera approaches cover without reversing or crossing it"),Stable && PreviousX>84);
+    TestTrue(TEXT("Camera can still slide down the wall"),FMath::Abs(View.Location.Z-125.)<1.);
+    Barrier->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Viewer->CalcCamera(.05f,View);
+    TestTrue(TEXT("Death camera resumes when cover disappears"),View.Location.X>PreviousX+1);
     World->DestroyWorld(false);
     return true;
 }

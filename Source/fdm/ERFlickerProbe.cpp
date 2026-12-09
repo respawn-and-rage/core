@@ -1,0 +1,200 @@
+#include "ERProceduralMap.h"
+#include "ERPerformanceSettings.h"
+#include "ERPanelRender.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Misc/App.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "HAL/IConsoleManager.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/PlayerController.h"
+#include "UnrealClient.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/World.h"
+
+namespace
+{
+// Two partially overlapping fixed boxes use the map cube and palette. Their front
+// faces share the same plane before the production render transform is applied.
+bool Overlap(AERProceduralMap& Map,bool Control,FVector Centre)
+{
+    for(int32 I=0;I<2;++I)
+    {
+        const auto Material=I ? EERBlockMaterial::Brick:EERBlockMaterial::Concrete;
+        const auto& Layout=Map.GetLayout();
+        const auto* Sample=Layout.FixedPieces.FindByPredicate([Material](const auto& Piece)
+        {
+            return !Piece.Mesh && !Piece.CollisionOnly && Piece.Material==Material && Piece.Surface;
+        });
+        auto* Surface=Sample ? Sample->Surface : Layout.ThemeMaterials.IsValidIndex(int32(Material))
+            ? Layout.ThemeMaterials[int32(Material)] : nullptr;
+        if(!Surface)return false;
+        const FName Name(*FString::Printf(TEXT("EROverlapSample%d"),I));
+        auto* Part=FindObjectFast<UInstancedStaticMeshComponent>(&Map,Name);
+        if(!Part)
+        {
+            Part=NewObject<UInstancedStaticMeshComponent>(&Map,Name);
+            Map.AddInstanceComponent(Part);
+            Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Part->SetCanEverAffectNavigation(false);
+            Part->SetStaticMesh(Map.BlockMesh);
+            Part->SetMaterial(0,Surface);
+            Part->RegisterComponent();
+        }
+        Part->ClearInstances();
+        const double Depth=I ? 20.:40.;
+        const FTransform Box(FQuat(FVector::YAxisVector,I ? .31:0.),
+            Centre+FVector(I ? 100:-100,Depth*.5,0),FVector(5,Depth/100.,3.5));
+        Part->AddInstance(Control ? Box:ERPanelRender::Box(Box,Material),true);
+        UE_LOG(LogTemp,Display,TEXT("ER_OVERLAP control=%d surface=%s margin=%.4f"),
+            int32(Control),*GetNameSafe(Part->GetMaterial(0)),Control ? 0.:ERPanelRender::Margin(Material));
+    }
+    return true;
+}
+}
+
+// A purely visual sweep with no gameplay actor, physics, effects or camera motion.
+// The first frames show the empty wall. Compare the vacated pixels against them.
+static void CaptureHistory(AERProceduralMap& Map,APlayerController& PC,int32& Step,const FString& Asset)
+{
+    constexpr int32 Warmup=48,Frames=64;
+    const int32 Pass=Step/(Warmup+Frames),Frame=Step%(Warmup+Frames)-Warmup;
+    if(Pass>=5){FPlatformMisc::RequestExitWithStatus(false,0);return;}
+    const FVector Centre(0,0,3500);
+    const FName Name(TEXT("ERHistorySample"));
+    auto* Sample=FindObjectFast<USkeletalMeshComponent>(&Map,Name);
+    if(!Sample)
+    {
+        auto* Art=LoadObject<USkeletalMesh>(nullptr,*Asset);
+        if(!Art || Map.GetLayout().ThemeMaterials.Num()<=int32(EERBlockMaterial::Concrete))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Missing history sample or wall finish"));
+            Step=-1;FPlatformMisc::RequestExitWithStatus(false,1);return;
+        }
+        auto* Wall=NewObject<UInstancedStaticMeshComponent>(&Map);
+        Map.AddInstanceComponent(Wall);
+        Wall->SetStaticMesh(Map.BlockMesh);
+        Wall->SetMaterial(0,Map.GetLayout().ThemeMaterials[int32(EERBlockMaterial::Concrete)]);
+        if(!FParse::Param(FCommandLine::Get(),TEXT("ERBrightWall")))
+        {
+            auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+            auto* Dark=Base ? UMaterialInstanceDynamic::Create(Base,Wall) : nullptr;
+            if(!Dark)
+            {
+                UE_LOG(LogTemp,Error,TEXT("Missing dark wall material"));
+                Step=-1;FPlatformMisc::RequestExitWithStatus(false,1);return;
+            }
+            Dark->SetVectorParameterValue(TEXT("Color"),FLinearColor(.005f,.005f,.005f));
+            Wall->SetMaterial(0,Dark);
+        }
+        Wall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Wall->RegisterComponent();
+        Wall->AddInstance(FTransform(FQuat::Identity,Centre+FVector(-500,0,0),FVector(.2,18,11)),true);
+        Wall->AddInstance(FTransform(FQuat::Identity,Centre+FVector(-360,0,200),FVector(3,18,.2)),true);
+        Sample=NewObject<USkeletalMeshComponent>(&Map,Name);
+        Map.AddInstanceComponent(Sample);
+        Sample->SetMobility(EComponentMobility::Movable);
+        Sample->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Sample->SetCastShadow(false);
+        Sample->SetSkeletalMesh(Art);
+        Sample->RegisterComponent();
+        auto* Camera=Map.GetWorld()->SpawnActor<ACameraActor>();
+        Camera->GetCameraComponent()->FieldOfView=65;
+        Camera->SetActorLocationAndRotation(Centre+FVector(600,0,0),FRotator(0,180,0));
+        PC.SetViewTarget(Camera);
+        if(auto* HUD=PC.GetHUD())HUD->bShowHUD=false;
+        UE_LOG(LogTemp,Display,TEXT("ER_HISTORY bounds=%s"),*Art->GetBounds().BoxExtent.ToString());
+    }
+    if(Frame==-Warmup)
+    {
+        auto& Settings=ERPerformance::Get();
+        Settings.SelectPreset(FParse::Param(FCommandLine::Get(),TEXT("ERFlickerCompetitive")) ?
+            ERPerformance::EPreset::Competitive:ERPerformance::EPreset::Balanced);
+        Settings.Automatic=0;
+        Settings.AA=Pass==1 ? 2:0;
+        Settings.Apply();
+        auto Override=[](const TCHAR* Key,int32 Value)
+        {
+            if(auto* C=IConsoleManager::Get().FindConsoleVariable(Key))C->Set(Value,ECVF_SetByGameOverride);
+        };
+        if(Pass==0)Override(TEXT("r.AntiAliasingMethod"),0);
+        if(Pass>=3)
+        {
+            Override(TEXT("r.TSR.History.UpdateQuality"),3);
+            Override(TEXT("r.TSR.RejectionAntiAliasingQuality"),2);
+            Override(TEXT("r.TSR.Velocity.WeightClampingSampleCount"),2);
+            Override(TEXT("r.TSR.Velocity.WeightClampingPixelSpeed"),2);
+        }
+        if(Pass==4)Override(TEXT("r.TSR.ShadingRejection.Flickering"),0);
+        UE_LOG(LogTemp,Display,TEXT("ER_HISTORY pass=%d AA=%d"),Pass,IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"))->GetInt());
+    }
+    Sample->SetVisibility(Frame>=6 && Frame<56);
+    const FVector Offset=Sample->GetSkeletalMeshAsset()->GetBounds().Origin;
+    Sample->SetWorldLocation(Centre+FVector(0,(31-Frame)*7.,0)-Offset);
+    if(Frame>=0)
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/History-%d-%03d.png"),Pass,Frame),false,false);
+    ++Step;
+}
+
+// Advance by rendered frames, independent of screenshot readback time. A local
+// yaw gives the same image motion at every depth for frame registration.
+void ERTickFlickerProbe(AERProceduralMap& Map,APlayerController& PC,int32& Step)
+{
+    if(Step<0)return;
+    constexpr int32 Warmup=48,Frames=72;
+    const int32 Pass=Step/(Warmup+Frames),Frame=Step%(Warmup+Frames)-Warmup;
+    if(Step==0){FApp::SetFixedDeltaTime(1./60.);FApp::SetUseFixedTimeStep(true);}
+    FString Asset;
+    if(FParse::Value(FCommandLine::Get(),TEXT("ERGhostMesh="),Asset)){CaptureHistory(Map,PC,Step,Asset);return;}
+    if(Pass>=6){FPlatformMisc::RequestExitWithStatus(false,0);return;}
+    const auto& L=Map.GetLayout();
+    FVector Eye,Target;
+    if(Pass<2)
+    {
+        Target=L.CentralBuildingCenter+FVector(0,0,L.CentralBuildingSize.Z*.4);
+        Eye=L.CentralBuildingCenter+FVector(-L.CentralBuildingSize.X*1.25,-L.CentralBuildingSize.Y,L.CentralBuildingSize.Z+1000);
+    }
+    else if(Pass<4)
+    {
+        const auto* Fence=L.FixedPieces.FindByPredicate([](const auto& P){return P.PawnBarrier && !P.CollisionOnly;});
+        if(!Fence){UE_LOG(LogTemp,Error,TEXT("No fence"));Step=-1;FPlatformMisc::RequestExitWithStatus(false,1);return;}
+        Target=Fence->Transform.GetLocation();
+        const FVector Size=Fence->Transform.GetScale3D();
+        FVector Normal=Fence->Transform.GetRotation().RotateVector(Size.X>Size.Y ? FVector::YAxisVector:FVector::XAxisVector);
+        if(FVector::DotProduct(Normal,Target)>0)Normal=-Normal;
+        Target-=FVector::VectorPlaneProject(Target,Normal).GetSafeNormal2D()*850.;
+        Eye=Target+Normal*2200;
+    }
+    else
+    {
+        Target=FVector(0,0,3500);
+        Eye=Target+FVector(380,-950,170);
+    }
+    if(Frame==-Warmup)
+    {
+        auto& Settings=ERPerformance::Get();
+        Settings.SelectPreset(FParse::Param(FCommandLine::Get(),TEXT("ERFlickerCompetitive")) ?
+            ERPerformance::EPreset::Competitive:ERPerformance::EPreset::Balanced);
+        Settings.Automatic=0;
+        Settings.AA=(Pass==0 || Pass==2) ? 2:0;
+        Settings.Apply();
+        if(Pass>=4 && !Overlap(Map,Pass==4,Target))
+        {UE_LOG(LogTemp,Error,TEXT("Missing overlap samples"));Step=-1;FPlatformMisc::RequestExitWithStatus(false,1);return;}
+        auto* Camera=Map.GetWorld()->SpawnActor<ACameraActor>();
+        Camera->GetCameraComponent()->FieldOfView=65;
+        PC.SetViewTarget(Camera);
+        if(auto* HUD=PC.GetHUD())HUD->bShowHUD=false;
+        UE_LOG(LogTemp,Display,TEXT("ER_FLICKER pass=%d AA=%d GI=%d eye=%s target=%s"),Pass,Settings.AA,Settings.GI,*Eye.ToString(),*Target.ToString());
+    }
+    const double Offset=FMath::Max(Frame,0)-35.5;
+    const bool Strafe=Pass==2 || Pass==3;
+    const FQuat View=(Target-Eye).Rotation().Quaternion()*FRotator(0,Strafe ? 0.:Offset*.09,0).Quaternion();
+    if(Strafe)Eye+=View.GetAxisY()*(Offset*3.);
+    PC.GetViewTarget()->SetActorLocationAndRotation(Eye,View);
+    if(Frame>=0)
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/Flicker-%d-%03d.png"),Pass,Frame),false,false);
+    ++Step;
+}

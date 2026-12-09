@@ -97,11 +97,11 @@ void UERGameInstance::Init()
     // groups only lived in play.command, leaving packaged games at Epic quality.
     auto Quality = Scalability::GetQualityLevels();
     Quality.AntiAliasingQuality = 2;
-    Quality.GlobalIlluminationQuality = 0;
+    Quality.GlobalIlluminationQuality = 1;
     Quality.ReflectionQuality = 0;
-    Quality.ShadowQuality = 1;
+    Quality.ShadowQuality = 2;
     Scalability::SetQualityLevels(Quality);
-    UE_LOG(LogTemp, Display, TEXT("ER_RENDER_PROFILE aa=2 gi=0 reflections=0 shadows=1"));
+    UE_LOG(LogTemp, Display, TEXT("ER_RENDER_PROFILE aa=2 gi=1 reflections=0 shadows=2"));
     if (!FFileHelper::LoadFileToString(BuildVersion, *(FPaths::ProjectDir() / TEXT("Build/GameVersion.txt"))))
         BuildVersion = TEXT("unversioned");
     BuildVersion.TrimStartAndEndInline();

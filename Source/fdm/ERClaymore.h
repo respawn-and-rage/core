@@ -36,6 +36,7 @@ public:
     static bool Placement(class AERCharacter* Character, FHitResult& Hit, FRotator& Rotation, FString* Failure = nullptr);
     static bool Place(class AERCharacter* Character);
     static void RemoveFor(UWorld* World, class AERPlayerState* Owner = nullptr);
+    void QueueBlastDetonation();
     virtual void BeginPlay() override;
     virtual void Tick(float Delta) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -51,7 +52,9 @@ private:
     TWeakObjectPtr<AActor> SupportActor;
     FVector SupportPoint;
     bool bCounted = false;
+    bool bBlastDetonationPending = false;
     bool VisibleTarget(class AERCharacter* Target) const;
+    bool IsBlastExposed(const AActor& TargetActor) const;
     bool HasSupport() const;
     void Terminate();
     void Detonate();

@@ -108,9 +108,11 @@ bool FERCentralBuildingLayoutTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("invalid recipe rejected"),ERProcedural::Build(C,B,L));TestEqual(TEXT("rejection is atomic"),L.Panels.Num(),Count);
     T->CentralBuilding.MaxFloors=3;C.CrossingOverride=4;TestFalse(TEXT("invalid descriptor rule rejected"),ERProcedural::Build(C,B,L));
     const auto Rotation=ERMaps::Rotation();
-    TestEqual(TEXT("eight production archetypes in rotation"),Rotation.Num(),8);
+    TestEqual(TEXT("nine production archetypes in rotation"),Rotation.Num(),9);
     TestEqual(TEXT("Wall has one rotation entry"),
         Algo::Count(Rotation,FName(TEXT("/Game/EclipseRecoil/Maps/L_Wall"))),SIZE_T(1));
+    TestEqual(TEXT("Twbb has one rotation entry"),
+        Algo::Count(Rotation,FName(TEXT("/Game/EclipseRecoil/Maps/L_Twbb"))),SIZE_T(1));
     TestEqual(TEXT("all Central Building families share one rotation entry"),
         Algo::Count(Rotation,FName(TEXT("/Game/EclipseRecoil/Maps/L_CentralBuilding"))),SIZE_T(1));
     TestTrue(TEXT("depot excluded from rotation"),!ERMaps::At(1).InRotation);

@@ -1100,19 +1100,26 @@ void AERCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
                 bDeathCameraInitialized ? DeathCameraLastFocus : DeathFocusPosition;
             DeathCameraLastFocus = Focus;
             FCollisionQueryParams Query(SCENE_QUERY_STAT(ERDeathCamera),false,this);
-            const auto SafePosition = [&](const FVector& From, const FVector& To)
+            // Include the clearance in the sweep. Pushing back after each hit makes
+            // short approach steps repeatedly travel the same gap.
+            const auto SweepCamera = [&](const FVector& From, const FVector& To, FHitResult& Hit) -> FVector
             {
-                FHitResult Hit;
-                const bool Blocked = GetWorld()->SweepSingleByObjectType(Hit,From,To,FQuat::Identity,
-                    FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionShape::MakeSphere(12.f),Query);
-                return Blocked ? (Hit.bStartPenetrating ? From : Hit.Location + Hit.Normal*3.f) : To;
+                if (From.Equals(To,UE_SMALL_NUMBER)) return From;
+                if (!GetWorld()->SweepSingleByObjectType(Hit,From,To,FQuat::Identity,
+                    FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionShape::MakeSphere(15.f),Query))
+                    return To;
+                if (Hit.bStartPenetrating) return From;
+                // Leave half a millimetre for tangential sweeps. Clamp to the
+                // attempted segment so even very short steps cannot reverse.
+                return From+(To-From).GetSafeNormal()*FMath::Max(0.f,Hit.Distance-.05f);
             };
             if (!bDeathCameraInitialized)
             {
                 DeathCameraAway = (GetActorLocation()-Focus).GetSafeNormal2D();
                 if (DeathCameraAway.IsNearlyZero()) DeathCameraAway = -GetActorForwardVector();
                 const FVector Pivot = GetActorLocation() + FVector(0,0,100);
-                DeathCameraLocation = SafePosition(Pivot,Pivot+DeathCameraAway*200.f+FVector(0,0,60));
+                FHitResult InitialHit;
+                DeathCameraLocation = SweepCamera(Pivot,Pivot+DeathCameraAway*200.f+FVector(0,0,60),InitialHit);
                 DeathCameraFOV = 90.f;
                 bDeathCameraInitialized = true;
             }
@@ -1128,7 +1135,16 @@ void AERCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
             const FVector Desired = Focus + DeathCameraAway*Distance + FVector(0,0,25);
             const float Blend = 1.f-FMath::Exp(-6.f*FMath::Clamp(DeltaTime,0.f,.1f));
             // Sweep every part of the approach; the camera never jumps through cover.
-            DeathCameraLocation = SafePosition(DeathCameraLocation,FMath::Lerp(DeathCameraLocation,Desired,Blend));
+            const FVector Next = FMath::Lerp(DeathCameraLocation,Desired,Blend);
+            FHitResult WallHit;
+            DeathCameraLocation = SweepCamera(DeathCameraLocation,Next,WallHit);
+            if (WallHit.IsValidBlockingHit())
+            {
+                // Follow along the surface, checking the remaining path for corners.
+                const FVector Slide = FVector::VectorPlaneProject(Next-DeathCameraLocation,WallHit.Normal);
+                FHitResult CornerHit;
+                DeathCameraLocation = SweepCamera(DeathCameraLocation,DeathCameraLocation+Slide,CornerHit);
+            }
             DeathCameraFOV = FMath::Lerp(DeathCameraFOV,60.f,Blend);
             OutResult.Location = DeathCameraLocation;
             OutResult.FOV = DeathCameraFOV;

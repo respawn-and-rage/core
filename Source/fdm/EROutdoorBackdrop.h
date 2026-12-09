@@ -19,6 +19,7 @@ class UTexture2D;
 
 namespace EROutdoorBackdrop
 {
+void SetFallbackLighting(bool Enabled);
 bool IsOutdoorMap(const UWorld& World);
 bool IsOutdoorMap(const FString& MapName);
 bool IsNight(int32 SkyChoice);

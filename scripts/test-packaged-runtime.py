@@ -81,7 +81,7 @@ text = log.read_text(errors='replace')
 checks = dict(clean_exit=code == 0,
               requested_map_loaded=('Bringing World ' + args.map_package + '.') in text,
               no_travel_failure=not any(m in text for m in ['TravelFailure', 'Travel failed', 'Failed to load package', 'InvalidURL']),
-              native_graphics_profile='ER_RENDER_PROFILE aa=2 gi=0 reflections=0 shadows=1' in text,
+              native_graphics_profile='ER_RENDER_PROFILE aa=2 gi=1 reflections=0 shadows=2' in text,
               pistol_evaluated='ER_WEAPON_MODEL name=Pistol' in text,
               six_bots=text.count('ER_BOT_JOINED') >= 6,
               no_fatal=not any(m in text for m in ['Assertion failed', 'Fatal error', 'Critical error']))

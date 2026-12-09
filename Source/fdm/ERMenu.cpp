@@ -740,7 +740,7 @@ void AERPlayerController::ShowMenu(bool bShow)
             Preset(TEXT("Balanced preset"),ERPerformance::EPreset::Balanced);
             Preset(TEXT("Quality preset"),ERPerformance::EPreset::Quality);
             Add(Action(), Button(TEXT("Set default"), [this,Settings]() { Settings->SetDefaults(); ResetRenderResolution(); OpenMenuPage(8); return FReply::Handled(); }));
-            Add(Panel,Text(TEXT("Default restores the original project graphics and automatic resolution."),20));
+            Add(Panel,Text(TEXT("Default restores Balanced. Competitive and Performance run without Lumen."),20));
             Field=Columns(Panel);
             auto Option=[Field,Apply](const FString& Label,TArray<FString> Labels,int32* Value)
             { Choice(Field(),Label,Labels,[Value]() { return *Value; },[Value,Apply](int32 I) { *Value=I; Apply(); }); };
@@ -753,15 +753,15 @@ void AERPlayerController::ShowMenu(bool bShow)
                 .OnValueChanged_Lambda([Settings,Apply](float V) { Settings->Scale=FMath::Clamp(FMath::RoundToInt(V),1,100); Apply(); }));
             Add(Scale,Text(TEXT("Manual scale is relative to the window; HUD stays sharp. Very low scales lose detail."),20));
             Option(TEXT("Antialiasing / upscaling"),{TEXT("TSR"),TEXT("TAA · spatial upscale"),TEXT("TAAU · temporal upscale")},&Settings->AA);
-            Option(TEXT("Global illumination"),{TEXT("Off · no Lumen"),TEXT("Lumen")},&Settings->GI);
-            Option(TEXT("Lumen quality"),{TEXT("Medium"),TEXT("High")},&Settings->LumenQuality);
-            Option(TEXT("Hardware ray tracing (supported GPUs only)"),{TEXT("Off"),TEXT("Enabled when supported")},&Settings->HardwareRT);
-            Option(TEXT("Shadows · resolution and distance"),{TEXT("Off"),TEXT("Low"),TEXT("Medium"),TEXT("High")},&Settings->Shadows);
-            Option(TEXT("Reflections"),{TEXT("Off"),TEXT("Screen space · simple"),TEXT("Lumen")},&Settings->Reflections);
+            Option(TEXT("Global illumination"),{TEXT("Without Lumen"),TEXT("Lumen")},&Settings->GI);
+            Choice(Field(),TEXT("Shadow resolution"),{TEXT("Low"),TEXT("Medium"),TEXT("High")},
+                [Settings]() { return Settings->Shadows-1; },
+                [Settings,Apply](int32 I) { Settings->Shadows=I+1; Apply(); });
+            Option(TEXT("Dynamic reflections"),{TEXT("Off"),TEXT("Screen space · simple"),TEXT("Lumen · screen space when GI is off")},&Settings->Reflections);
             Option(TEXT("Motion blur"),{TEXT("Off"),TEXT("On")},&Settings->MotionBlur);
             Option(TEXT("Depth of field"),{TEXT("Off"),TEXT("On")},&Settings->DepthOfField);
             Option(TEXT("Decorative effects"),{TEXT("Minimum"),TEXT("Low"),TEXT("Medium"),TEXT("High")},&Settings->Effects);
-            Option(TEXT("Post processing · AO and bloom"),{TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Ultra")},&Settings->PostProcess);
+            Option(TEXT("Post processing · bloom and lens effects"),{TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Ultra")},&Settings->PostProcess);
             Option(TEXT("Frame rate limit"),{TEXT("60"),TEXT("90"),TEXT("120"),TEXT("144"),TEXT("Unlimited")},&Settings->FrameCap);
             Option(TEXT("Textures · choose according to GPU memory"),{TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Ultra")},&Settings->Textures);
             Add(Panel,Text(TEXT("Changes apply immediately and are saved. Texture streaming uses the hardware memory budget. Gameplay smoke remains unchanged."),20));

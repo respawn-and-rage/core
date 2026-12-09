@@ -958,9 +958,21 @@ float AERProjectile::TakeDamage(float Amount,const FDamageEvent& Event,AControll
     UE_LOG(LogTemp,Display,TEXT("ER_GRENADE_SHOT_DETONATE held=%d kind=%d"),bHeld,int32(Payload));
     Detonate();return Amount;
 }
+bool AERProjectile::CanQueueBlastDetonation() const
+{
+    return HasAuthority() && !bImpacted && !bChainPending && UsesFuse(Payload);
+}
+void AERProjectile::QueueBlastDetonation(const FVector& BlastOrigin)
+{
+    if(!CanQueueBlastDetonation())return;
+    bChainPending=true;
+    UE_LOG(LogTemp,Display,TEXT("ER_GRENADE_CHAIN_QUEUED held=%d distance=%.1f"),bHeld,FVector::Dist(BlastOrigin,GetActorLocation()));
+    GetWorldTimerManager().SetTimerForNextTick(this,&AERProjectile::Detonate);
+}
 void AERProjectile::Detonate()
 {
     if (!HasAuthority() || bImpacted) return;
+    bChainPending=false;
     if(auto* Gun=Cast<AERWeapon>(GetOwner())) Gun->OnGrenadeDetonated(this);
     bHeld=false;
     bImpacted = true; Movement->StopMovementImmediately(); Movement->Deactivate();
@@ -968,36 +980,29 @@ void AERProjectile::Detonate()
     Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     const FVector Position = GetActorLocation();
     // Snapshot exposure before character deaths/drop callbacks or block removal.
-    // Queue each live grenade once; chained blasts never recurse on this stack.
+    // Queue each live explosive once; chained blasts never recurse on this stack.
     if(Damage>0 && (Payload==EERPayload::HE || Payload==EERPayload::LaunchedHE || Payload==EERPayload::Rocket))
     {
         FCollisionQueryParams Query(SCENE_QUERY_STAT(ERGrenadeChain),false,this);
+        const auto IsExposedToBlast=[&](const FVector& TargetPosition,float Distance)
+        {
+            if(Distance>=ExplosionRadius || (Payload!=EERPayload::Rocket &&
+                ERWeaponBallistics::GrenadeDamage(Damage,Distance,ExplosionInnerRadius,ExplosionRadius)<=0))return false;
+            FHitResult Cover;
+            return !GetWorld()->LineTraceSingleByObjectType(Cover,Position+FVector::UpVector*3.f,TargetPosition,
+                FCollisionObjectQueryParams(ECC_WorldStatic),Query);
+        };
         for(TActorIterator<AERProjectile> It(GetWorld());It;++It)
         {
-            auto* Other=*It;
-            if(Other==this || Other->bImpacted || Other->bChainPending || !UsesFuse(Other->Payload)) continue;
-            const float Distance=FVector::Dist(Position,Other->GetActorLocation());
-            if(Distance>=ExplosionRadius || (Payload!=EERPayload::Rocket &&
-                ERWeaponBallistics::GrenadeDamage(Damage,Distance,ExplosionInnerRadius,ExplosionRadius)<=0)) continue;
-            FHitResult Cover;
-            if(GetWorld()->LineTraceSingleByObjectType(Cover,Position+FVector::UpVector*3.f,Other->GetActorLocation(),
-                FCollisionObjectQueryParams(ECC_WorldStatic),Query)) continue;
-            Other->bChainPending=true;
-            UE_LOG(LogTemp,Display,TEXT("ER_GRENADE_CHAIN_QUEUED held=%d distance=%.1f"),Other->bHeld,Distance);
-            const TWeakObjectPtr<AERProjectile> Pending=Other;
-            GetWorldTimerManager().SetTimerForNextTick([Pending]()
-            {
-                if(auto* Grenade=Pending.Get()) { Grenade->bChainPending=false;Grenade->Detonate(); }
-            });
+            if(!It->CanQueueBlastDetonation())continue;
+            const FVector GrenadePosition=It->GetActorLocation();
+            if(IsExposedToBlast(GrenadePosition,FVector::Dist(Position,GrenadePosition)))It->QueueBlastDetonation(Position);
         }
-    }
-    if(Payload==EERPayload::HE || Payload==EERPayload::LaunchedHE || Payload==EERPayload::Rocket)
-    for(TActorIterator<AERClaymore> It(GetWorld());It;++It)
-    {
-        if(FVector::Distance(Position,It->GetActorLocation())>ExplosionRadius)continue;
-        FHitResult Cover;FCollisionQueryParams Query(SCENE_QUERY_STAT(ERClaymoreNeutralize),true,this);
-        if(!GetWorld()->LineTraceSingleByObjectType(Cover,Position+FVector::UpVector*3,It->GetActorLocation(),FCollisionObjectQueryParams(ECC_WorldStatic),Query))
-            It->TakeDamage(Damage,FDamageEvent(),GetDamageController(),this);
+        for(TActorIterator<AERClaymore> It(GetWorld());It;++It)
+        {
+            const FVector MinePosition=It->GetActorLocation();
+            if(IsExposedToBlast(MinePosition,FVector::Dist(Position,MinePosition)))It->QueueBlastDetonation();
+        }
     }
     for (TActorIterator<AERCharacter> It(GetWorld()); It; ++It)
     {

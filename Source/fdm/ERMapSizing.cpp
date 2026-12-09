@@ -52,6 +52,16 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
         T.SizingArena={Width,FMath::Max(5000.,FMath::GridSnap(Gross*10000/Width,50.))};
     }
         break;
+    case EERMapArchetype::Twbb:
+    {
+        // Allow for the chamfered ends and the narrower span between courts.
+        // Build validates the exact area from the resulting floor strips.
+        const double Gross = Area / .72;
+        const double Aspect = Composition.FRandRange(2.04f, 2.19f);
+        const double Width = FMath::Max(3750., FMath::GridSnap(FMath::Sqrt(Gross * 10000 / Aspect), 50.));
+        T.SizingArena = {Width, FMath::GridSnap(Gross * 10000 / Width, 50.)};
+        return true;
+    }
     case EERMapArchetype::Wall:
     {
         // Fit the court area after excluding the gallery plinths

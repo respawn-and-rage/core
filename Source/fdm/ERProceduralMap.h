@@ -342,6 +342,7 @@ namespace ERProcedural
     inline float AreaDensity(EERMapArchetype Archetype)
     {
         if(Archetype==EERMapArchetype::Wall)return .5f;
+        if(Archetype==EERMapArchetype::Twbb)return .65f;
         if(Archetype==EERMapArchetype::MiddleEasternAlleys)return .65f;
         return (Archetype==EERMapArchetype::UrbanTown || Archetype==EERMapArchetype::Ruins) ? .7f:1.f;
     }
@@ -407,6 +408,7 @@ namespace ERProcedural
     bool BuildVillage(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildUrbanTown(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     constexpr double RockyTunnelMouth=570;
+    bool BuildTwbb(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildWall(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildRuins(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildRocky(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);

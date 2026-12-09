@@ -550,6 +550,16 @@ bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& Ne
             SweepClearance(Box->GetComponentLocation(),Box->GetComponentQuat(),Shape,ECC_GameTraceChannel2);
         }
     }
+    // A clearance probe can start inside cover after a turn. Report a stop at
+    // time zero, otherwise SafeMove pushes the whole capsule out on every retry.
+    // The physical capsule and prone body still resolve their own penetrations.
+    if (Blocked && BodyHit.bStartPenetrating)
+    {
+        BodyHit.bStartPenetrating=false;
+        BodyHit.PenetrationDepth=0.f;
+        BodyHit.Time=0.f;
+        BodyHit.Location=UpdatedComponent->GetComponentLocation();
+    }
     if (Blend>0.f)
     for(float Side : {-5.f,0.f,5.f})
     {

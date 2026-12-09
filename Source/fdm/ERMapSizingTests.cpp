@@ -197,12 +197,12 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     O->SetNumberField(TEXT("catwalk_variant"),L.WarehouseCatwalkVariant);O->SetNumberField(TEXT("indoor_height_m"),L.IndoorCeiling/100);
     O->SetNumberField(TEXT("naves"),L.WarehouseNaves);O->SetNumberField(TEXT("bays"),L.WarehouseBays);O->SetNumberField(TEXT("rooms"),L.Rooms.Num());
     TArray<TSharedPtr<FJsonValue>> Solids,Floors,Routes,Spawns,Shell;
-    auto Box=[&](const FTransform& Frame,FVector Min,FVector Max,int32 Material)
+    auto Box=[&](const FTransform& Frame,FVector Min,FVector Max,int32 Material,bool IncludeThin=false)
     {
         const FBox Bounds=FBox(Min,Max).TransformBy(Frame);const bool PassageRoof=Id==TEXT("Ruins") && L.RuinsPassageRoof.IsValid &&
             FMath::IsNearlyEqual(Bounds.Min.Z,L.RuinsPassageRoof.Min.Z,.1) &&
             FMath::IsNearlyEqual(Bounds.Max.Z,L.RuinsPassageRoof.Max.Z,.1);
-        if(Bounds.GetSize().Z<80 && !PassageRoof)return;
+        if(Bounds.GetSize().Z<80 && !PassageRoof && !IncludeThin)return;
         TArray<FVector> Corners;for(int32 Z=0;Z<2;++Z)for(int32 Y=0;Y<2;++Y)for(int32 X=0;X<2;++X)
             Corners.Add(Frame.TransformPosition({X ? Max.X:Min.X,Y ? Max.Y:Min.Y,Z ? Max.Z:Min.Z}));
         auto S=MakeShared<FJsonObject>();S->SetField(TEXT("corners"),Points(Corners));S->SetNumberField(TEXT("material"),Material);
@@ -296,15 +296,22 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
         O->SetObjectField(TEXT("terrain_grid"),Terrain);
     }
     for(const auto& P:L.FixedPieces)if(!P.VisualOnly && !P.CollisionOnly)
-        Box(FTransform(P.Transform.GetRotation(),P.Transform.GetLocation()),-P.Transform.GetScale3D()*50,P.Transform.GetScale3D()*50,uint8(P.Material));
+    {
+        const bool Canopy=Id==TEXT("Twbb") && P.Roof && P.Transform.GetRotation().GetAngle()>.1;
+        Box(FTransform(P.Transform.GetRotation(),P.Transform.GetLocation()),-P.Transform.GetScale3D()*50,
+            P.Transform.GetScale3D()*50,uint8(P.Material),Canopy);
+    }
     TArray<TSharedPtr<FJsonValue>> UpperDecks;
-    if(Id==TEXT("FireTraining"))for(const auto& Deck:L.ElevatedDecks)
+    if(Id==TEXT("FireTraining") || Id==TEXT("Twbb"))for(const auto& Deck:L.ElevatedDecks)
     {
         auto D=MakeShared<FJsonObject>();D->SetNumberField(TEXT("height_m"),Deck.Max.Z/100);
         D->SetField(TEXT("outline"),Points({{Deck.Min.X,Deck.Min.Y,Deck.Max.Z},{Deck.Max.X,Deck.Min.Y,Deck.Max.Z},{Deck.Max.X,Deck.Max.Y,Deck.Max.Z},{Deck.Min.X,Deck.Max.Y,Deck.Max.Z}}));UpperDecks.Add(MakeShared<FJsonValueObject>(D));
     }
     O->SetArrayField(TEXT("upper_decks"),UpperDecks);
     auto Floor=[&](const TArray<FVector>& P){Floors.Add(Points(P));};
+    if(Id==TEXT("Twbb"))for(const FBox& Court:L.Plazas)
+        Floor({{Court.Min.X,Court.Min.Y,0},{Court.Max.X,Court.Min.Y,0},
+            {Court.Max.X,Court.Max.Y,0},{Court.Min.X,Court.Max.Y,0}});
     for(const auto& R:L.RoomNodes)
     {TArray<FVector> P;for(auto V:R.Polygon)P.Add(R.Center+FVector(V,0));Floor(P);}
     for(const auto& E:L.RoomLinks)
@@ -322,7 +329,12 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     O->SetNumberField(TEXT("gross_area_m2"),L.ArenaSize.X*L.ArenaSize.Y*(L.CircularArena ? PI*.25:1.)/10000.);
     auto Paths=[&](const TArray<TArray<FVector>>& Set,const TCHAR* Kind)
     {for(const auto& Path:Set)if(Path.Num()>1){auto R=MakeShared<FJsonObject>();R->SetStringField(TEXT("kind"),Kind);R->SetField(TEXT("points"),Points(Path));Routes.Add(MakeShared<FJsonValueObject>(R));}};
-    if(Id==TEXT("Ruins") || Id==TEXT("Town") || Id==TEXT("Rocky") || Id==TEXT("Wall") || L.FeatureNames.Contains(TEXT("FlankThroughHouse")) || L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery")))Paths(L.RoomAccessRoutes,TEXT("passage"));
+    if(Id==TEXT("Ruins") || Id==TEXT("Town") || Id==TEXT("Rocky") || Id==TEXT("Wall") || Id==TEXT("Twbb") || L.FeatureNames.Contains(TEXT("FlankThroughHouse")) || L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery")))Paths(L.RoomAccessRoutes,TEXT("passage"));
+    if(Id==TEXT("Twbb"))
+    {
+        Paths(L.GroundRoutes,TEXT("flank"));
+        Paths(L.SpawnExitRoutes,TEXT("passage"));
+    }
     Paths(L.TownStreetRoutes,TEXT("town_street"));Paths(L.TownInteriorRoutes,TEXT("town_interior"));
     Paths(L.CrossingRoutes,Id==TEXT("Rocky") ? TEXT("tunnel"):TEXT("crossing"));Paths(L.DistrictRoutes,TEXT("crossing"));Paths(L.VillagePassages,TEXT("passage"));Paths(L.VillageSideBypasses,TEXT("flank"));
     if(O->HasField(TEXT("fire_family")))
@@ -374,7 +386,13 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     }
     Paths(L.VillageWaterCrossings,TEXT("bridge"));
     if(!L.VillageFord.IsEmpty())Paths({L.VillageFord},TEXT("ford"));
-    Paths(L.RooftopRoutes,TEXT("upper"));Paths(L.StairRoutes,TEXT("stairs"));Paths(L.RockScrambles,TEXT("rock_shelf"));
+    if(Id==TEXT("Twbb"))
+    {
+        for(const auto& Path:L.RooftopRoutes)
+            Paths({Path},Path[0].Z<200 ? TEXT("ramp"):TEXT("upper"));
+    }
+    else Paths(L.RooftopRoutes,TEXT("upper"));
+    Paths(L.StairRoutes,TEXT("stairs"));Paths(L.RockScrambles,TEXT("rock_shelf"));
     if(L.FeatureNames.Contains(TEXT("RockCentralMassif")))
         for(int32 Index=L.CrossingRoutes.Num();Index<L.GroundRoutes.Num();++Index)
             Paths({L.GroundRoutes[Index]},TEXT("cave"));
@@ -1152,6 +1170,163 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 }
             }
             TArray<TArray<FVector>> Paths=L.CrossingRoutes;Paths.Append(L.RoomAccessRoutes);Paths.Append(L.VillagePassages);Paths.Append(L.VillageSideBypasses);Paths.Append(L.VillageWaterCrossings);
+            if(Id==TEXT("Twbb"))
+            {
+                TestTrue(TEXT("Twbb's opposing starts stop visibility and projectile traces"),
+                    ERPlayability::InitialSpawnsOccludedInWorld(World,Map->GetActorTransform(),L));
+                TestEqual(TEXT("Twbb has eight shaped ground strips"),L.FlatGroundQuads.Num(),32);
+                TestTrue(TEXT("Twbb has a neck and chamfered courts"),
+                    ERProcedural::PlayableAreaM2(L)<L.ArenaSize.X*L.ArenaSize.Y*.92/10000.);
+                const double SideSample=L.ArenaSize.X*.5-80;
+                for(double Side:{-1.,1.})
+                {
+                    const FVector Outside(Side*SideSample,0,100);
+                    TestFalse(TEXT("outside of the neck has no playable floor"),
+                        World->LineTraceTestByChannel(Outside,Outside-FVector(0,0,135),ECC_Pawn,Q));
+                }
+                bool Grounded=true;
+                for(const auto& Path:L.GroundRoutes)for(int32 Index=1;Index<Path.Num();++Index)
+                {
+                    const FVector A=Path[Index-1],B=Path[Index];
+                    const int32 Steps=FMath::Max(1,FMath::CeilToInt32(FVector::Dist2D(A,B)/100.));
+                    for(int32 Step=0;Step<=Steps;++Step)
+                    {
+                        const FVector Point=FMath::Lerp(A,B,double(Step)/Steps);
+                        Grounded&=World->LineTraceTestByChannel(Point,Point-FVector(0,0,135),ECC_Pawn,Q);
+                    }
+                }
+                TestTrue(TEXT("every ground route stays within the shaped floor"),Grounded);
+                const auto WalkPath=[&](const TArray<FVector>& Route,const TCHAR* Label)
+                {
+                    if(Route.Num()<2)return;
+                    auto* Walker=World->SpawnActor<AERCharacter>(Route[0],(Route[1]-Route[0]).Rotation());
+                    if(!TestNotNull(TEXT("standing pawn at the start of the Twbb route"),Walker))return;
+                    auto* Movement=CastChecked<UERMovement>(Walker->GetCharacterMovement());
+                    Movement->bRunPhysicsWithNoController=true;
+                    Movement->SetMovementMode(MOVE_Walking);
+                    for(int32 Index=1;Index<Route.Num();++Index)
+                    {
+                        const FVector Start=Walker->GetActorLocation(),Finish=Route[Index];
+                        const FVector Forward=(Finish-Start).GetSafeNormal2D();
+                        Movement->StopMovementImmediately();
+                        Walker->SetActorRotation(Forward.Rotation());
+                        const double NominalSeconds=FVector::Dist2D(Start,Finish)/FMath::Max(90.f,Movement->GetMaxSpeed());
+                        const int32 Ticks=FMath::CeilToInt32((NominalSeconds*2+3.)*60);
+                        for(int32 Tick=0;Tick<Ticks && FVector::DotProduct(Walker->GetActorLocation()-Finish,Forward)<0;++Tick)
+                            Movement->MoveAutonomous(0,1.f/60,0,Forward*Movement->GetMaxAcceleration());
+                        const FVector Actual=Walker->GetActorLocation();
+                        if(!TestTrue(FString::Printf(TEXT("%s (from %s to %s, ended at %s)"),Label,
+                            *Start.ToString(),*Finish.ToString(),*Actual.ToString()),FVector::Dist(Actual,Finish)<45))break;
+                    }
+                    Walker->Destroy();
+                };
+                int32 Ramps=0;
+                for(const auto& Path:L.RooftopRoutes)
+                {
+                    if(Path.Num()<2)continue;
+                    if(Path[0].Z>200)
+                    {
+                        Paths.Add(Path);
+                        continue;
+                    }
+                    ++Ramps;
+                    WalkPath({Path[0],Path.Last()},TEXT("walking pawn reaches the raised court by ramp"));
+                }
+                TestEqual(TEXT("two opposed ramps reach the raised court"),Ramps,2);
+                TestTrue(TEXT("both halves of the raised court have full-width decking"),
+                    L.ElevatedDecks.Num()==4 && L.ElevatedDecks[0].GetSize().X>1100 &&
+                    L.ElevatedDecks[1].GetSize().X>1100);
+                TestEqual(TEXT("all initial starts stay in the two galleries"),L.SpawnZones.Num(),2);
+                TestEqual(TEXT("the L galleries each have two exits"),L.SpawnExitRoutes.Num(),4);
+                if(L.SpawnExitRoutes.Num()==4)
+                {
+                    const FVector ArmA=(L.SpawnExitRoutes[0][1]-L.SpawnExitRoutes[0][0]).GetSafeNormal2D();
+                    const FVector ArmB=(L.SpawnExitRoutes[2][1]-L.SpawnExitRoutes[2][0]).GetSafeNormal2D();
+                    TestTrue(TEXT("perpendicular spawn gallery arms at 45 degrees to the central axis"),
+                        FMath::IsNearlyZero(FVector::DotProduct(ArmA,ArmB)) &&
+                        FMath::IsNearlyEqual(FMath::Abs(ArmA.X),FMath::Abs(ArmA.Y)));
+                    for(const auto& Path:L.SpawnExitRoutes)
+                        WalkPath({Path[0],Path[1]},TEXT("a walking pawn can exit the gallery arm"));
+                }
+                TestEqual(TEXT("one square court in front of each gallery"),L.Plazas.Num(),2);
+                for(const FBox& Court:L.Plazas)
+                    TestTrue(TEXT("equal lengths of both loading court sides"),
+                        FMath::IsNearlyEqual(Court.GetSize().X,Court.GetSize().Y));
+                TestEqual(TEXT("two graded lanes outside the decks"),L.CrossingRoutes.Num(),2);
+                if(L.CrossingRoutes.Num()==2)
+                {
+                    bool DividersContinuous=true;
+                    for(const auto& Crossing:L.CrossingRoutes)
+                    {
+                        const FVector Gate=Crossing[2];
+                        const double Inward=Gate.Y<0 ? 1.:-1.;
+                        int32 Openings=0;
+                        bool PreviousOpen=false;
+                        for(double X=-L.ArenaSize.X*.5;X<=L.ArenaSize.X*.5;X+=20)
+                        {
+                            const FVector In(X,Gate.Y+Inward*85,100),Out(X,Gate.Y-Inward*85,100);
+                            const bool Open=ERProcedural::OnFlatGround(L,FVector2D(In)) &&
+                                !World->SweepTestByChannel(Out,In,FQuat::Identity,ECC_Pawn,Capsule,Q);
+                            if(Open && !PreviousOpen)++Openings;
+                            PreviousOpen=Open;
+                        }
+                        TestEqual(TEXT("only three standing passages through each gate wall"),Openings,3);
+
+                        TestTrue(TEXT("the flank climbs above both court entrances"),
+                            Crossing.Num()==10 && Crossing[4].Z>=170 && Crossing[5].Z>=170);
+                        if(Crossing.Num()==10)
+                            WalkPath({Crossing[2],Crossing[7]},TEXT("walking pawn traverses both flank slopes"));
+
+                        const double Limit=FMath::Abs(Gate.Y)-85;
+                        for(double Y=-Limit;Y<=Limit;Y+=80)
+                            DividersContinuous&=World->LineTraceTestByChannel({Gate.X,Y,500},{0,Y,500},ECC_Pawn,Q);
+                    }
+                    TestTrue(TEXT("upper dividers keep the roof away from the flanks"),DividersContinuous);
+                }
+                if(TestTrue(TEXT("there is a staggered passage below both decks"),L.UnderpassRoute.Num()==9))
+                {
+                    const double TurnX=FMath::Abs(L.UnderpassRoute[2].X);
+                    int32 Descents=0;
+                    for(const auto& Path:L.RoomAccessRoutes)
+                    {
+                        if(Path.Num()!=4 || !FMath::IsNearlyEqual(FMath::Abs(Path.Last().X),TurnX) ||
+                           !FMath::IsNearlyEqual(Path[0].Y,Path.Last().Y) || Path[0].Z-Path.Last().Z<70)continue;
+                        ++Descents;
+                        WalkPath({Path[0],Path.Last()},TEXT("walking pawn descends from the flank into the undercroft"));
+                    }
+                    TestEqual(TEXT("one descent to the undercroft from each raised flank"),Descents,2);
+                    for(int32 Index:{2,6})
+                    {
+                        const FVector Point=L.UnderpassRoute[Index];
+                        TestTrue(TEXT("an underpass has a solid ceiling"),World->LineTraceTestByChannel(
+                            Point,Point+FVector(0,0,350),ECC_Visibility,Q));
+                    }
+                    const FVector LightWell=L.UnderpassRoute[4];
+                    TestFalse(TEXT("the light well is open to the sky"),World->LineTraceTestByChannel(
+                        LightWell,LightWell+FVector(0,0,420),ECC_Visibility,Q));
+                    const double EndY=L.UnderpassRoute.Last().Y;
+                    bool Occluded=true;
+                    for(double SouthX:{-160.,-80.,0.,80.,160.})for(double NorthX:{-160.,-80.,0.,80.,160.})
+                        Occluded&=World->LineTraceTestByChannel({SouthX,-EndY,160},{NorthX,EndY,160},ECC_Visibility,Q) &&
+                            World->LineTraceTestByChannel({SouthX,-EndY,160},{NorthX,EndY,160},ECC_GameTraceChannel1,Q);
+                    TestTrue(TEXT("staggered partitions block straight shots between the middle entrances"),Occluded);
+                    WalkPath(L.UnderpassRoute,TEXT("walking pawn rounds both partitions below the decks"));
+                }
+                Paths.Append(L.SpawnExitRoutes);
+                Paths.Append(L.GroundRoutes);
+
+                const auto& Cells=Map->GetCellWorld();
+                TestEqual(TEXT("a regenerated yard starts intact"),Cells.GetRemovedCount(),int64(0));
+                if(TestTrue(TEXT("a timber stack has damage cells"),!Cells.GetPanels().IsEmpty()))
+                {
+                    const FERCellId Cell{0,0,0,0};
+                    TestTrue(TEXT("the first stack is timber"),Cells.GetPanels()[0].Material==EERBlockMaterial::Wood);
+                    TMap<FERCellId,float> Damage;
+                    Damage.Add(Cell,Cells.GetHealth(Cell)+1);
+                    Map->ApplyCellBatch(Damage);
+                    TestTrue(TEXT("the hit removes a cell from the stack"),!Cells.IsAlive(Cell));
+                }
+            }
             if(Id==TEXT("Wall"))
             {
                 TestTrue(TEXT("the court is wider than it is long"), L.ArenaSize.X>L.ArenaSize.Y);
@@ -1343,7 +1518,9 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 const bool Blocked=World->SweepSingleByChannel(Hit,A,B,FQuat::Identity,ECC_Pawn,Capsule,Q);
                 // Walking is allowed to contact a walkable terrain slope. A
                 // vertical wall, ceiling or steep face must still fail.
-                const bool WalkableFloor=Blocked && Hit.GetComponent() && (Hit.GetComponent()->GetFName()==TEXT("AlleyTerrain") || Hit.GetComponent()->GetFName()==TEXT("RidgeBedrock")) && Hit.ImpactNormal.Z>=.72;
+                const bool TwbbSlope=Id==TEXT("Twbb") && FMath::Abs(A.Z-B.Z)>1;
+                const bool WalkableFloor=Blocked && Hit.GetComponent() && (TwbbSlope ||
+                    Hit.GetComponent()->GetFName()==TEXT("AlleyTerrain") || Hit.GetComponent()->GetFName()==TEXT("RidgeBedrock")) && Hit.ImpactNormal.Z>=.72;
                 if((Id==TEXT("Wall") && L.StairRoutes.Contains(Path)) ||
                     (L.FeatureNames.Contains(TEXT("Alleys.Galleries")) && L.RoomAccessRoutes.Contains(Path) && Path.Num()>4))
                 {

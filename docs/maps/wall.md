@@ -23,6 +23,9 @@ courts from generated obstacles and spawn pockets.
 
 ## Verify
 
+For matched views of both raised corridors with and without Lumen, see
+[Performance settings](../PERFORMANCE.md#verify).
+
 Run `scripts/setup_wall.py` through the Unreal Python commandlet to create
 `DA_Wall`, `DA_Theme_Wall` and `L_Wall` in the private maps repository.
 `python3 scripts/test-wall.py` checks the area budget, clear courts, spawn

@@ -105,7 +105,9 @@ climbing, including pistols, knives and grenades.
 Traversal uses `UERMovement` and saved moves. `IA_Look` scalar is 0.18. Camera bob is
 cosmetic. FPS arms, weapon and muzzle flash render as FirstPerson primitives.
 Stable capsule dimensions skip redundant collision and overlap updates; posture blending,
-floor checks and ceiling clearance remain active.
+floor checks and ceiling clearance remain active. If turning puts an auxiliary clearance
+volume inside an obstacle, movement into it stops without pushing the player backwards.
+The physical capsule retains Unreal's normal overlap recovery.
 
 ## Controls
 
@@ -185,8 +187,10 @@ player/event/audience. Thresholds keep the catalog suggestions: 40m longshot, �
 
 The death camera starts after the lethal beat ([WEAPON_TUNING.md](WEAPON_TUNING.md)), then moves
 from above the body toward the killer, zooming 90→60° and framing the killer at about 65% height,
-with sphere sweeps. It is purely cosmetic. The HUD shows the killer's name and health and armor
-vitals icons in one row above the killer's head ([HUD.md](HUD.md)).
+using a swept sphere that includes the clearance margin. On contact the camera can
+slide along the surface and resumes its approach when the path clears. It is purely cosmetic.
+The HUD shows the killer's name and health and armor vitals icons in one row above the
+killer's head ([HUD.md](HUD.md)).
 
 ## Original scope
 
@@ -206,6 +210,6 @@ automatic respawn, bomb or capture modes. Competitive balance needs real playtes
 | Bots | `test-bots.py`, `test-bot-loadouts.py` |
 | Messages | `test-gameplay-messages.py`, `test-network.py --render` |
 
-Prone footprint and thin-wall regression: native
+Prone footprint, clearance contacts, thin walls and death camera regression: native
 `EclipseRecoil.Movement.BodyClearance`; floor and weapon contacts across all skins:
 `test-world-poses.py --prone --wall`.

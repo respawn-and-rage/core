@@ -183,6 +183,8 @@ void AERBlockRoom::FlushCellGroups()
         Mesh.EnableAttributes();
         auto* Normals = Mesh.Attributes()->PrimaryNormals();
         auto* UVs = Mesh.Attributes()->PrimaryUV();
+        const auto& Panel = CellWorld.GetPanels()[CellWorld.GetChunks()[Members[0]].Panel];
+        const ERCellMesh::FRenderShell Shell(Panel);
         auto AppendFace = [&](const ERCellMesh::FQuad& Q)
         {
             // Planar UVs in metres on the face plane; the PBR surfaces map by world position.
@@ -196,7 +198,7 @@ void AERBlockRoom::FlushCellGroups()
             const bool Single=Q.Corner[2]==Q.Corner[3];
             for (int32 I = 0; I < (Single ? 3:4); ++I)
             {
-                Vertex[I] = Mesh.AppendVertex(FVector3d(Q.Corner[I]));
+                Vertex[I] = Mesh.AppendVertex(Shell.Position(Q.Corner[I]));
                 UV[I] = UVs->AppendElement(FVector2f(Mirror * Q.Corner[I][U], Q.Corner[I][V]) / 100);
                 Normal[I] = Normals->AppendElement(Q.Normal);
             }
@@ -207,8 +209,7 @@ void AERBlockRoom::FlushCellGroups()
         };
         if (IsSolidRenderPanel(CellWorld, Members))
         {
-            const auto& Panel = CellWorld.GetPanels()[CellWorld.GetChunks()[Members[0]].Panel];
-            const FVector3f Size(FVector(Panel.Dims) * Panel.Cell);
+            const FVector3f Size=Shell.Extent;
             for (int32 Axis = 0; Axis < 3; ++Axis)
             {
                 const int32 U = (Axis + 1) % 3, V = (Axis + 2) % 3;
@@ -236,7 +237,7 @@ void AERBlockRoom::FlushCellGroups()
         }
         const bool Empty=Mesh.TriangleCount()==0;
         Component->SetMesh(MoveTemp(Mesh));
-        if(CellWorld.GetPanels()[CellWorld.GetChunks()[Members[0]].Panel].bIrregularFracture)
+        if(Panel.bIrregularFracture)
         {
             const double MeshEnd=FPlatformTime::Seconds();
             CellGroupBoxes[Group]=Empty ? 0:1;

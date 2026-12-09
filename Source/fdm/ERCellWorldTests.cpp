@@ -13,6 +13,34 @@
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERRenderShellTest,"EclipseRecoil.Destruction.Cells.RenderShell",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERRenderShellTest::RunTest(const FString&)
+{
+    FERCellPanel Panel;
+    Panel.Dims=FIntVector(64,4,20);
+    Panel.Cell=FVector(5);
+    Panel.Material=EERBlockMaterial::Concrete;
+    const ERCellMesh::FRenderShell Wall(Panel);
+    Panel.Material=EERBlockMaterial::Metal;
+    const ERCellMesh::FRenderShell Rail(Panel);
+    const FVector3f Edge(160,0,100);
+    const FVector A=Wall.Position(Edge), B=Rail.Position(Edge);
+    TestTrue(TEXT("Coincident faces separate on both sides"),B.Y<A.Y && B.Z>A.Z);
+    TestTrue(TEXT("Outer corners remain within one millimetre"),B.Y>-.1 && B.Z<100.1);
+    TestEqual(TEXT("Chunk seam stays aligned"),B.X,160.);
+    TestEqual(TEXT("Interior cuts stay fixed"),Rail.Position({10,5,10}),FVector(10,5,10));
+    const FTransform Fixed(FRotator(0,31,0),FVector(90,50,20),FVector(-2,.2,3));
+    const auto Visual=ERPanelRender::Box(Fixed,Panel.Material);
+    TestTrue(TEXT("Fixed boxes retain centre, orientation and reflection"),
+        Visual.GetTranslation()==Fixed.GetTranslation() && Visual.GetRotation()==Fixed.GetRotation() && Visual.GetScale3D().X<0);
+    TestTrue(TEXT("Fixed box and cell faces use the same material separation"),
+        FMath::IsNearlyEqual((Visual.GetScale3D().Y-Fixed.GetScale3D().Y)*50.,Rail.Margin,1.e-8));
+    TestEqual(TEXT("Collision transform remains exact"),Fixed.GetScale3D(),FVector(-2,.2,3));
+    Panel.bIrregularFracture=true;
+    TestEqual(TEXT("Triangle collision geometry stays exact"),ERCellMesh::FRenderShell(Panel).Position(Edge),FVector(Edge));
+    return true;
+}
+
 namespace
 {
 UWorld* CreateCellWorld()

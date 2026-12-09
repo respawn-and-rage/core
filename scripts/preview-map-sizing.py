@@ -18,12 +18,13 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = {'CentralBuilding': 'Central Building', 'MiddleEasternAlleys': 'Vicoli',
-         'FireTraining': 'Fire Training', 'Village': 'Village', 'Town': 'Town', 'Rocky': 'Rocky', 'Ruins': 'Ruins', 'Wall': 'Wall'}
+         'FireTraining': 'Fire Training', 'Village': 'Village', 'Town': 'Town', 'Rocky': 'Rocky', 'Ruins': 'Ruins', 'Wall': 'Wall', 'Twbb': 'Twbb'}
 NOTES = {'CentralBuilding': 'Edificio centrale: 1 piano + tetto', 'MiddleEasternAlleys': '2 vie, 1 muro centrale, sottopasso',
          'FireTraining': '1 navata lunga e stretta, passerelle locali',
          'Village': '1 blocco, 2 passaggi a gomito + fianchi', 'Town': 'Anello spezzato, corti rientranti e passaggi a L',
          'Rocky': 'Creste, cenge e conca centrale', 'Ruins': 'Corti del tempio, ponti e canale',
-         'Wall': 'Muro 7,2 m · corridoi e passerella della torre a +4,2 m'}
+         'Wall': 'Muro 7,2 m · corridoi e passerella della torre a +4,2 m',
+         'Twbb': 'Gallerie a L · fianchi in quota · sottopasso a gomito'}
 BACKGROUND = '#f7f6f1'
 PALETTE = ['#c1b5a3', '#aa8070', '#929b9d', '#ad9065', '#b9aa84', '#717c88', '#b6d8d7']
 FONT = '/System/Library/Fonts/Supplemental/Arial.ttf'
@@ -142,17 +143,20 @@ def card(d, plan, x, y, w, h, scale):
     name = village_names[geography] if geography else (plan.get('town_family') or plan.get('fire_family') or plan.get('alley_family') or plan.get('central_family') or plan.get('rocky_landform') or plan.get('ruins_family') or NAMES[ident])
     d.text(x+24,y+14,name,26,bold=True)
     area=plan['area_m2']
-    dw,dh=(f'{tw:.1f}',f'{th:.1f}') if plan.get('central_family') else (f'{tw:g}',f'{th:g}')
+    horizontal = ident == 'Twbb'
+    width, height = (th, tw) if horizontal else (tw, th)
+    dw,dh=(f'{width:.1f}',f'{height:.1f}') if plan.get('central_family') else (f'{width:g}',f'{height:g}')
     d.text(x+24,y+49,f'{dw} × {dh} m  |  {area:,.0f} m²'.replace(',', ' '),23,bold=True)
     zone_count=len(plan.get("spawn_zones",[]))//2
     zone_note=f" · {zone_count} zone/squadra" if zone_count else ""
     d.text(x+24,y+81,f'{n} vs {n} · seed {plan["seed"]}{zone_note}',17,color='#64717a')
-    ox=x+w/2-tw*scale/2; oy=y+135+(h-240-th*scale)/2
+    ox=x+w/2-width*scale/2; oy=y+135+(h-240-height*scale)/2
     def p(v):
-        return (ox+(v[0]+tw/2)*scale,oy+(v[1]+th/2)*scale)
+        px, py = (v[1], -v[0]) if horizontal else (v[0], v[1])
+        return (ox+(px+width/2)*scale,oy+(py+height/2)*scale)
     outline=([p((tw*.5*math.cos(i*math.tau/128),th*.5*math.sin(i*math.tau/128),0)) for i in range(128)]
-             if plan.get('circular') else [(ox,oy),(ox+tw*scale,oy),(ox+tw*scale,oy+th*scale),(ox,oy+th*scale)])
-    d.polygon(outline,'#e9e8e0','#697a83',1.3)
+             if plan.get('circular') else [(ox,oy),(ox+width*scale,oy),(ox+width*scale,oy+height*scale),(ox,oy+height*scale)])
+    d.polygon(outline,'#e9e8e0',None if horizontal else '#697a83',1.3)
     terrain=plan.get('terrain_grid') if not geography else None
     rocky=ident=='Rocky' and terrain is not None
     # The exported spawn point is one metre above its supporting surface.
@@ -231,6 +235,8 @@ def card(d, plan, x, y, w, h, scale):
         poly=[p(v) for v in footprint]
         if rocky and poly:
             d.line(poly+[poly[0]],'#343c46',.85)
+        elif ident == 'Twbb':
+            d.polygon(poly, BACKGROUND)
         elif not rocky:
             d.polygon(poly, '#171c20', '#171c20', .8)
     if 'cloister_bounds' in plan:
@@ -254,10 +260,10 @@ def card(d, plan, x, y, w, h, scale):
     crossings_drawn=0
     for route in plan['routes']:
         kind=route['kind']
-        if kind in ('town_street','town_interior') or (kind=='stairs' and ident!='Wall'):
+        if kind in ('town_street','town_interior') or (kind=='stairs' and ident not in ('Wall','Twbb')):
             continue
         color={'connector':'#2b817b','lower':'#7043a2','tunnel':'#7043a2','upper':'#186d84',
-               'rock_shelf':'#a96a35','ford':'#26798c','bridge':'#875424','cave':'#9c2f84'}.get(kind,'#6d9462')
+               'ramp':'#186d84','rock_shelf':'#a96a35','ford':'#26798c','bridge':'#875424','cave':'#9c2f84'}.get(kind,'#6d9462')
         if streets and kind=='crossing':
             color=ALLEY_ROUTE_COLORS[streets.index(route['points']) % len(ALLEY_ROUTE_COLORS)]
         if kind=='cross_alley':color='#168e99'
@@ -266,9 +272,9 @@ def card(d, plan, x, y, w, h, scale):
             crossings_drawn+=1
         if ident=='Wall' and kind=='upper' and all(v[1]==0 for v in route['points']):
             continue
-        if ident=='Wall' and kind in ('crossing','stairs'):
+        if (ident=='Wall' and kind in ('crossing','stairs')) or (ident=='Twbb' and kind=='stairs'):
             color='#42a8c0'
-        d.line([p(v) for v in route['points']],color,3 if kind in ('connector','tunnel','upper') else 1.8,kind in ('lower','tunnel','cave'))
+        d.line([p(v) for v in route['points']],color,3 if kind in ('connector','tunnel','upper','ramp') else 1.8,kind in ('lower','tunnel','cave'))
         if family=='Safehouse' and kind=='upper':
             a,b=p(route['points'][-1])
             d.circle(a,b,3.2,'#186d84')
@@ -320,7 +326,8 @@ def card(d, plan, x, y, w, h, scale):
         if zones:
             for i,zone in enumerate(zones):
                 a,b=p(zone['center']);label=('A' if team==0 else 'O')+str(i+1)
-                d.text(a,b-25 if team==0 else b+10,label,13,color='#17629a' if team==0 else '#ae5726',bold=True,center=True)
+                label_y=b-38 if horizontal else (b-25 if team==0 else b+10)
+                d.text(a,label_y,label,13,color='#17629a' if team==0 else '#ae5726',bold=True,center=True)
                 d.line([p(v) for v in zone['exit']],'#568b69',1.5)
         elif positions:
             center=[sum(v[k] for v in positions)/len(positions) for k in (0,1)]
@@ -334,11 +341,11 @@ def card(d, plan, x, y, w, h, scale):
         for v in plan['tactical']['chokes']:
             a,b=p(v); d.circle(a,b,5,'#b5258f')
     # Dimension lines are in metres, along the actual arena boundary.
-    d.line([(ox,oy-13),(ox+tw*scale,oy-13)],'#60727c',1)
-    for a in (ox,ox+tw*scale):
+    d.line([(ox,oy-13),(ox+width*scale,oy-13)],'#60727c',1)
+    for a in (ox,ox+width*scale):
         d.line([(a,oy-18),(a,oy-8)],'#60727c',1)
-    d.text(ox+tw*scale/2,oy-35,f'{dw} m',15,center=True)
-    d.text(ox+tw*scale+8,oy+th*scale/2,f'{dh} m',15)
+    d.text(ox+width*scale/2,oy-35,f'{dw} m',15,center=True)
+    d.text(ox+width*scale+8,oy+height*scale/2,f'{dh} m',15)
     if 'ground_floor_area_m2' in plan:
         floor=plan['ground_floor_area_m2']
         d.text(x+24,y+h-102,f'Pavimento utile {floor:,.0f} m² · {floor/(tw*th)*100:.0f}% della pianta'.replace(',',' '),15,color='#53636b')
@@ -387,6 +394,12 @@ def card(d, plan, x, y, w, h, scale):
     d.text(x+24,y+h-55,note,16,color='#53636b')
     d.line([(x+25,y+h-24),(x+25+10*scale,y+h-24)],'#324b59',3)
     d.text(x+35+10*scale,y+h-32,'10 m',14)
+    if horizontal:
+        legend = [('Vie a terra', '#6d9462'), ('Sottopassi', '#7043a2'), ('Passerelle', '#186d84')]
+        for index, (label, color) in enumerate(legend):
+            key_x = x + w - 365 + index * 110
+            d.line([(key_x, y+h-24), (key_x+18, y+h-24)], color, 3, label == 'Sottopassi')
+            d.text(key_x+24,y+h-32,label,14,color=color)
 
 
 def central_storeys(plan, output):
@@ -1207,6 +1220,8 @@ def render(plans, output):
     for plan in plans:
         f=f'{plan["template"]}-seed{plan["seed"]}'
         tw,th,_=plan['dimensions_m']
+        if plan['template'] == 'Twbb':
+            tw, th = th, tw
         cards.append(f'<article><h2>{NAMES[plan["template"]]} · {tw:g} × {th:g} m</h2><p>Seed {plan["seed"]} · {n} vs {n} · {plan["area_m2"]:g} m² / obiettivo {plan["target_area_m2"]:g} m² ±10%</p><a href="{f}.svg"><img src="{f}.svg" alt="Pianta quotata"/></a></article>')
     (output/'index.html').write_text(f'<!doctype html><html lang="it"><meta charset="utf-8"><title>Piante {n}vs{n}</title><style>body{{background:{BACKGROUND};color:#243440;font:17px Arial;margin:28px}}main{{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:22px}}img{{width:100%}}article{{border:1px solid #cdd2cc;padding:16px}}h1{{margin-bottom:8px}}</style><h1>Piante {n} vs {n}</h1><p>Dimensioni reali in metri. Squadre previste indipendenti dalla capienza. Clicca una pianta per lo SVG.</p><h2>Template · stessa scala</h2><a href="overview-{n}v{n}.svg"><img src="overview-{n}v{n}.svg" alt="Template quotati alla stessa scala"/></a>'+''.join(comparisons)+'<main>'+''.join(cards)+'</main></html>')
 
@@ -1238,7 +1253,7 @@ def main():
         command=[str(editor),str(ROOT/'RespawnAndRage.uproject'),'/Engine/Maps/Entry','-nullrhi','-nosound','-unattended','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput','-ExecCmds=Automation RunTests EclipseRecoil.Maps.TeamSizing','-TestExit=Automation Test Queue Empty',f'-ERMapPlanTeamSize={args.team_size}','-ERMapPlanSeeds='+','.join(map(str,args.seeds)),f'-ERMapPlanVerifySeeds={args.verify_seeds}']
         if templates:
             command.append('-ERMapPlanTemplates='+','.join(templates))
-        verify_physics=(args.team_size==3 and templates==['Town']) or templates==['Ruins']
+        verify_physics=(args.team_size==3 and templates==['Town']) or templates in (['Ruins'], ['Twbb'])
         if verify_physics:
             command.append('-ERMapPhysicsSeeds='+','.join(map(str,args.seeds)))
         before=__import__('time').time()

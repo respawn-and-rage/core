@@ -1,5 +1,7 @@
 #include "ERIndustrialMapProbe.h"
 #include "ERIndustrialFence.h"
+#include "ERPerformanceSettings.h"
+#include "HAL/IConsoleManager.h"
 #include "ERIndustrialMapTestUtils.h"
 #include "ERProceduralMap.h"
 #include "ERCharacter.h"
@@ -24,6 +26,8 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "TimerManager.h"
+void ERTickFlickerProbe(AERProceduralMap&,APlayerController&,int32&);
+
 AERIndustrialMapProbe::AERIndustrialMapProbe(){bReplicates=true;bAlwaysRelevant=true;PrimaryActorTick.bCanEverTick=true;}
 void AERIndustrialMapProbe::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps)const
 {Super::GetLifetimeReplicatedProps(OutLifetimeProps);DOREPLIFETIME(AERIndustrialMapProbe,Phase);DOREPLIFETIME(AERIndustrialMapProbe,ExpectedDigest);}
@@ -95,12 +99,36 @@ void AERIndustrialMapProbe::Capture(AERProceduralMap* Map,int32 View)
         Camera->SetActorRotation((Target-Camera->GetActorLocation()).Rotation());
         Camera->GetCameraComponent()->FieldOfView=72;
     }
+    if(View>=8)
+    {
+        // Wall's paired passages are 340 cm wide, with the deck at 420 cm.
+        const double X=L.ArenaSize.X*.5-170, Access=L.ArenaSize.Y*.5-900;
+        const double Side=View==9 ? 1. : -1.;
+        FVector Eye(Side*X,0,580),Target(Side*X,-Side*Access,555);
+        if(View==10){Eye={-X,Access,580};Target={0,Access,350};}
+        if(View==11){Eye={0,Access,160};Target={-X,Access,500};}
+        Camera->SetActorLocation(Eye);
+        Camera->SetActorRotation((Target-Eye).Rotation());
+        Camera->GetCameraComponent()->FieldOfView=85;
+    }
     if(!Ground)
     {
         Camera->GetCameraComponent()->ProjectionMode=ECameraProjectionMode::Orthographic;
         Camera->GetCameraComponent()->OrthoWidth=FMath::Max(L.ArenaSize.X,L.ArenaSize.Y*16.f/9)*1.08;
     }
     const FString Filename=FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/Industrial-%s-rule%d-seed%d.png"),View==7 ? TEXT("StairGlass"):View==6 ? TEXT("Interior"):View==5 ? TEXT("Architecture"):View==4 ? TEXT("Fence"):View==3 ? TEXT("Concrete"):View==2 ? TEXT("Container"):Ground ? TEXT("Ground"):TEXT("Plan"),int32(L.CrossingRule),Map->LayoutConfig.Seed);
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERLightingGallery")))
+    {
+        const FString Base=FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/Lighting-%sP%d-View%d"),View>=8 ? TEXT("Wall-"):TEXT(""),Phase,View);
+        // Let exposure, streaming and temporal history settle. Sample the same view twice.
+        for(int32 Sample=0;Sample<2;++Sample)
+        {
+            FTimerHandle Timer;
+            const FString Path=Base+FString::Printf(TEXT("-%d.png"),Sample);
+            GetWorldTimerManager().SetTimer(Timer,[Path](){FScreenshotRequest::RequestScreenshot(Path,false,false);},2.f+.3f*Sample,false);
+        }
+        return;
+    }
     FTimerHandle ScreenshotTimer;GetWorldTimerManager().SetTimer(ScreenshotTimer,[Filename](){FScreenshotRequest::RequestScreenshot(Filename,false,false);},.35f,false);
 }
 void AERIndustrialMapProbe::TickWaterGallery(AERProceduralMap* Map)
@@ -163,6 +191,45 @@ void AERIndustrialMapProbe::Tick(float Delta)
     Super::Tick(Delta);Elapsed+=Delta;
     TActorIterator<AERProceduralMap> It(GetWorld());auto* Map=It ? *It:nullptr;
     if(!Map){if(Elapsed>60)FPlatformMisc::RequestExitWithStatus(false,1);return;}
+    if(GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("ERFlickerGallery")))
+    {
+        auto* LocalPC=UGameplayStatics::GetPlayerController(GetWorld(),0);
+        if(LocalPC && Map->IsMapReady() && Elapsed>=3.f)ERTickFlickerProbe(*Map,*LocalPC,Gallery);
+        return;
+    }
+    if(GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("ERLightingGallery")))
+    {
+        if(!Map->IsMapReady() || Elapsed<NextDiagnostic || Elapsed<3.f)return;
+        constexpr int32 CentralViews[]={5,6,4},WallViews[]={8,9,10,11};
+        const bool Wall=Map->GetLayout().FeatureNames.Contains(TEXT("Wall"));
+        const int32 Count=Wall ? UE_ARRAY_COUNT(WallViews):UE_ARRAY_COUNT(CentralViews);
+        constexpr ERPerformance::EPreset Presets[]={ERPerformance::EPreset::Competitive,ERPerformance::EPreset::Performance,
+            ERPerformance::EPreset::Balanced,ERPerformance::EPreset::Quality};
+        Phase=Gallery/Count;
+        if(Phase>=int32(UE_ARRAY_COUNT(Presets))){FPlatformMisc::RequestExitWithStatus(false,0);return;}
+        if(Gallery%Count==0)
+        {
+            auto& Settings=ERPerformance::Get();
+            Settings.SelectPreset(Presets[Phase]);
+            Settings.Automatic=0; // Compare at the same internal scale without writing user preferences.
+            Settings.Apply();
+            auto& Console=IConsoleManager::Get();
+            const int32 Method=Console.FindConsoleVariable(TEXT("r.DynamicGlobalIlluminationMethod"))->GetInt();
+            const int32 Gather=Console.FindConsoleVariable(TEXT("r.Lumen.DiffuseIndirect.Allow"))->GetInt();
+            const float Sky=Console.FindConsoleVariable(TEXT("r.SkylightIntensityMultiplier"))->GetFloat();
+            UE_LOG(LogTemp,Display,TEXT("ER_LIGHTING_GALLERY preset=%d method=%d gather=%d sky=%.4f"),Phase,Method,Gather,Sky);
+            if(Method!=Settings.GI || Gather!=Settings.GI)
+            {
+                UE_LOG(LogTemp,Error,TEXT("Lighting gallery could not apply the requested GI profile"));
+                FPlatformMisc::RequestExitWithStatus(false,1);
+                return;
+            }
+        }
+        Capture(Map,Wall ? WallViews[Gallery%Count]:CentralViews[Gallery%Count]);
+        ++Gallery;
+        NextDiagnostic=Elapsed+3.f;
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("ERWaterEffectsGallery")))
     {TickWaterGallery(Map);return;}
     if(!HasAuthority())

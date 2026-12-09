@@ -31,6 +31,12 @@ struct FERBlockCollapseSettings
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0.1",ClampMax="20")) float DebrisSettleAfter=2;
 };
 
+// Protocol 159: graded Twbb flanks, undercroft links and staggered central partitions.
+// Protocol 158: elongated Twbb courts, roofed galleries and ramp-access terrace.
+// Protocol 157: Twbb fixed portals and continuous route dividers.
+// Protocol 156: Twbb spawn galleries, square courts and two underpasses.
+// Protocol 155: shaped Twbb courts, angled screens and neck between bases.
+// Protocol 154: Twbb industrial yard and upper crossing.
 // Protocol 153: lower Wall crest and raised flank corridors with open tower bridges.
 // Protocol 152: open Wall towers with lower brick parapets.
 // Protocol 151: Wall wing rooms and roof connections.
@@ -99,7 +105,7 @@ struct FERBlockCollapseSettings
 // Protocol 120: authored solid-cell volumes for Alleys masonry.
 // Protocol 121: connected exits for the destructible houses in Alleys.
 // Protocol 122: upper-level ladder rails align with the grip traces.
-namespace ERCellProtocol { inline constexpr uint32 Version=153; }
+namespace ERCellProtocol { inline constexpr uint32 Version=159; }
 USTRUCT()
 struct FERBlockNetworkDescriptor
 {
