@@ -52,10 +52,25 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
         T.SizingArena={Width,FMath::Max(5000.,FMath::GridSnap(Gross*10000/Width,50.))};
     }
         break;
-    case EERMapArchetype::City: Envelope(2.05f,3200,6000);break;
-    case EERMapArchetype::LittleTown: Envelope(1.13f,4000,4600);break;
-    case EERMapArchetype::Ramelle: Envelope(1.45f,3600,5300);break;
-    case EERMapArchetype::Turnpike: Envelope(1.25f,3900,4800);break;
+    case EERMapArchetype::City:
+    case EERMapArchetype::LittleTown:
+    case EERMapArchetype::Ramelle:
+    case EERMapArchetype::Turnpike:
+    {
+        // Start near the net playable area, then fit the actual street outline.
+        const auto District=[&](double Fraction,double Ratio,double MinWidth,double MinLength)
+        {
+            const double Gross=Area*10000./Fraction;
+            const double Aspect=Ratio*Composition.FRandRange(.955f,1.045f);
+            const double Width=FMath::Max(MinWidth,FMath::GridSnap(FMath::Sqrt(Gross/Aspect),50.));
+            T.SizingArena={Width,FMath::Max(MinLength,FMath::GridSnap(Gross/Width,50.))};
+        };
+        if (T.Archetype==EERMapArchetype::City) District(.66,1.47,4800,6400);
+        else if (T.Archetype==EERMapArchetype::LittleTown) District(.81,1.03,4300,4500);
+        else if (T.Archetype==EERMapArchetype::Ramelle) District(.77,1.24,4400,5400);
+        else District(.815,1.13,4600,4750);
+        return true;
+    }
     case EERMapArchetype::Twbb:
     {
         // Allow for the chamfered ends and the narrower span between courts.

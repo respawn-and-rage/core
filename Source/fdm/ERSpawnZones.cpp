@@ -45,7 +45,6 @@ struct FSpawnSpace
     }
     bool Clear(FVector A,FVector B) const
     {
-        if(!Solids.PawnClearWorld(A,B))return false;
         const FVector Margin(35,35,93);
         for(const auto* Set:{&Excluded,&WallFaces})for(const auto& Box:*Set)
             if(FMath::LineBoxIntersection(Box.ExpandBy(Margin),A,B,B-A))return false;
@@ -56,7 +55,7 @@ struct FSpawnSpace
         const FBox Sweep=(FBox(ForceInit)+A+B).ExpandBy(FVector(Margin.X,Margin.Y,0));
         for(const auto& Box:Slopes)
             if(Box.Max.Z>Feet+25 && Box.Min.Z<Head && Sweep.Min.X<Box.Max.X && Sweep.Max.X>Box.Min.X && Sweep.Min.Y<Box.Max.Y && Sweep.Max.Y>Box.Min.Y)return false;
-        return true;
+        return Solids.PawnClearWorld(A,B);
     }
     bool Floor(FVector P) const
     {
@@ -185,9 +184,12 @@ bool ERProcedural::BuildSpawnZones(int32 Seed,FERProceduralLayout& L,const FERCe
                 for(float X:{-S.FootX,0.f,S.FootX})for(float Y:{-S.FootY,0.f,S.FootY})
                 {
                     const FVector Point=Frame.TransformPosition({X,Y,100});
-                    Fits&=Space.Floor(Point) && Space.Clear(Point,Point) && Space.Floor(Paired(Point,Mirror)) && Space.Clear(Paired(Point,Mirror),Paired(Point,Mirror));
+                    // A single obstruction rejects the entire footprint. Check
+                    // both floor outlines before querying dense street geometry.
+                    const FVector Mate=Paired(Point,Mirror);
+                    if(!Space.Floor(Point) || !Space.Floor(Mate) ||
+                        !Space.Clear(Point,Point) || !Space.Clear(Mate,Mate))return false;
                 }
-                if(!Fits)return false;
                 ++FootprintFits;
                 TArray<FBox> Bounds;
                 for(int32 W=0;W<3;++W)

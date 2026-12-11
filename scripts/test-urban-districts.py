@@ -18,7 +18,7 @@ parser.add_argument('--port', type=int, default=17987)
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument('--game', action='store_true', help='Walk through a building, break glass and regenerate')
 mode.add_argument('--network', action='store_true', help='Check initial and late loopback clients')
-mode.add_argument('--render', action='store_true', help='Capture the district, entrance and hatch in Metal')
+mode.add_argument('--render', action='store_true', help='Capture the district, entrances, hatches, upper routes and plan in Metal')
 mode.add_argument('--physics', action='store_true', help='Only run the physical route checks')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
@@ -30,7 +30,8 @@ common = [str(editor), str(root / 'RespawnAndRage.uproject'), '-nosound', '-unat
           '-NoSplash', '-Multiprocess', '-stdout', '-FullStdOutLogOutput']
 
 if args.game or args.network or args.render:
-    results = [run_game(name, ('Overview', 'Entrance', 'Hatch'), args, root, out, common)
+    views = ('Overview', 'Entrance', 'Hatch', 'High', 'Plan')
+    results = [run_game(name, views + ('Belfry',) if name == 'Ramelle' else views, args, root, out, common)
                for name in args.templates]
     raise SystemExit(0 if all(results) else 1)
 
@@ -43,7 +44,7 @@ if not args.physics:
 log = out / f'urban-{"physics" if args.physics else "automation"}-{args.team_size}v{args.team_size}.log'
 with log.open('w') as stream:
     run = subprocess.run(
-        common + ['/Engine/Maps/Entry', '-nullrhi', '-ERMapPlanTemplates=' + ','.join(args.templates),
+        common + ['/Engine/Maps/Entry', '-nullrhi', '-LogCmds=LogSkinnedMeshComp Error', '-ERMapPlanTemplates=' + ','.join(args.templates),
                   f'-ERMapPlanTeamSize={args.team_size}', '-ERMapPlanVerifySeeds=512',
                   f'-ERMapPlanSeeds={args.seed},73,7919', f'-ERMapPhysicsSeeds={args.seed},73,7919',
                   '-ExecCmds=Automation RunTests ' + tests, '-TestExit=Automation Test Queue Empty'],

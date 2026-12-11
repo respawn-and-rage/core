@@ -1,16 +1,18 @@
 # Little Town
 
-**Code:** `ERUrbanDistricts.cpp` (`FUrbanPlan::LittleTown`), `ERMapSizing.cpp`, `setup_little_town.py`.
+**Code** — `ERUrbanDistricts.cpp` (`FUrbanPlan::LittleTown`), `ERMapSizing.cpp`, `setup_little_town.py`.
 
-Two offset stone shops face a tight paved market. Striped awnings shade their counters.
-Each shop has a ladder to a terrace through a hatch. A cross street cuts through the
-shops, linking the perimeter alleys. From each start a house with a pitched roof and
-furnished upper room stands on one side and a walled garden with staggered gates on the other.
+White shop fronts and striped awnings enclose a narrow paved market between wider
+courts. A timber crossing connects the shop roofs above the market. The western
+houses have walkable terraces beside pitched wings. Pass through their hatches
+and follow the linked roofs from one end of the district to the other. Where the
+lane widens, a side terrace leads over the arcade to a covered balcony.
+The eastern houses have gardens, upstairs rooms, chimneys and pitched brick roofs.
 
-The seed shifts the market, house fronts, garden entrances and starts. Longer plans
-repeat the house and garden pairs. Wide plans add outer shops.
+The seed shifts the building lines and entrances. Longer plans add courtyard houses
+and bridges between neighbouring roofs.
 
 ## Verify
 
-Run `python3 scripts/test-urban-districts.py --templates LittleTown`. Add `--render`
-to inspect the market, shop entrance and ladder. Use `--network` for the local clients.
+Run `python3 scripts/test-urban-districts.py --templates LittleTown` for the roof
+walk, ladders and through-houses. Add `--render` to see the ridge and crossing.

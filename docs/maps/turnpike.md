@@ -1,16 +1,16 @@
 # Turnpike
 
-**Code:** `ERUrbanDistricts.cpp` (`FUrbanPlan::Turnpike`), `ERMapSizing.cpp`, `setup_turnpike.py`.
+**Code** — `ERUrbanDistricts.cpp` (`FUrbanPlan::Turnpike`), `ERMapSizing.cpp`, `setup_turnpike.py`.
 
-A station hall below a transverse viaduct has benches, broad front entrances and two
-side exits. External stairs at opposite ends lead up to a path between the rails. Below, a side
-street joins the outer lanes through the concourse. Office windows overlook loading
-yards. Each yard has a raised dock with a short flight of steps into an open container.
+A rail viaduct crosses the station between two offset factory wings. Enter from the
+street under the tracks or follow the outside stairs to the raised line. The upper
+office corridors open onto the viaduct through gaps in the parapets. Downstairs
+the covered side walks overlook cargo yards and stepped freight docks.
 
-The seed offsets the freight bays, offices and starts. Longer approaches accommodate
-additional office and dock pairs.
+The seed offsets the offices and docks. Longer plans add offices to the galleries.
+The eastern yard has a separate annex where there is room for it.
 
 ## Verify
 
-Run `python3 scripts/test-urban-districts.py --templates Turnpike` for both stair heights,
-office access and the passage beneath the viaduct. Add `--network` for the local clients.
+Run `python3 scripts/test-urban-districts.py --templates Turnpike` for the station,
+both stair heights and upper connections. Add `--network` for the local clients.

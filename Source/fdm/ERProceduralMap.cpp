@@ -266,7 +266,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
             if(!ConfigureTeamSize(*Recipe,C.ExpectedTeamSize,Sized.Seed,C.Seed,C.CrossingOverride))return false;
             Sized.TemplateAsset=Recipe.Get();FERProceduralLayout Next;
             if(!BuildGeometry(Sized,B,Next,Cells)){++GeometryRejected;continue;}
-            if(Recipe->Archetype==EERMapArchetype::UrbanTown || Recipe->Archetype==EERMapArchetype::Rocky || Recipe->Archetype==EERMapArchetype::Ruins || Recipe->Archetype==EERMapArchetype::Twbb)
+            if(IsUrbanDistrict(Recipe->Archetype) || Recipe->Archetype==EERMapArchetype::UrbanTown || Recipe->Archetype==EERMapArchetype::Rocky || Recipe->Archetype==EERMapArchetype::Ruins || Recipe->Archetype==EERMapArchetype::Twbb)
             {
                 // Fit NET ground area after sampling closed lots and boundary
                 // recesses, or closed rock. Physical door, street and cell widths stay fixed.
@@ -280,6 +280,12 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
                     const FVector2D Before=Recipe->SizingArena;
                     Recipe->SizingArena.X=FMath::GridSnap(Recipe->SizingArena.X*Growth,Snap);
                     Recipe->SizingArena.Y=FMath::GridSnap(Recipe->SizingArena.Y*Growth,Snap);
+                    if(IsUrbanDistrict(Recipe->Archetype))
+                    {
+                        // Only the envelope moves. Preserve the smallest usable
+                        // street and keep a valid plan within budget near the clamp.
+                        if (FMath::Abs(Actual-Target)<=Target*.099) break;
+                    }
                     if(Recipe->Archetype==EERMapArchetype::Twbb)
                         Recipe->SizingArena.X=FMath::Max(3750.,Recipe->SizingArena.X);
                     if(Rocky)

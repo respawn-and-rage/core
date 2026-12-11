@@ -97,7 +97,8 @@ def create_level(recipe, level, name, owner):
 
 
 def setup_outdoor_recipe(name, template_id, archetype, revision, reference, physical,
-                         grounds, wall, floor, ceiling, backup_name, arena=(6000, 6000, 1500)):
+                         grounds, wall, floor, ceiling, backup_name, arena=(6000, 6000, 1500),
+                         symmetry=ue.ERTemplateSymmetry.HALF_TURN):
     level = '/Game/EclipseRecoil/Maps/L_' + name
     packages = (TEMPLATES + 'DA_Theme_' + name, TEMPLATES + 'DA_' + name, level)
     owner = 'ER' + name + 'Setup'
@@ -138,7 +139,7 @@ def setup_outdoor_recipe(name, template_id, archetype, revision, reference, phys
     library = ue.new_object(ue.ERMapThemeLibrary)
     set_properties(library, **library_properties)
     recipe_properties = dict(template_id=template_id, revision=revision, archetype=archetype,
-                             symmetry=ue.ERTemplateSymmetry.HALF_TURN, arena_size=ue.Vector(*arena),
+                             symmetry=symmetry, arena_size=ue.Vector(*arena),
                              require_shared_surfaces=True, theme_library=library,
                              source_reference=reference)
     complete = (all(ASSETS.does_asset_exist(path) for path in packages)

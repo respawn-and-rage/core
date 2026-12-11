@@ -1,5 +1,6 @@
 #include "ERMapTemplateProbe.h"
 #include "ERMapTemplate.h"
+#include "Algo/MaxElement.h"
 #include "ERMapPlayability.h"
 #include "ERMovement.h"
 #include "ERProceduralMap.h"
@@ -418,29 +419,75 @@ void AERMapTemplateProbe::TickOutdoor(AERProceduralMap* Map)
             PC->ClientSetHUD(AHUD::StaticClass());
             Pawn->SetActorHiddenInGame(true);
             const double X=Layout.ArenaSize.X*.5;
-            const auto& Canal=Layout.CrossingRoutes[0];
-            FVector Target=GalleryIndex==2 ? Canal[0]+Layout.WaterFrame.RotateVector({-500,0,33}):BridgeCenter+FVector(0,0,60);
-            FVector Eye=GalleryIndex==0 ? FVector(-X*.72,-Layout.ArenaSize.Y*.42,X*.86):
-                GalleryIndex==1 ? Path[0]+Layout.WaterFrame.RotateVector({-180,-180,66}):FMath::Lerp(Canal[0],Canal[1],.27)+Layout.WaterFrame.RotateVector({0,100,58});
+            FVector Target,Eye;
             if(Urban)
             {
-                const FTransform& Climb=Layout.Ladders[0].Frame;
-                Target=GalleryIndex==0 ? FVector::ZeroVector : GalleryIndex==1 ? BridgeCenter : Climb.GetLocation()+FVector(0,0,180);
-                Eye=GalleryIndex==0 ? FVector(-X*.95,-Layout.ArenaSize.Y*.57,X*1.6) :
-                    GalleryIndex==1 ? Path[0]+FVector(0,0,60) : BridgeCenter+FVector(0,0,60);
+                const double Y=Layout.ArenaSize.Y*.5;
+                const double Radius=FMath::Max(X,Y);
+                const FVector Climb=Layout.Ladders[0].Frame.GetLocation();
+                Target=FVector(0,0,180);
+                Eye=Target+FVector(-Radius*1.34,-Radius*.52,Radius*1.76);
+                if (Type==EERMapArchetype::Ramelle)
+                    Eye=Target+FVector(Radius*1.05,Radius*1.31,Radius*1.78);
+                if(GalleryIndex==1)
+                {
+                    Eye=Path[0]+FVector(0,0,60);
+                    Target=BridgeCenter+FVector(0,0,60);
+                }
+                else if(GalleryIndex==2)
+                {
+                    Eye=BridgeCenter+FVector(0,0,60);
+                    Target=Climb+FVector(0,0,180);
+                }
+                else if(GalleryIndex==3 || GalleryIndex==5)
+                {
+                    if(Type==EERMapArchetype::Ramelle)
+                    {
+                        const auto* Flight=Layout.Ladders.FindByPredicate([](const auto& Entry)
+                            {return Entry.Frame.GetLocation().Z==960;});
+                        if(!Flight){FPlatformMisc::RequestExitWithStatus(false,1);return;}
+                        const FVector Top=Flight->Frame.GetLocation();
+                        Target=Top+FVector(0,145,108);
+                        Eye=Target+FVector(1370,1120,485);
+                        if(GalleryIndex==5)
+                        {
+                            Eye=Top+FVector(165,175,485);
+                            Target=FVector(0,0,320);
+                        }
+                    }
+                    else
+                    {
+                        const auto& Roof=*Algo::MaxElementBy(Layout.RooftopRoutes,[](const auto& Points)
+                            {return FVector::DistSquared(Points[0],Points.Last());});
+                        Eye=Roof[0]+FVector(0,0,76);
+                        Target=Roof.Last();
+                    }
+                }
+                else if(GalleryIndex==4)
+                {
+                    Eye=Target+FVector(-1,0,FMath::Max(Y+1540.,(X+1140)*2.12));
+                }
+            }
+            else
+            {
+                const auto& Canal=Layout.CrossingRoutes[0];
+                Target=GalleryIndex==2 ? Canal[0]+Layout.WaterFrame.RotateVector({-500,0,33}):BridgeCenter+FVector(0,0,60);
+                Eye=GalleryIndex==0 ? FVector(-X*.72,-Layout.ArenaSize.Y*.42,X*.86):
+                    GalleryIndex==1 ? Path[0]+Layout.WaterFrame.RotateVector({-180,-180,66}):FMath::Lerp(Canal[0],Canal[1],.27)+Layout.WaterFrame.RotateVector({0,100,58});
             }
             auto* Camera=GetWorld()->SpawnActor<ACameraActor>(Eye,(Target-Eye).Rotation());
             PC->SetViewTarget(Camera);Phase=10;OutdoorStage=Elapsed;
         }
         else if(Phase==10 && Elapsed-OutdoorStage>3)
         {
-            const TCHAR* Views[]={TEXT("Overview"),Urban ? TEXT("Entrance"):TEXT("Bridge"),Urban ? TEXT("Hatch"):TEXT("Canal")};
+            const TCHAR* Views[]={TEXT("Overview"),Urban ? TEXT("Entrance"):TEXT("Bridge"),Urban ? TEXT("Hatch"):TEXT("Canal"),TEXT("High"),TEXT("Plan"),TEXT("Belfry")};
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/%s-%s.png"),*Name,Views[GalleryIndex]),false,false);
             Phase=11;OutdoorStage=Elapsed;
         }
         else if(Phase==11 && Elapsed-OutdoorStage>2)
         {
-            if(++GalleryIndex==3)FPlatformMisc::RequestExitWithStatus(false,0);
+            const int32 Views=Type==EERMapArchetype::Ramelle ? 6 : Urban ? 5 : 3;
+            if(++GalleryIndex==Views)FPlatformMisc::RequestExitWithStatus(false,0);
             else Phase=0;
         }
         return;

@@ -1,17 +1,17 @@
 # City
 
-**Code:** `ERUrbanDistricts.cpp` (`FUrbanPlan::City`), `ERMapSizing.cpp`, `setup_city.py`.
+**Code** — `ERUrbanDistricts.cpp` (`FUrbanPlan::City`), `ERMapSizing.cpp`, `setup_city.py`.
 
-An asphalt boulevard separates two staggered rows of shops and loading halls. Walk the
-footpaths, cut through the blocks or cross the broken centre line at the zebra crossing.
-The shop awnings project over the pavement. Jump up the timber loads to get onto a
-trailer. Each block has four ground doors and an inside ladder. Shops look down on
-the street through upper windows and halls open onto parapeted terraces.
+The shop fronts and balconies line one side of the main avenue. Across the street
+loading halls have ladders through roof hatches. Their parapets open onto metal
+bridges that carry a continuous walk above the pavement. Jump up the timber loads
+to reach the parked trucks. Follow the side street into the recessed eastern garage.
 
-The seed sets the shop side, setbacks, block depths and start offset. Longer plans add
-cross streets and wider plans add a second row of back rooms.
+The seed sets the width and position of the T junction and the depth and setback of
+each shop. Longer streets gain cross lanes and wider ones gain back rooms.
 
 ## Verify
 
-Run `python3 scripts/test-urban-districts.py --templates City`. Add `--network` to check
-the through-route, window damage, regeneration and early and late local clients.
+Run `python3 scripts/test-urban-districts.py --templates City`. The pawn walks the
+length of the warehouse roofs. Add `--network` for window damage and regeneration
+with initial and late local clients or `--render` for the five views.

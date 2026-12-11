@@ -1206,9 +1206,11 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
             {
                 TestTrue(TEXT("urban starts are screened in both channels"),
                     ERPlayability::InitialSpawnsOccludedInWorld(World,Map->GetActorTransform(),L));
-                TestTrue(TEXT("paired furnished buildings with hatches and two base exits"),
+                TestTrue(TEXT("furnished buildings with hatches and two base exits"),
                     L.Interiors.Num()>=4 && L.InteriorPieces>0 && L.GroundLadderStart>=2 &&
                     L.SpawnExitRoutes.Num()==4 && L.RoomAccessRoutes.Num()>=6 && !L.RooftopRoutes.IsEmpty());
+                TestTrue(TEXT("recessed streets with measured net area"),L.InaccessibleGround.Num()>=4 &&
+                    ERProcedural::PlayableAreaM2(L)<.94*L.ArenaSize.X*L.ArenaSize.Y/10000);
                 Paths.Append(L.SpawnExitRoutes);
                 if(!L.RoomAccessRoutes.IsEmpty())
                     WalkPath(L.RoomAccessRoutes[0],TEXT("walk through both doors of the first building"));
@@ -1218,8 +1220,11 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 {
                     TestTrue(TEXT("two bridges and a submerged lower route"),L.StairRoutes.Num()==4 &&
                         L.UnderpassRoute.Num()==3 && Map->WaterDepthAt({0,0,-48})>20);
-                    TestTrue(TEXT("a second climb reaches each tower roof"),
-                        L.Ladders.FilterByPredicate([](const auto& Entry){return Entry.Frame.GetLocation().Z==320;}).Num()==2);
+                    for(int32 Level=1;Level<=3;++Level)
+                        TestEqual(TEXT("one continuous church climb up to the bell chamber"),
+                            L.Ladders.FilterByPredicate([Level](const auto& Entry){return Entry.Frame.GetLocation().Z==Level*320;}).Num(),1);
+                    for(const auto& Run:L.RooftopRoutes)
+                        if(Run[0].Z>=740)WalkPath(Run,TEXT("walk the church landing to the next ladder or viewing bay"));
                 }
                 if(Id==TEXT("Turnpike"))
                     TestTrue(TEXT("freight steps and two fire escapes reach the viaduct"),
@@ -1230,7 +1235,18 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                         L.Interiors.ContainsByPredicate([](const auto& Room){return Room.Kind==EERInteriorKind::Shop;}));
                 if(Id==TEXT("City"))
                     TestTrue(TEXT("side buildings flank the length of the boulevard"),
-                        L.ArenaSize.Y>L.ArenaSize.X*1.7 && L.GroundLadderStart>=4);
+                        L.ArenaSize.Y>L.ArenaSize.X*1.25 && L.GroundLadderStart>=4);
+                if(Id!=TEXT("Ramelle"))
+                {
+                    double Furthest=0;
+                    for(const auto& Run:L.RooftopRoutes)
+                    {
+                        const double Distance=FVector::Dist2D(Run[0],Run.Last());
+                        Furthest=FMath::Max(Furthest,Distance);
+                        if(Distance>900)WalkPath(Run,TEXT("follow the upper route across multiple lots"));
+                    }
+                    TestTrue(TEXT("long continuous high route"),Furthest>L.ArenaSize.Y*(Id==TEXT("Turnpike") ? .3 : .5));
+                }
             }
             if(Id==TEXT("Twbb"))
             {

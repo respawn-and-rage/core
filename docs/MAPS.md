@@ -38,8 +38,8 @@ fight from. Fill is not a goal.
 - **Mixed fighting distances.** Long lines are broken by tall pieces; low pieces give cover to
   crouch behind and shoot over. No route crosses open ground without a way to cover.
 - **Comparable time to contact.** Size follows the walk between bases, not the floor area alone.
-- **Substantial, not perfect, symmetry.** Structure, routes and starts are paired. Furniture may
-  differ between mates, within the same room type and budget.
+- **Symmetry.** Pair structures and routes unless a district has a distinct street outline
+  or a single landmark. Opposing starts always stay paired and screened.
 - **Earned vantage.** A strong position is reached by a way that has to be found: a ladder
   inside a house, a hatch, a firing step behind a wall, an entrance that opens only when its
   boards are broken. Never a tower in plain sight with its ladder facing the fight.
@@ -63,10 +63,10 @@ geometry. Source maps, scripts and textures stay outside the project.
 | [Ruins](maps/ruins.md) | Aztec, Ancient, Anubis | Winding passages around four to eight enclosed ruins, recessed flanks and one or two raised bridges above a walkable canal. |
 | [Wall](maps/wall.md) | The Wall, The Wall 2 | Slotted central wall, separate flank corridors and destructible brick towers. |
 | [Twbb](maps/twbb.md) | Supplied industrial arena references | Covered L-shaped galleries, graded flanks with undercroft links, and a raised central terrace. |
-| [City](maps/city.md) | ut4_city | Long avenue, staggered shop fronts, crosswalks, climbable freight and upper windows. |
-| [Little Town](maps/little-town.md) | ut_little_town | Compact market, gardens, shops with awnings, hatches and furnished houses. |
-| [Ramelle](maps/ramelle.md) | su_ramelle_a5 | River, bridges, covered channel, ladder towers and low riverside rooftops. |
-| [Turnpike](maps/turnpike.md) | ut4_turnpike_z | Station, viaduct, offices, fire escapes and raised freight docks. |
+| [City](maps/city.md) | ut4_city | T junction, recessed loading yard, staggered shop fronts, trucks and linked warehouse roofs. |
+| [Little Town](maps/little-town.md) | ut_little_town | Covered market, gardens, pitched houses and linked terraces above the stalls. |
+| [Ramelle](maps/ramelle.md) | su_ramelle_a5 | Winding village, a single climbable belfry, river, bridges and quayside terraces. |
+| [Turnpike](maps/turnpike.md) | ut4_turnpike_z | Offset factory wings, station, railway, upper office galleries and raised freight docks. |
 | Rocky | Lunacy | Circular rock field divided by a climbable crest, two tunnels and small lunar outposts. |
 
 ## Shared rules
@@ -74,9 +74,11 @@ geometry. Source maps, scripts and textures stay outside the project.
 - `ERProcedural::Build` is deterministic from the replicated seed and validates before
   committing; invalid layouts are rejected atomically. Each peer repeats the same bounded
   attempts (16, or 1024 for alleys), and the attempt index enters the digest.
-- **Paired symmetry:** sample one half, then apply the recipe’s half-turn or reflection
+- **Paired symmetry.** City, Little Town, Ramelle and Turnpike use asymmetric street plans
+  with paired starts. Their builders declare each unique building and route explicitly.
+  For paired layouts, sample one half, then apply the recipe’s half-turn or reflection
   across Y=0 to geometry, spawns and collision. `EERTemplateSymmetry::Mirror` is available
-  to every template. Specialized generators fold their canonical construction at the axis,
+  to builders that support reflection. Specialized generators fold their canonical construction at the axis,
   reflecting cell grids with positive unit scale and reversing skin winding and openings.
   Oblique cell seams are rejected atomically; imported members stay whole and are
   paired by reflection without being resized. Teams never
@@ -225,7 +227,8 @@ Upper floors, roofs and
 lower passages do not count. Central Building counts
 the circular or elliptical footprint (`PlayableAreaM2`). Its [three small-team families](maps/central-building.md) set explicit budgets for 3v3 and 4v4. Ruins measures its floor strips around closed courtyards and perimeter recesses. Town subtracts
 the exact union of inaccessible central wings and polygonal perimeter recesses from its envelope.
-Twbb measures its chamfered floor strips from court to court.
+Twbb measures its chamfered floor strips from court to court. City, Little Town, Ramelle and
+Turnpike sum the projected areas between street fronts, excluding the recessed lots.
 Rocky subtracts solid ridge outcrops, spawn screens and tall rock cover from its circular footprint.
 No saturation at 8.
 
@@ -265,7 +268,7 @@ geometry, physics, calibration or damage, and their identity enters the digest.
 | [Town](maps/town.md) | Town | urban street loop, ground-floor through-shops, closed upper storeys | asphalt or pavers |
 | [Ruins](maps/ruins.md) | Ruins | stepped masonry, weathered blockwork, timber bridges and mossy canal stones | grass or forest litter |
 | [City](maps/city.md) | City | painted brick, poured concrete and tinted glass | road asphalt |
-| [Little Town](maps/little-town.md) | LittleTown | stone shops, clean brick and timber | herringbone paving |
+| [Little Town](maps/little-town.md) | LittleTown | white plaster, brick roofs and timber | herringbone paving |
 | [Ramelle](maps/ramelle.md) | Ramelle | rough brick, old stone and weathered planks | gravel |
 | [Turnpike](maps/turnpike.md) | Turnpike | blockwork, concrete and ribbed metal | asphalt |
 | [Rocky](maps/rocky.md) | Rocky | offset stone ridges, rock outcrops and matte metal outposts | exposed bedrock |

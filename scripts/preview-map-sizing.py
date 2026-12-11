@@ -26,10 +26,10 @@ NOTES = {'CentralBuilding': 'Edificio centrale: 1 piano + tetto', 'MiddleEastern
          'Rocky': 'Creste, cenge e conca centrale', 'Ruins': 'Corti del tempio, ponti e canale',
          'Wall': 'Muro 7,2 m · corridoi e passerella della torre a +4,2 m',
          'Twbb': 'Gallerie a L · fianchi in quota · sottopasso a gomito',
-         'City': 'Viale · attraversamenti · isolati con terrazze',
-         'LittleTown': 'Mercato · case con botole · cortili',
-         'Ramelle': 'Due ponti · canale attraversabile · torri',
-         'Turnpike': 'Stazione · uffici · banchine e sopraelevata'}
+         'City': 'Incrocio a T · tetti dei magazzini',
+         'LittleTown': 'Mercato coperto · terrazze comunicanti',
+         'Ramelle': 'Campanile · guado · ponti e passerelle',
+         'Turnpike': 'Stazione · gallerie sopraelevate · banchine'}
 DISTRICTS = {'City', 'LittleTown', 'Ramelle', 'Turnpike'}
 BACKGROUND = '#f7f6f1'
 PALETTE = ['#c1b5a3', '#aa8070', '#929b9d', '#ad9065', '#b9aa84', '#717c88', '#b6d8d7']
@@ -217,6 +217,11 @@ def card(d, plan, x, y, w, h, scale):
     if ident=='CentralBuilding' and plan.get('circular') and not plan.get('central_hill') and plan['hill_height_m']>0:
         hx,hy=p(plan['hill_center'])
         d.text(hx,hy-10,f'COLLINA +{plan["hill_height_m"]:.1f} m',12,color='#72894f',bold=True,center=True)
+    # These cut-outs are outside the street. Clip the grid before drawing
+    # the facades so the projecting and recessed blocks remain visible.
+    if ident in DISTRICTS:
+        for footprint in plan.get('inaccessible_ground', []):
+            d.polygon([p(v) for v in footprint], BACKGROUND, BACKGROUND, 1.5)
     for deck in plan.get('upper_decks',[]):
         d.polygon([p(v) for v in deck['outline']],'#d8e6eb','#7598aa',1)
     # Ground constructions first; upper footprints use a lighter outline.
@@ -243,7 +248,7 @@ def card(d, plan, x, y, w, h, scale):
             d.line(poly+[poly[0]],'#343c46',.85)
         elif ident == 'Twbb':
             d.polygon(poly, BACKGROUND)
-        elif not rocky:
+        elif not rocky and ident not in DISTRICTS:
             d.polygon(poly, '#171c20', '#171c20', .8)
     if 'cloister_bounds' in plan:
         (x0,y0,_),(x1,y1,_)=plan['cloister_bounds']
@@ -358,6 +363,15 @@ def card(d, plan, x, y, w, h, scale):
         d.text(x+24,y+h-102,f'Pavimento utile {floor:,.0f} m² · {floor/(tw*th)*100:.0f}% della pianta'.replace(',',' '),15,color='#53636b')
     d.text(x+24,y+h-78,f'Obiettivo {plan["target_area_m2"]:g} m² ±10% · scarto {(area/plan["target_area_m2"]-1)*100:+.1f}%',15,color='#53636b')
     note=NOTES[ident] if n<=2 or ident in DISTRICTS else 'Vincoli e topologia adattati alla squadra'
+    if ident in DISTRICTS:
+        upper = [r['points'] for r in plan['routes'] if r['kind']=='upper' and r['points']]
+        if upper and ident=='Ramelle':
+            # Route coordinates are one metre above the standing surface.
+            height = max(point[2] for path in upper for point in path) - 1
+            note += f' · cella campanaria a +{height:.1f} m'.replace('.', ',')
+        elif upper:
+            distance = max(sum(math.dist(a, b) for a,b in zip(path, path[1:])) for path in upper)
+            note += f' · percorso in quota di {distance:.1f} m'.replace('.', ',')
     if plan.get('town_family'):
         note='Mercato e botteghe · galleria centrale coperta' if plan['town_family']=='Chinatown' else 'Banana e appartamenti · strada centrale scoperta'
     if ident=='Rocky' and terrain:
@@ -1191,7 +1205,16 @@ def render(plans, output):
         width=1860//columns
         card(d,plan,(i%columns)*width,122+(i//columns)*655,width,635,scale)
     d.text(32,legend,'COME LEGGERE LE PIANTE',21,bold=True)
-    for j,(label,color) in enumerate([('Blu / arancio: possibili punti di spawn','#496876'),('Verde: percorsi principali e passaggi','#6d9462'),('Tratteggio viola: sottopasso','#8a6aa0'),('Tratteggio azzurro: percorsi sui tetti','#4b8c8c'),('Contorni chiari: strutture sopraelevate','#8c9ca7'),('Nero: aree inaccessibili escluse dai m²','#171c20')]):
+    if districts:
+        legend_items = [('Partenze delle squadre in blu e arancio','#496876'),
+                        ('Percorsi a terra in verde','#577849'),
+                        ('Passaggio sotto i ponti in viola tratteggiato','#765292'),
+                        ('Percorsi in quota in azzurro','#186d84'),
+                        ('Contorni chiari per i piani superiori','#617984'),
+                        ('Superficie netta al piano stradale','#243440')]
+    else:
+        legend_items = [('Blu / arancio: possibili punti di spawn','#496876'),('Verde: percorsi principali e passaggi','#6d9462'),('Tratteggio viola: sottopasso','#8a6aa0'),('Tratteggio azzurro: percorsi sui tetti','#4b8c8c'),('Contorni chiari: strutture sopraelevate','#8c9ca7'),('Nero: aree inaccessibili escluse dai m²','#171c20')]
+    for j,(label,color) in enumerate(legend_items):
         d.text(32+(j%2)*930,legend+40+(j//2)*36,label,17,color=color)
     if districts:
         d.text(32,legend+170,'Rombi viola per le scale a pioli, linee arancioni per le gradinate. Piante tecniche, tetti omessi.',18)
