@@ -52,6 +52,10 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
         T.SizingArena={Width,FMath::Max(5000.,FMath::GridSnap(Gross*10000/Width,50.))};
     }
         break;
+    case EERMapArchetype::City: Envelope(2.05f,3200,6000);break;
+    case EERMapArchetype::LittleTown: Envelope(1.13f,4000,4600);break;
+    case EERMapArchetype::Ramelle: Envelope(1.45f,3600,5300);break;
+    case EERMapArchetype::Turnpike: Envelope(1.25f,3900,4800);break;
     case EERMapArchetype::Twbb:
     {
         // Allow for the chamfered ends and the narrower span between courts.

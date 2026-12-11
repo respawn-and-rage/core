@@ -335,6 +335,10 @@ void AERGameMode::BeginPlay()
     if (GetWorld()->GetMapName().Contains(TEXT("L_FireTraining")) && FParse::Param(FCommandLine::Get(),TEXT("ERFireTrainingProbe"))) GetWorld()->SpawnActor<AERFireTrainingProbe>();
     if (GetWorld()->GetMapName().Contains(TEXT("L_Village")) && FParse::Param(FCommandLine::Get(),TEXT("ERVillageProbe"))) GetWorld()->SpawnActor<AERVillageProbe>();
     if (GetWorld()->GetMapName().Contains(TEXT("L_Town")) && FParse::Param(FCommandLine::Get(),TEXT("ERTownProbe"))) GetWorld()->SpawnActor<AERMapTemplateProbe>();
+    for (const TCHAR* District : {TEXT("City"), TEXT("LittleTown"), TEXT("Ramelle"), TEXT("Turnpike")})
+        if (GetWorld()->GetMapName().EndsWith(FString(TEXT("L_")) + District) &&
+            FParse::Param(FCommandLine::Get(), *FString::Printf(TEXT("ER%sProbe"), District)))
+            GetWorld()->SpawnActor<AERMapTemplateProbe>();
     if (GetWorld()->GetMapName().Contains(TEXT("L_Ruins")) && FParse::Param(FCommandLine::Get(),TEXT("ERRuinsProbe"))) GetWorld()->SpawnActor<AERMapTemplateProbe>();
     if (GetWorld()->GetMapName().Contains(TEXT("L_Rocky")) && FParse::Param(FCommandLine::Get(),TEXT("ERRockyProbe"))) GetWorld()->SpawnActor<AERMapTemplateProbe>();
     if (GetNetMode() == NM_Standalone && GetWorld()->GetMapName().Contains(TEXT("L_DestructionLab")) && FParse::Param(FCommandLine::Get(), TEXT("ERCellLabProbe"))) GetWorld()->SpawnActor<AERCellLabProbe>();

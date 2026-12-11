@@ -14,7 +14,6 @@ bool FERInteriorsTest::RunTest(const FString&)
     for(const FString& Template:ERMapTestTemplates())
     {
         const TCHAR* Id=*Template;
-        const bool Declares=FString(Id)==TEXT("Town") || FString(Id)==TEXT("CentralBuilding");
         const bool Slow=FString(Id)==TEXT("MiddleEasternAlleys");
         auto* T=LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id));
         if(!TestNotNull(Id,T))return false;
@@ -128,7 +127,7 @@ bool FERInteriorsTest::RunTest(const FString&)
                 TestTrue(*(Case+TEXT(": furnishing is deterministic")),Same);
             }
         }
-        if(Declares)
+        if(Template==TEXT("Town") || Template==TEXT("CentralBuilding") || IsUrbanDistrict(T->Archetype))
         {
             TestTrue(*FString::Printf(TEXT("%s furnishes nearly every layout (%d of %d)"),Id,Furnished,Layouts),Furnished*10>=Layouts*9);
             TestTrue(*FString::Printf(TEXT("%s draws several room programs (%d)"),Id,Programs.Num()),Programs.Num()>=3);

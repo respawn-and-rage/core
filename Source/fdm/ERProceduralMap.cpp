@@ -132,6 +132,7 @@ static bool BuildLevel(const FERProceduralConfig& C, const FERBlockRoomConfig& B
 }
 bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
+    if(C.TemplateAsset && IsUrbanDistrict(C.TemplateAsset->Archetype)) return BuildUrbanDistrict(C,Out,Cells);
     if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Twbb) return BuildTwbb(C,Out,Cells);
     if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Wall) return BuildWall(C,Out,Cells);
     if(C.TemplateAsset && C.TemplateAsset->Symmetry==EERTemplateSymmetry::Mirror &&
@@ -843,6 +844,10 @@ void AERProceduralMap::ConfigureTemplateFloors()
     case EERMapArchetype::Village:
     case EERMapArchetype::UrbanTown:
     case EERMapArchetype::Wall:
+    case EERMapArchetype::City:
+    case EERMapArchetype::LittleTown:
+    case EERMapArchetype::Ramelle:
+    case EERMapArchetype::Turnpike:
     case EERMapArchetype::Twbb:
     case EERMapArchetype::Ruins:
     case EERMapArchetype::Rocky:
@@ -952,7 +957,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
         if(OutdoorSky && Template->Archetype==EERMapArchetype::Village &&
             Piece.VisualOnly && Piece.Mesh==Template->Village.SkyDomeMesh)continue;
         if(Template->Archetype==EERMapArchetype::Village && Piece.VisualOnly && GetNetMode()==NM_DedicatedServer)continue;
-        if(Piece.Roof && !bCeilings && !FireTraining && Template->Archetype!=EERMapArchetype::UrbanTown && Template->Archetype!=EERMapArchetype::Wall && Template->Archetype!=EERMapArchetype::Twbb)continue;
+        if(Piece.Roof && !bCeilings && !FireTraining && Template->Archetype!=EERMapArchetype::UrbanTown && Template->Archetype!=EERMapArchetype::Wall && Template->Archetype!=EERMapArchetype::Twbb && !IsUrbanDistrict(Template->Archetype))continue;
         if(Piece.CollisionOnly){(Piece.PawnBarrier ? FenceCollision:FixedCollision)->AddInstance(Piece.Transform);continue;}
         if(Piece.PawnBarrier)
         {
@@ -1071,7 +1076,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
         auto* Ladder=GetWorld()->SpawnActor<AERLadder>(AERLadder::StaticClass(),Desc.Frame*GetActorTransform(),Params);
         if(Ladder){Ladder->Height=Desc.Height;Ladder->DeckHeight=Desc.DeckHeight;LadderActors.Add(Ladder);}
     }
-    if(HasAuthority() && Layout.Routes.Num()>1 && (Template->Archetype==EERMapArchetype::CentralBuilding || Template->Archetype==EERMapArchetype::MiddleEasternAlleys || Template->Archetype==EERMapArchetype::FireTraining || Template->Archetype==EERMapArchetype::Village || Template->Archetype==EERMapArchetype::UrbanTown || Template->Archetype==EERMapArchetype::Rocky || Template->Archetype==EERMapArchetype::Ruins || Template->Archetype==EERMapArchetype::Wall || Template->Archetype==EERMapArchetype::Twbb))
+    if(HasAuthority() && Layout.Routes.Num()>1 && (Template->Archetype==EERMapArchetype::CentralBuilding || Template->Archetype==EERMapArchetype::MiddleEasternAlleys || Template->Archetype==EERMapArchetype::FireTraining || Template->Archetype==EERMapArchetype::Village || Template->Archetype==EERMapArchetype::UrbanTown || Template->Archetype==EERMapArchetype::Rocky || Template->Archetype==EERMapArchetype::Ruins || Template->Archetype==EERMapArchetype::Wall || Template->Archetype==EERMapArchetype::Twbb || IsUrbanDistrict(Template->Archetype)))
     {
         // Crossing rules have different route lengths. Never leave saved
         // placeholder points at the origin or feed bots obsolete waypoints.
@@ -1187,7 +1192,7 @@ uint32 AERProceduralMap::GetTemplateGeometryDigest() const
         for(const auto& Ladder:Layout.Ladders){MixVector(Ladder.Frame.GetLocation());MixVector(Ladder.Frame.GetRotation().GetForwardVector());MixVector(FVector(Ladder.Height,Ladder.DeckHeight,0));}
         for(const auto* Paths:{&Layout.RoomAccessRoutes,&Layout.StairRoutes,&Layout.CrossingRoutes})for(const auto& Route:*Paths)for(const auto& P:Route)MixVector(P);
     }
-    if(Layout.CircularArena)
+    if(Layout.CircularArena || IsUrbanDistrict(Template->Archetype))
     {
         for(const auto& Pad:Layout.TerrainPads){MixVector(Pad.Min);MixVector(Pad.Max);}
         for(const auto& Ladder:Layout.Ladders)

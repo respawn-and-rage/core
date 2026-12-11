@@ -341,6 +341,9 @@ namespace ERProcedural
     // bend every walk, so they shrink until bases sit a comparable walk apart, not a comparable area.
     inline float AreaDensity(EERMapArchetype Archetype)
     {
+        if(Archetype==EERMapArchetype::LittleTown)return .55f;
+        if(Archetype==EERMapArchetype::City || Archetype==EERMapArchetype::Turnpike)return .65f;
+        if(Archetype==EERMapArchetype::Ramelle)return .7f;
         if(Archetype==EERMapArchetype::Wall)return .5f;
         if(Archetype==EERMapArchetype::Twbb)return .65f;
         if(Archetype==EERMapArchetype::MiddleEasternAlleys)return .65f;
@@ -408,6 +411,7 @@ namespace ERProcedural
     bool BuildVillage(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildUrbanTown(const FERProceduralConfig& Config,const FERBlockRoomConfig& Blocks,FERProceduralLayout& Out,const FERCellSettings& Cells);
     constexpr double RockyTunnelMouth=570;
+    bool BuildUrbanDistrict(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildTwbb(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildWall(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);
     bool BuildRuins(const FERProceduralConfig& Config,FERProceduralLayout& Out,const FERCellSettings& Cells);

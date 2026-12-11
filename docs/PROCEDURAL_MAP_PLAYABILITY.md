@@ -75,6 +75,7 @@ scoring applies; the rule does not make cover indestructible.
 | Central Building | `routes` | Patrol, crossing, stairs | `not_evaluated`: open yard |
 | Village | `routes` | Reserved exits, passages, bypasses, stairs | `not_evaluated`: open field |
 | Town | `routes` | Street ring, shops, galleries, both spawn bypasses | `not_evaluated`: free movement beside the recorded streets |
+| City, Little Town, Ramelle, Turnpike | `routes` | Screened starts, through-rooms, streets, stairs, ladders and roofs | `not_evaluated` because players can leave the recorded routes on open ground |
 
 Routes that cross are cut at the crossing. Loose ends and starts join nearby routes when a standing
 pawn fits against known solids. Those joins are unconfirmed until swept, and a join may never cross

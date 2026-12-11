@@ -99,9 +99,16 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
             L.FeatureNames.Contains(TEXT("RockGully")) ? TEXT("Gola a S"):TEXT("Cresta alta");
         O->SetStringField(TEXT("rocky_landform"),Landform);
     }
-    if(Id==TEXT("Ruins"))
+    const bool Urban=IsUrbanDistrict(C.TemplateAsset->Archetype);
+    if(Urban)
     {
-        O->SetStringField(TEXT("ruins_family"),L.FeatureNames.Contains(TEXT("TwinCauseway")) ? TEXT("Corte dei due ponti"):TEXT("Ponte del tempio"));
+        TArray<FVector> Access;
+        for(const auto& Ladder:L.Ladders)Access.Add(Ladder.Frame.GetLocation());
+        O->SetField(TEXT("roof_ladders"),Points(Access));
+    }
+    if(Id==TEXT("Ruins") || Id==TEXT("Ramelle"))
+    {
+        if(Id==TEXT("Ruins"))O->SetStringField(TEXT("ruins_family"),L.FeatureNames.Contains(TEXT("TwinCauseway")) ? TEXT("Corte dei due ponti"):TEXT("Ponte del tempio"));
         TArray<TSharedPtr<FJsonValue>> Canal;
         for(const auto& B:L.PoolWater)
             Canal.Add(Points({L.WaterFrame.RotateVector(B.Min),L.WaterFrame.RotateVector({B.Max.X,B.Min.Y,B.Min.Z}),
@@ -302,7 +309,7 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
             P.Transform.GetScale3D()*50,uint8(P.Material),Canopy);
     }
     TArray<TSharedPtr<FJsonValue>> UpperDecks;
-    if(Id==TEXT("FireTraining") || Id==TEXT("Twbb"))for(const auto& Deck:L.ElevatedDecks)
+    if(Urban || Id==TEXT("FireTraining") || Id==TEXT("Twbb"))for(const auto& Deck:L.ElevatedDecks)
     {
         auto D=MakeShared<FJsonObject>();D->SetNumberField(TEXT("height_m"),Deck.Max.Z/100);
         D->SetField(TEXT("outline"),Points({{Deck.Min.X,Deck.Min.Y,Deck.Max.Z},{Deck.Max.X,Deck.Min.Y,Deck.Max.Z},{Deck.Max.X,Deck.Max.Y,Deck.Max.Z},{Deck.Min.X,Deck.Max.Y,Deck.Max.Z}}));UpperDecks.Add(MakeShared<FJsonValueObject>(D));
@@ -329,8 +336,8 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
     O->SetNumberField(TEXT("gross_area_m2"),L.ArenaSize.X*L.ArenaSize.Y*(L.CircularArena ? PI*.25:1.)/10000.);
     auto Paths=[&](const TArray<TArray<FVector>>& Set,const TCHAR* Kind)
     {for(const auto& Path:Set)if(Path.Num()>1){auto R=MakeShared<FJsonObject>();R->SetStringField(TEXT("kind"),Kind);R->SetField(TEXT("points"),Points(Path));Routes.Add(MakeShared<FJsonValueObject>(R));}};
-    if(Id==TEXT("Ruins") || Id==TEXT("Town") || Id==TEXT("Rocky") || Id==TEXT("Wall") || Id==TEXT("Twbb") || L.FeatureNames.Contains(TEXT("FlankThroughHouse")) || L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery")))Paths(L.RoomAccessRoutes,TEXT("passage"));
-    if(Id==TEXT("Twbb"))
+    if(Urban || Id==TEXT("Ruins") || Id==TEXT("Town") || Id==TEXT("Rocky") || Id==TEXT("Wall") || Id==TEXT("Twbb") || L.FeatureNames.Contains(TEXT("FlankThroughHouse")) || L.FeatureNames.Contains(TEXT("VillaSpiralPatio")) || L.FeatureNames.Contains(TEXT("VillaTwinGallery")))Paths(L.RoomAccessRoutes,TEXT("passage"));
+    if(Urban || Id==TEXT("Twbb"))
     {
         Paths(L.GroundRoutes,TEXT("flank"));
         Paths(L.SpawnExitRoutes,TEXT("passage"));
@@ -1170,6 +1177,61 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 }
             }
             TArray<TArray<FVector>> Paths=L.CrossingRoutes;Paths.Append(L.RoomAccessRoutes);Paths.Append(L.VillagePassages);Paths.Append(L.VillageSideBypasses);Paths.Append(L.VillageWaterCrossings);
+            const auto WalkPath=[&](const TArray<FVector>& Route,const TCHAR* Label)
+            {
+                if(Route.Num()<2)return;
+                auto* Walker=World->SpawnActor<AERCharacter>(Route[0],(Route[1]-Route[0]).Rotation());
+                if(!TestNotNull(TEXT("standing pawn at the start of the route"),Walker))return;
+                auto* Movement=CastChecked<UERMovement>(Walker->GetCharacterMovement());
+                Movement->bRunPhysicsWithNoController=true;
+                Movement->SetMovementMode(MOVE_Walking);
+                for(int32 Index=1;Index<Route.Num();++Index)
+                {
+                    const FVector Start=Walker->GetActorLocation(),Finish=Route[Index];
+                    const FVector Forward=(Finish-Start).GetSafeNormal2D();
+                    Movement->StopMovementImmediately();
+                    Walker->SetActorRotation(Forward.Rotation());
+                    const double NominalSeconds=FVector::Dist2D(Start,Finish)/FMath::Max(90.f,Movement->GetMaxSpeed());
+                    const int32 Ticks=FMath::CeilToInt32((NominalSeconds*2+3.)*60);
+                    for(int32 Tick=0;Tick<Ticks && FVector::DotProduct(Walker->GetActorLocation()-Finish,Forward)<0;++Tick)
+                        Movement->MoveAutonomous(0,1.f/60,0,Forward*Movement->GetMaxAcceleration());
+                    const FVector Actual=Walker->GetActorLocation();
+                    if(!TestTrue(FString::Printf(TEXT("%s (from %s to %s, ended at %s)"),Label,
+                        *Start.ToString(),*Finish.ToString(),*Actual.ToString()),FVector::Dist(Actual,Finish)<45))break;
+                }
+                Walker->Destroy();
+            };
+            const bool Urban=IsUrbanDistrict(T->Archetype);
+            if(Urban)
+            {
+                TestTrue(TEXT("urban starts are screened in both channels"),
+                    ERPlayability::InitialSpawnsOccludedInWorld(World,Map->GetActorTransform(),L));
+                TestTrue(TEXT("paired furnished buildings with hatches and two base exits"),
+                    L.Interiors.Num()>=4 && L.InteriorPieces>0 && L.GroundLadderStart>=2 &&
+                    L.SpawnExitRoutes.Num()==4 && L.RoomAccessRoutes.Num()>=6 && !L.RooftopRoutes.IsEmpty());
+                Paths.Append(L.SpawnExitRoutes);
+                if(!L.RoomAccessRoutes.IsEmpty())
+                    WalkPath(L.RoomAccessRoutes[0],TEXT("walk through both doors of the first building"));
+                for(const auto& Flight:L.StairRoutes)
+                    WalkPath({Flight[0],Flight.Last()},TEXT("walk up to the landing"));
+                if(Id==TEXT("Ramelle"))
+                {
+                    TestTrue(TEXT("two bridges and a submerged lower route"),L.StairRoutes.Num()==4 &&
+                        L.UnderpassRoute.Num()==3 && Map->WaterDepthAt({0,0,-48})>20);
+                    TestTrue(TEXT("a second climb reaches each tower roof"),
+                        L.Ladders.FilterByPredicate([](const auto& Entry){return Entry.Frame.GetLocation().Z==320;}).Num()==2);
+                }
+                if(Id==TEXT("Turnpike"))
+                    TestTrue(TEXT("freight steps and two fire escapes reach the viaduct"),
+                        L.StairRoutes.Num()>=4 && World->LineTraceTestByChannel({0,0,180},{0,0,330},ECC_Pawn,Q));
+                if(Id==TEXT("LittleTown"))
+                    TestTrue(TEXT("garden and shop share the market"),
+                        L.Interiors.ContainsByPredicate([](const auto& Room){return Room.Kind==EERInteriorKind::Court;}) &&
+                        L.Interiors.ContainsByPredicate([](const auto& Room){return Room.Kind==EERInteriorKind::Shop;}));
+                if(Id==TEXT("City"))
+                    TestTrue(TEXT("side buildings flank the length of the boulevard"),
+                        L.ArenaSize.Y>L.ArenaSize.X*1.7 && L.GroundLadderStart>=4);
+            }
             if(Id==TEXT("Twbb"))
             {
                 TestTrue(TEXT("Twbb's opposing starts stop visibility and projectile traces"),
@@ -1196,30 +1258,6 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                     }
                 }
                 TestTrue(TEXT("every ground route stays within the shaped floor"),Grounded);
-                const auto WalkPath=[&](const TArray<FVector>& Route,const TCHAR* Label)
-                {
-                    if(Route.Num()<2)return;
-                    auto* Walker=World->SpawnActor<AERCharacter>(Route[0],(Route[1]-Route[0]).Rotation());
-                    if(!TestNotNull(TEXT("standing pawn at the start of the Twbb route"),Walker))return;
-                    auto* Movement=CastChecked<UERMovement>(Walker->GetCharacterMovement());
-                    Movement->bRunPhysicsWithNoController=true;
-                    Movement->SetMovementMode(MOVE_Walking);
-                    for(int32 Index=1;Index<Route.Num();++Index)
-                    {
-                        const FVector Start=Walker->GetActorLocation(),Finish=Route[Index];
-                        const FVector Forward=(Finish-Start).GetSafeNormal2D();
-                        Movement->StopMovementImmediately();
-                        Walker->SetActorRotation(Forward.Rotation());
-                        const double NominalSeconds=FVector::Dist2D(Start,Finish)/FMath::Max(90.f,Movement->GetMaxSpeed());
-                        const int32 Ticks=FMath::CeilToInt32((NominalSeconds*2+3.)*60);
-                        for(int32 Tick=0;Tick<Ticks && FVector::DotProduct(Walker->GetActorLocation()-Finish,Forward)<0;++Tick)
-                            Movement->MoveAutonomous(0,1.f/60,0,Forward*Movement->GetMaxAcceleration());
-                        const FVector Actual=Walker->GetActorLocation();
-                        if(!TestTrue(FString::Printf(TEXT("%s (from %s to %s, ended at %s)"),Label,
-                            *Start.ToString(),*Finish.ToString(),*Actual.ToString()),FVector::Dist(Actual,Finish)<45))break;
-                    }
-                    Walker->Destroy();
-                };
                 int32 Ramps=0;
                 for(const auto& Path:L.RooftopRoutes)
                 {
@@ -1420,6 +1458,9 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                             }
                     }
                 }
+            }
+            if(Id==TEXT("Wall") || Urban)
+            {
                 int32 Ladders=0;
                 for(TActorIterator<AERLadder> It(World);It;++It)
                 {
@@ -1441,7 +1482,7 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                     TestFalse(TEXT("ladder landing has standing clearance"),World->OverlapBlockingTestByChannel(
                         Landing,FQuat::Identity,ECC_Pawn,Capsule,Q));
                     auto* Walker=World->SpawnActor<AERCharacter>(Foot,Inward.Rotation());
-                    if(!TestNotNull(TEXT("standing pawn at Wall ladder"),Walker))continue;
+                    if(!TestNotNull(TEXT("standing pawn at ladder"),Walker))continue;
                     auto* Movement=CastChecked<UERMovement>(Walker->GetCharacterMovement());
                     Movement->bRunPhysicsWithNoController=true;
                     Movement->SetMovementMode(MOVE_Walking);
@@ -1453,11 +1494,12 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                         if(Climbed && !Movement->IsTraversing() && FVector::Dist(Walker->GetActorLocation(),Landing)<35)break;
                     }
                     if(!Climbed || FVector::Dist(Walker->GetActorLocation(),Landing)>=35)AddError(FString::Printf(
-                        TEXT("Wall seed=%d ladder foot %s stops at %s before landing %s"),Seed,
+                        TEXT("%s seed=%d ladder foot %s stops at %s before landing %s"),*Id,Seed,
                         *Foot.ToString(),*Walker->GetActorLocation().ToString(),*Landing.ToString()));
                     Walker->Destroy();
                 }
-                TestEqual(TEXT("crest ladders, four flank ladders and two climbs per tower"),Ladders,12);
+                if(Urban)TestEqual(TEXT("all built ladders instantiated"),Ladders,L.Ladders.Num());
+                else TestEqual(TEXT("crest ladders, four flank ladders and two climbs per tower"),Ladders,12);
                 Paths.Append(L.GroundRoutes);
                 Paths.Append(L.RooftopRoutes);
                 Paths.Append(L.StairRoutes);
@@ -1521,13 +1563,27 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 const bool TwbbSlope=Id==TEXT("Twbb") && FMath::Abs(A.Z-B.Z)>1;
                 const bool WalkableFloor=Blocked && Hit.GetComponent() && (TwbbSlope ||
                     Hit.GetComponent()->GetFName()==TEXT("AlleyTerrain") || Hit.GetComponent()->GetFName()==TEXT("RidgeBedrock")) && Hit.ImpactNormal.Z>=.72;
-                if((Id==TEXT("Wall") && L.StairRoutes.Contains(Path)) ||
+                if(((Id==TEXT("Wall") || Urban) && L.StairRoutes.Contains(Path)) ||
                     (L.FeatureNames.Contains(TEXT("Alleys.Galleries")) && L.RoomAccessRoutes.Contains(Path) && Path.Num()>4))
                 {
                     TestTrue(FString::Printf(TEXT("Supported stair traversal %s to %s"),*A.ToString(),*B.ToString()),CanStep(A,B));
                     continue;
                 }
                 if(Blocked && !WalkableFloor)AddError(FString::Printf(TEXT("%s seed%d standing route %s -> %s component=%s normal=%s point=%s"),*Id,Seed,*A.ToString(),*B.ToString(),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactNormal.ToString(),*Hit.ImpactPoint.ToString()));
+            }
+            if(Urban)
+            {
+                const auto& Cells=Map->GetCellWorld();
+                TestEqual(TEXT("regeneration restores intact urban cells"),Cells.GetRemovedCount(),int64(0));
+                const int32 Pane=Cells.GetPanels().IndexOfByPredicate([](const auto& Panel){return Panel.Material==EERBlockMaterial::Glass;});
+                if(TestTrue(TEXT("breakable upper window"),Pane!=INDEX_NONE))
+                {
+                    const FERCellId Cell{Pane,0,0,0};
+                    TMap<FERCellId,float> Damage;
+                    Damage.Add(Cell,Cells.GetHealth(Cell)+1);
+                    Map->ApplyCellBatch(Damage);
+                    TestFalse(TEXT("window cell removed"),Cells.IsAlive(Cell));
+                }
             }
             if(Id==TEXT("Wall"))
             {

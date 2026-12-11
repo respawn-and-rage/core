@@ -200,7 +200,9 @@ bool EROutdoorBackdrop::IsOutdoorMap(const UWorld& World)
 
 bool EROutdoorBackdrop::IsOutdoorMap(const FString& Name)
 {
-    return Name.EndsWith(TEXT("L_Village")) || Name.EndsWith(TEXT("L_Depot")) ||
+    return Name.EndsWith(TEXT("L_City")) || Name.EndsWith(TEXT("L_LittleTown")) ||
+        Name.EndsWith(TEXT("L_Ramelle")) || Name.EndsWith(TEXT("L_Turnpike")) ||
+        Name.EndsWith(TEXT("L_Village")) || Name.EndsWith(TEXT("L_Depot")) ||
         Name.EndsWith(TEXT("L_CentralBuilding")) || Name.EndsWith(TEXT("L_MiddleEasternAlleys")) ||
         Name.EndsWith(TEXT("L_Wall")) || Name.EndsWith(TEXT("L_Twbb")) || Name.EndsWith(TEXT("L_Town")) || Name.EndsWith(TEXT("L_Rocky")) || Name.EndsWith(TEXT("L_Ruins")) || Name.EndsWith(TEXT("L_FireTraining"));
 }

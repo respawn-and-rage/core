@@ -18,13 +18,19 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = {'CentralBuilding': 'Central Building', 'MiddleEasternAlleys': 'Vicoli',
-         'FireTraining': 'Fire Training', 'Village': 'Village', 'Town': 'Town', 'Rocky': 'Rocky', 'Ruins': 'Ruins', 'Wall': 'Wall', 'Twbb': 'Twbb'}
+         'FireTraining': 'Fire Training', 'Village': 'Village', 'Town': 'Town', 'Rocky': 'Rocky', 'Ruins': 'Ruins', 'Wall': 'Wall', 'Twbb': 'Twbb',
+         'City': 'City', 'LittleTown': 'Little Town', 'Ramelle': 'Ramelle', 'Turnpike': 'Turnpike'}
 NOTES = {'CentralBuilding': 'Edificio centrale: 1 piano + tetto', 'MiddleEasternAlleys': '2 vie, 1 muro centrale, sottopasso',
          'FireTraining': '1 navata lunga e stretta, passerelle locali',
          'Village': '1 blocco, 2 passaggi a gomito + fianchi', 'Town': 'Anello spezzato, corti rientranti e passaggi a L',
          'Rocky': 'Creste, cenge e conca centrale', 'Ruins': 'Corti del tempio, ponti e canale',
          'Wall': 'Muro 7,2 m · corridoi e passerella della torre a +4,2 m',
-         'Twbb': 'Gallerie a L · fianchi in quota · sottopasso a gomito'}
+         'Twbb': 'Gallerie a L · fianchi in quota · sottopasso a gomito',
+         'City': 'Viale · attraversamenti · isolati con terrazze',
+         'LittleTown': 'Mercato · case con botole · cortili',
+         'Ramelle': 'Due ponti · canale attraversabile · torri',
+         'Turnpike': 'Stazione · uffici · banchine e sopraelevata'}
+DISTRICTS = {'City', 'LittleTown', 'Ramelle', 'Turnpike'}
 BACKGROUND = '#f7f6f1'
 PALETTE = ['#c1b5a3', '#aa8070', '#929b9d', '#ad9065', '#b9aa84', '#717c88', '#b6d8d7']
 FONT = '/System/Library/Fonts/Supplemental/Arial.ttf'
@@ -260,12 +266,13 @@ def card(d, plan, x, y, w, h, scale):
     crossings_drawn=0
     for route in plan['routes']:
         kind=route['kind']
-        if kind in ('town_street','town_interior') or (kind=='stairs' and ident not in ('Wall','Twbb')):
+        if kind in ('town_street','town_interior') or (kind=='stairs' and ident not in ('Wall','Twbb','Ramelle','Turnpike')):
             continue
         color={'connector':'#2b817b','lower':'#7043a2','tunnel':'#7043a2','upper':'#186d84',
                'ramp':'#186d84','rock_shelf':'#a96a35','ford':'#26798c','bridge':'#875424','cave':'#9c2f84'}.get(kind,'#6d9462')
         if streets and kind=='crossing':
             color=ALLEY_ROUTE_COLORS[streets.index(route['points']) % len(ALLEY_ROUTE_COLORS)]
+        if ident in DISTRICTS and kind=='stairs':color='#ad5b1d'
         if kind=='cross_alley':color='#168e99'
         if plan.get('central_family') and kind=='crossing':
             color='#31663a' if crossings_drawn==0 else '#a54b1e'
@@ -298,7 +305,7 @@ def card(d, plan, x, y, w, h, scale):
         marker=min(path,key=lambda v:abs(v[1]+.14*th))
         a,b=p(marker)
         d.circle(a,b,4,'#ffffff');d.circle(a,b,2.8,ALLEY_ROUTE_COLORS[i % len(ALLEY_ROUTE_COLORS)])
-    if plan.get('central_family'):
+    if plan.get('central_family') or ident in DISTRICTS:
         for v in plan.get('roof_ladders',[]):
             a,b=p(v)
             d.polygon([(a,b-4),(a+4,b),(a,b+4),(a-4,b)],'#533e84')
@@ -350,7 +357,7 @@ def card(d, plan, x, y, w, h, scale):
         floor=plan['ground_floor_area_m2']
         d.text(x+24,y+h-102,f'Pavimento utile {floor:,.0f} m² · {floor/(tw*th)*100:.0f}% della pianta'.replace(',',' '),15,color='#53636b')
     d.text(x+24,y+h-78,f'Obiettivo {plan["target_area_m2"]:g} m² ±10% · scarto {(area/plan["target_area_m2"]-1)*100:+.1f}%',15,color='#53636b')
-    note=NOTES[ident] if n<=2 else 'Vincoli e topologia adattati alla squadra'
+    note=NOTES[ident] if n<=2 or ident in DISTRICTS else 'Vincoli e topologia adattati alla squadra'
     if plan.get('town_family'):
         note='Mercato e botteghe · galleria centrale coperta' if plan['town_family']=='Chinatown' else 'Banana e appartamenti · strada centrale scoperta'
     if ident=='Rocky' and terrain:
@@ -1172,18 +1179,24 @@ def render(plans, output):
         family_report(plans,output)
         return
     first_seed=plans[0]['seed']; selected=[p for p in plans if p['seed']==first_seed]
-    rows=(len(selected)+2)//3
+    districts={p['template'] for p in selected} == DISTRICTS
+    columns=2 if districts else 3
+    rows=(len(selected)+columns-1)//columns
     legend=1450+max(0,rows-2)*655
     d=Drawing(1860,legend+290); n=plans[0]['team_size']
     d.text(32,22,f'PIANTE {n} VS {n}',36,bold=True)
     d.text(32,69,'Stessa scala per tutti i template · dimensioni effettive del perimetro · griglia 5 m',21,color='#64717a')
     scale=min(min(440/p['dimensions_m'][0],390/p['dimensions_m'][1]) for p in selected)
     for i,plan in enumerate(selected):
-        card(d,plan,(i%3)*620,122+(i//3)*655,620,635,scale)
+        width=1860//columns
+        card(d,plan,(i%columns)*width,122+(i//columns)*655,width,635,scale)
     d.text(32,legend,'COME LEGGERE LE PIANTE',21,bold=True)
     for j,(label,color) in enumerate([('Blu / arancio: possibili punti di spawn','#496876'),('Verde: percorsi principali e passaggi','#6d9462'),('Tratteggio viola: sottopasso','#8a6aa0'),('Tratteggio azzurro: percorsi sui tetti','#4b8c8c'),('Contorni chiari: strutture sopraelevate','#8c9ca7'),('Nero: aree inaccessibili escluse dai m²','#171c20')]):
         d.text(32+(j%2)*930,legend+40+(j//2)*36,label,17,color=color)
-    d.text(32,legend+170,'Piante tecniche, tetti omessi.',18)
+    if districts:
+        d.text(32,legend+170,'Rombi viola per le scale a pioli, linee arancioni per le gradinate. Piante tecniche, tetti omessi.',18)
+    else:
+        d.text(32,legend+170,'Piante tecniche, tetti omessi.',18)
     d.text(32,legend+202,'Le varianti restano da provare in partita.',18)
     d.text(32,legend+250,f'Generatore Unreal · seed {first_seed} · scala squadra indipendente dal numero di giocatori ammessi',19,color='#64717a')
     d.save(output/f'overview-{n}v{n}')

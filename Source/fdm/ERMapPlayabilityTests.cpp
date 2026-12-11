@@ -45,7 +45,8 @@ TArray<int32> IntegerList(const TCHAR* Key,const TCHAR* Default)
     TArray<int32> Out;for(const auto& W:Words)Out.Add(FCString::Atoi(*W));
     return Out;
 }
-const TCHAR* const PlayabilityTemplates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Ruins")};
+const TCHAR* const PlayabilityTemplates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Ruins"),
+        TEXT("City"),TEXT("LittleTown"),TEXT("Ramelle"),TEXT("Turnpike")};
 UERMapTemplate* LoadTemplate(const TCHAR* Id)
 {
     return LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id));

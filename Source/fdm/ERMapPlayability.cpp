@@ -416,7 +416,10 @@ void BuildRoutesGraph(const FERProceduralLayout& L,EERMapArchetype Archetype,con
     G.bExitsBounded=Fire || Alleys;
     G.Note=G.bExitsBounded ? TEXT("Validated routes between walls"):TEXT("Validated routes across open ground: free movement exists beside them");
     FRouteGraph Builder(G,L,P,Fire || Village);
-    if(!Village && L.Routes.IsValidIndex(1))Builder.Add(L.Routes[1],TEXT("patrol"),EERTacticalMove::Walk,true,true);
+    // The street routes are open polylines. Closing the patrol would cut through
+    // walls. Their two screened exits are the only paths from the primary starts.
+    if(IsUrbanDistrict(Archetype))Builder.AddAll(L.SpawnExitRoutes,TEXT("exit"));
+    else if(!Village && L.Routes.IsValidIndex(1))Builder.Add(L.Routes[1],TEXT("patrol"),EERTacticalMove::Walk,true,true);
     // Village starts may stand on a gallery: its reserved exits lead down the flights.
     if(Village)for(int32 I=0;I<FMath::Min(L.Routes.Num(),2);++I)Builder.Add(L.Routes[I],FString::Printf(TEXT("exit%d"),I));
     Builder.AddAll(L.RoomAccessRoutes,TEXT("access"));
@@ -1622,6 +1625,10 @@ const TCHAR* ERPlayability::ArchetypeName(EERMapArchetype Archetype)
     case EERMapArchetype::Ruins:return TEXT("Ruins");
     case EERMapArchetype::Wall:return TEXT("Wall");
     case EERMapArchetype::Twbb:return TEXT("Twbb");
+    case EERMapArchetype::City:return TEXT("City");
+    case EERMapArchetype::LittleTown:return TEXT("LittleTown");
+    case EERMapArchetype::Ramelle:return TEXT("Ramelle");
+    case EERMapArchetype::Turnpike:return TEXT("Turnpike");
     case EERMapArchetype::Rocky:return TEXT("Rocky");
     default:return TEXT("LegacyAssembly");
     }

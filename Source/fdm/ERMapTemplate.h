@@ -8,7 +8,14 @@ UENUM(BlueprintType)
 enum class EERTemplateSymmetry : uint8 { None, HalfTurn, Mirror };
 
 UENUM(BlueprintType)
-enum class EERMapArchetype : uint8 { LegacyAssembly, CentralBuilding, MiddleEasternAlleys, FireTraining, Village = 5, UrbanTown, Rocky, Ruins, Wall, Twbb };
+enum class EERMapArchetype : uint8 { LegacyAssembly, CentralBuilding, MiddleEasternAlleys, FireTraining, Village = 5, UrbanTown, Rocky, Ruins, Wall, Twbb,
+    City, LittleTown, Ramelle, Turnpike };
+
+inline bool IsUrbanDistrict(EERMapArchetype Type)
+{
+    return Type==EERMapArchetype::City || Type==EERMapArchetype::LittleTown ||
+        Type==EERMapArchetype::Ramelle || Type==EERMapArchetype::Turnpike;
+}
 
 // Urban loop and through-buildings; upper storeys are closed shelter volumes.
 USTRUCT(BlueprintType)

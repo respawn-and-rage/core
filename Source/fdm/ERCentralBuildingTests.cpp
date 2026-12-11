@@ -108,7 +108,9 @@ bool FERCentralBuildingLayoutTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("invalid recipe rejected"),ERProcedural::Build(C,B,L));TestEqual(TEXT("rejection is atomic"),L.Panels.Num(),Count);
     T->CentralBuilding.MaxFloors=3;C.CrossingOverride=4;TestFalse(TEXT("invalid descriptor rule rejected"),ERProcedural::Build(C,B,L));
     const auto Rotation=ERMaps::Rotation();
-    TestEqual(TEXT("nine production archetypes in rotation"),Rotation.Num(),9);
+    TestEqual(TEXT("thirteen production archetypes in rotation"),Rotation.Num(),13);
+    for(const TCHAR* Level:{TEXT("City"),TEXT("LittleTown"),TEXT("Ramelle"),TEXT("Turnpike")})
+        TestEqual(Level,Algo::Count(Rotation,FName(*(FString(TEXT("/Game/EclipseRecoil/Maps/L_"))+Level))),SIZE_T(1));
     TestEqual(TEXT("Wall has one rotation entry"),
         Algo::Count(Rotation,FName(TEXT("/Game/EclipseRecoil/Maps/L_Wall"))),SIZE_T(1));
     TestEqual(TEXT("Twbb has one rotation entry"),

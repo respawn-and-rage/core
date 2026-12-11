@@ -34,7 +34,8 @@ void AERMapTemplateProbe::Tick(float Delta)
     Super::Tick(Delta);Elapsed+=Delta;
     TActorIterator<AERProceduralMap> It(GetWorld());auto* Map=It ? *It:nullptr;
     if(!Map || !Map->LayoutConfig.TemplateAsset){if(Elapsed>45)FPlatformMisc::RequestExitWithStatus(false,1);return;}
-    if(Map->LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::Ruins){TickRuins(Map);return;}
+    const auto Archetype=Map->LayoutConfig.TemplateAsset->Archetype;
+    if(Archetype==EERMapArchetype::Ruins || IsUrbanDistrict(Archetype)){TickOutdoor(Map);return;}
     if(FParse::Param(FCommandLine::Get(),TEXT("ERTownProbe"))){TickTown(Map);return;}
     if(Map->LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::Rocky && FParse::Param(FCommandLine::Get(),TEXT("ERRockyProbe"))){TickRocky(Map);return;}
     if(FParse::Param(FCommandLine::Get(),TEXT("ERParapetProbe"))){TickParapets(Delta,Map);return;}
@@ -385,15 +386,19 @@ void AERMapTemplateProbe::TickRocky(AERProceduralMap* Map)
     }
 }
 
-void AERMapTemplateProbe::TickRuins(AERProceduralMap* Map)
+void AERMapTemplateProbe::TickOutdoor(AERProceduralMap* Map)
 {
     const auto& Layout=Map->GetLayout();
+    const auto Type=Map->LayoutConfig.TemplateAsset->Archetype;
+    const bool Urban=IsUrbanDistrict(Type);
+    const FString Name=ERPlayability::ArchetypeName(Type);
+    const FString Marker=Name.ToUpper();
     if(!HasAuthority())
     {
         if(Phase>=1 && Phase<=3 && SeenPhase!=Phase && Map->IsSnapshotCurrent() && Map->GetStateDigest()==ExpectedDigest)
         {
             const bool Good=Map->ValidateCells() && ERPlayability::InitialSpawnsOccludedInWorld(GetWorld(),Map->GetActorTransform(),Layout);
-            UE_LOG(LogTemp,Display,TEXT("ER_RUINS_PEER_%s phase=%d digest=%u"),Good ? TEXT("PASS"):TEXT("FAIL"),Phase,ExpectedDigest);
+            UE_LOG(LogTemp,Display,TEXT("ER_%s_PEER_%s phase=%d digest=%u"),*Marker,Good ? TEXT("PASS"):TEXT("FAIL"),Phase,ExpectedDigest);
             SeenPhase=Phase;
         }
         return;
@@ -401,11 +406,12 @@ void AERMapTemplateProbe::TickRuins(AERProceduralMap* Map)
     auto* PC=Cast<AERPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(),0));
     auto* Pawn=PC ? Cast<AERCharacter>(PC->GetPawn()):nullptr;
     if(Elapsed>150){FPlatformMisc::RequestExitWithStatus(false,1);return;}
-    if(!Pawn || !Map->IsMapReady() || Layout.StairRoutes.IsEmpty() || Layout.PoolWater.IsEmpty() || Elapsed<4)return;
-    const auto& Path=Layout.StairRoutes[0];
+    const auto& Routes=Urban ? Layout.RoomAccessRoutes:Layout.StairRoutes;
+    if(!Pawn || !Map->IsMapReady() || Routes.IsEmpty() || (!Urban && Layout.PoolWater.IsEmpty()) || Elapsed<4)return;
+    const auto& Path=Routes[0];
     const FVector Forward=(Path.Last()-Path[0]).GetSafeNormal2D();
     const FVector BridgeCenter=(Path.Last()+Path[0])*.5;
-    if(FParse::Param(FCommandLine::Get(),TEXT("ERRuinsGallery")))
+    if(FParse::Param(FCommandLine::Get(),*FString::Printf(TEXT("ER%sGallery"),*Name)))
     {
         if(Phase==0)
         {
@@ -413,19 +419,26 @@ void AERMapTemplateProbe::TickRuins(AERProceduralMap* Map)
             Pawn->SetActorHiddenInGame(true);
             const double X=Layout.ArenaSize.X*.5;
             const auto& Canal=Layout.CrossingRoutes[0];
-            const FVector Target=GalleryIndex==2 ? Canal[0]+Layout.WaterFrame.RotateVector({-500,0,33}):BridgeCenter+FVector(0,0,60);
-            const FVector Eye=GalleryIndex==0 ? FVector(-X*.72,-Layout.ArenaSize.Y*.42,X*.86):
+            FVector Target=GalleryIndex==2 ? Canal[0]+Layout.WaterFrame.RotateVector({-500,0,33}):BridgeCenter+FVector(0,0,60);
+            FVector Eye=GalleryIndex==0 ? FVector(-X*.72,-Layout.ArenaSize.Y*.42,X*.86):
                 GalleryIndex==1 ? Path[0]+Layout.WaterFrame.RotateVector({-180,-180,66}):FMath::Lerp(Canal[0],Canal[1],.27)+Layout.WaterFrame.RotateVector({0,100,58});
+            if(Urban)
+            {
+                const FTransform& Climb=Layout.Ladders[0].Frame;
+                Target=GalleryIndex==0 ? FVector::ZeroVector : GalleryIndex==1 ? BridgeCenter : Climb.GetLocation()+FVector(0,0,180);
+                Eye=GalleryIndex==0 ? FVector(-X*.95,-Layout.ArenaSize.Y*.57,X*1.6) :
+                    GalleryIndex==1 ? Path[0]+FVector(0,0,60) : BridgeCenter+FVector(0,0,60);
+            }
             auto* Camera=GetWorld()->SpawnActor<ACameraActor>(Eye,(Target-Eye).Rotation());
-            PC->SetViewTarget(Camera);Phase=10;RuinsStage=Elapsed;
+            PC->SetViewTarget(Camera);Phase=10;OutdoorStage=Elapsed;
         }
-        else if(Phase==10 && Elapsed-RuinsStage>3)
+        else if(Phase==10 && Elapsed-OutdoorStage>3)
         {
-            const TCHAR* Views[]={TEXT("Overview"),TEXT("Bridge"),TEXT("Canal")};
-            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/Ruins-%s.png"),Views[GalleryIndex]),false,false);
-            Phase=11;RuinsStage=Elapsed;
+            const TCHAR* Views[]={TEXT("Overview"),Urban ? TEXT("Entrance"):TEXT("Bridge"),Urban ? TEXT("Hatch"):TEXT("Canal")};
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/%s-%s.png"),*Name,Views[GalleryIndex]),false,false);
+            Phase=11;OutdoorStage=Elapsed;
         }
-        else if(Phase==11 && Elapsed-RuinsStage>2)
+        else if(Phase==11 && Elapsed-OutdoorStage>2)
         {
             if(++GalleryIndex==3)FPlatformMisc::RequestExitWithStatus(false,0);
             else Phase=0;
@@ -435,24 +448,25 @@ void AERMapTemplateProbe::TickRuins(AERProceduralMap* Map)
     const bool Network=GetNetMode()!=NM_Standalone;
     if(Phase==0)
     {
-        Check(Map->ValidateCells() && ERPlayability::InitialSpawnsOccludedInWorld(GetWorld(),Map->GetActorTransform(),Layout),TEXT("ruins_intact"));
-        Check(Pawn->TeleportTo(Path[0],Forward.Rotation()),TEXT("ruins_stair_entry"));
+        Check(Map->ValidateCells() && ERPlayability::InitialSpawnsOccludedInWorld(GetWorld(),Map->GetActorTransform(),Layout),TEXT("outdoor_intact"));
+        Check(Pawn->TeleportTo(Path[0],Forward.Rotation()),TEXT("outdoor_route_entry"));
         Pawn->GetCharacterMovement()->StopMovementImmediately();
-        Publish(1,Map);RuinsStage=Elapsed;
+        Publish(1,Map);OutdoorStage=Elapsed;
     }
     else if(Phase==1)
     {
         const FVector Location=Pawn->GetActorLocation();
         const double Remaining=FVector::DotProduct(Path.Last()-Location,Forward);
-        if(Remaining>25 && Elapsed-RuinsStage<18)
+        if(Remaining>25 && Elapsed-OutdoorStage<18)
         {
             RuinsReachedDeck|=FMath::Abs(FVector::DotProduct(Location-BridgeCenter,Forward))<140 && Location.Z>335 && Pawn->GetCharacterMovement()->IsMovingOnGround();
             Pawn->AddMovementInput(Forward);
             return;
         }
-        if(Network && Elapsed-RuinsStage<35){Pawn->GetCharacterMovement()->StopMovementImmediately();return;}
-        UE_LOG(LogTemp,Display,TEXT("ER_RUINS_CROSSING deck=%d start=%s end=%s pawn=%s"),int32(RuinsReachedDeck),*Path[0].ToString(),*Path.Last().ToString(),*Location.ToString());
-        Check(RuinsReachedDeck && Remaining<=25 && Location.Z<140,TEXT("ruins_pawn_crossed_bridge"));
+        if(Network && Elapsed-OutdoorStage<35){Pawn->GetCharacterMovement()->StopMovementImmediately();return;}
+        UE_LOG(LogTemp,Display,TEXT("ER_%s_CROSSING deck=%d start=%s end=%s pawn=%s"),*Marker,int32(RuinsReachedDeck),*Path[0].ToString(),*Path.Last().ToString(),*Location.ToString());
+        if(Urban)Check(Remaining<=25 && Location.Z<140,TEXT("urban_pawn_crossed_building"));
+        else Check(RuinsReachedDeck && Remaining<=25 && Location.Z<140,TEXT("ruins_pawn_crossed_bridge"));
         Pawn->GetCharacterMovement()->StopMovementImmediately();
         const auto& Cells=Map->GetCellWorld();
         TMap<FERCellId,float> Damage;
@@ -460,25 +474,25 @@ void AERMapTemplateProbe::TickRuins(AERProceduralMap* Map)
         {
             const auto& Panel=Cells.GetPanels()[Index];
             const FERCellId Cell{Index,Panel.Dims.X/2,0,Panel.Dims.Z/2};
-            if(Panel.Material!=EERBlockMaterial::Brick || !Cells.IsAlive(Cell))continue;
+            if(Panel.Material!=(Urban ? EERBlockMaterial::Glass:EERBlockMaterial::Brick) || !Cells.IsAlive(Cell))continue;
             Damage.Add(Cell,Cells.GetHealth(Cell)+1);break;
         }
         const uint32 Before=Map->GetStateDigest();
         Map->ApplyCellBatch(Damage);
-        Check(!Damage.IsEmpty() && Map->GetStateDigest()!=Before,TEXT("ruins_masonry_damage"));
+        Check(!Damage.IsEmpty() && Map->GetStateDigest()!=Before,Urban ? TEXT("urban_window_damage"):TEXT("ruins_masonry_damage"));
         Phase=12;
     }
-    else if(Phase==12 && !Map->IsSupportPending()){Publish(2,Map);RuinsStage=Elapsed;}
-    else if(Phase==2 && Elapsed-RuinsStage>(Network ? 40:2))
+    else if(Phase==12 && !Map->IsSupportPending()){Publish(2,Map);OutdoorStage=Elapsed;}
+    else if(Phase==2 && Elapsed-OutdoorStage>(Network ? 40:2))
     {
         const uint32 Before=Map->GetTemplateGeometryDigest();
         Map->LayoutConfig.Seed=Map->LayoutConfig.Seed==73 ? 42:73;
-        Check(Map->Regenerate() && Map->GetTemplateGeometryDigest()!=Before && Map->GetCellWorld().GetRemovedCount()==0,TEXT("ruins_regenerated"));
-        Publish(3,Map);RuinsStage=Elapsed;
+        Check(Map->Regenerate() && Map->GetTemplateGeometryDigest()!=Before && Map->GetCellWorld().GetRemovedCount()==0,TEXT("outdoor_regenerated"));
+        Publish(3,Map);OutdoorStage=Elapsed;
     }
-    else if(Phase==3 && Elapsed-RuinsStage>(Network ? 15:2))
+    else if(Phase==3 && Elapsed-OutdoorStage>(Network ? 15:2))
     {
-        UE_LOG(LogTemp,Display,TEXT("ER_RUINS_GAME result=%s"),Failed ? TEXT("FAIL"):TEXT("PASS"));
+        UE_LOG(LogTemp,Display,TEXT("ER_%s_GAME result=%s"),*Marker,Failed ? TEXT("FAIL"):TEXT("PASS"));
         FPlatformMisc::RequestExitWithStatus(false,Failed ? 1:0);
     }
 }

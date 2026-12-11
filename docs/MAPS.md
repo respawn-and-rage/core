@@ -15,6 +15,10 @@ entries expose rotation toggles; a Town-only pool remains Town-only. All maps co
 | `ruins` | `L_Ruins` | `DA_Ruins` | yes |
 | `wall` | `L_Wall` | `DA_Wall` | yes |
 | `twbb` | `L_Twbb` | `DA_Twbb` | yes |
+| `city` | `L_City` | `DA_City` | yes |
+| `little_town` | `L_LittleTown` | `DA_LittleTown` | yes |
+| `ramelle` | `L_Ramelle` | `DA_Ramelle` | yes |
+| `turnpike` | `L_Turnpike` | `DA_Turnpike` | yes |
 | `depot` | `L_Depot` | fixed reference | offline only |
 
 Recipes live in `Art/MapTemplates`. Reproduce a layout with
@@ -47,8 +51,8 @@ fight from. Fill is not a goal.
 - **General rules first.** A rule that makes maps play better belongs in a shared pass that reads
   only common layout data, so every template, present or future, inherits it.
 
-References are overhead plans kept by the owner; only their traits are used, and no reference
-geometry or layout is imported. What each template should tend to:
+Owner-supplied plans and map archives inform the traits below. The builders generate their own
+geometry. Source maps, scripts and textures stay outside the project.
 
 | Template | References | Traits to reach |
 | --- | --- | --- |
@@ -59,6 +63,10 @@ geometry or layout is imported. What each template should tend to:
 | [Ruins](maps/ruins.md) | Aztec, Ancient, Anubis | Winding passages around four to eight enclosed ruins, recessed flanks and one or two raised bridges above a walkable canal. |
 | [Wall](maps/wall.md) | The Wall, The Wall 2 | Slotted central wall, separate flank corridors and destructible brick towers. |
 | [Twbb](maps/twbb.md) | Supplied industrial arena references | Covered L-shaped galleries, graded flanks with undercroft links, and a raised central terrace. |
+| [City](maps/city.md) | ut4_city | Long avenue, staggered shop fronts, crosswalks, climbable freight and upper windows. |
+| [Little Town](maps/little-town.md) | ut_little_town | Compact market, gardens, shops with awnings, hatches and furnished houses. |
+| [Ramelle](maps/ramelle.md) | su_ramelle_a5 | River, bridges, covered channel, ladder towers and low riverside rooftops. |
+| [Turnpike](maps/turnpike.md) | ut4_turnpike_z | Station, viaduct, offices, fire escapes and raised freight docks. |
 | Rocky | Lunacy | Circular rock field divided by a climbable crest, two tunnels and small lunar outposts. |
 
 ## Shared rules
@@ -165,7 +173,8 @@ geometry or layout is imported. What each template should tend to:
 ## Outdoor backdrop
 
 When an offline, hosted or dedicated match loads Central Building, Alleys, Fire Training, Village, Town,
-Rocky, Ruins, Wall, Twbb or Depot with a random sky, it chooses standard daylight (58%), sunset (28%) or night (14%),
+Rocky, Ruins, Wall, Twbb, City, Little Town, Ramelle, Turnpike or Depot with a random sky,
+it chooses standard daylight (58%), sunset (28%) or night (14%),
 then picks a panorama from that group. The choice replicates to joining clients
 and persists through arena regeneration. Standard lighting uses the authored lights and the full Atmospheric
 Skybox palette. Sunset picks a FreeStylized panorama, with warm direct light at
@@ -210,7 +219,8 @@ with the Metal galleries for Central Building and Village, and compare the
 `Map.ExpectedTeamSize` (1..16) budgets **1000m² per expected player on open ground**:
 `target area = team size × 2000m² × AreaDensity`, never below 2000m², **±10% of area**, not per
 axis. `ERProcedural::AreaDensity` is 1 for Central Building, Village, Fire Training and Rocky,
-0.7 for Town and Ruins, 0.65 for Alleys and Twbb, and 0.5 for Wall. `TargetAreaM2` is the only place that knows the budget.
+0.7 for Town, Ruins and Ramelle, 0.65 for Alleys, Twbb, City and Turnpike, 0.55 for Little Town
+and 0.5 for Wall. `TargetAreaM2` is the only place that knows the budget.
 Upper floors, roofs and
 lower passages do not count. Central Building counts
 the circular or elliptical footprint (`PlayableAreaM2`). Its [three small-team families](maps/central-building.md) set explicit budgets for 3v3 and 4v4. Ruins measures its floor strips around closed courtyards and perimeter recesses. Town subtracts
@@ -254,6 +264,10 @@ geometry, physics, calibration or damage, and their identity enters the digest.
 | Village | Jungle | timber and corrugated sheet cladding | jungle ground |
 | [Town](maps/town.md) | Town | urban street loop, ground-floor through-shops, closed upper storeys | asphalt or pavers |
 | [Ruins](maps/ruins.md) | Ruins | stepped masonry, weathered blockwork, timber bridges and mossy canal stones | grass or forest litter |
+| [City](maps/city.md) | City | painted brick, poured concrete and tinted glass | road asphalt |
+| [Little Town](maps/little-town.md) | LittleTown | stone shops, clean brick and timber | herringbone paving |
+| [Ramelle](maps/ramelle.md) | Ramelle | rough brick, old stone and weathered planks | gravel |
+| [Turnpike](maps/turnpike.md) | Turnpike | blockwork, concrete and ribbed metal | asphalt |
 | [Rocky](maps/rocky.md) | Rocky | offset stone ridges, rock outcrops and matte metal outposts | exposed bedrock |
 
 Roles stay separate so structures read at distance: shell sheets, structural steel, galvanized
