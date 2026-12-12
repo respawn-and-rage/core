@@ -132,8 +132,10 @@ bool FERAlleyBrickTowerTest::RunTest(const FString&)
     auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&Values);if(!World)return false;
     auto* Map=World->SpawnActor<AERProceduralMap>();
     Map->LayoutConfig.TemplateAsset=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys"));
-    Map->LayoutConfig.ExpectedTeamSize=3;Map->LayoutConfig.Seed=42;Map->bCeilings=false;
-    if(!TestTrue(TEXT("3v3 brick tower district builds"),Map->Regenerate())){World->DestroyWorld(false);return false;}
+    // A sized match selects Classic. Exercise the authored tower district
+    // through the unsized recipe path, as in the house destruction test.
+    Map->LayoutConfig.ExpectedTeamSize=0;Map->LayoutConfig.Seed=42;Map->bCeilings=false;
+    if(!TestTrue(TEXT("Brick tower district builds"),Map->Regenerate())){World->DestroyWorld(false);return false;}
     const auto& Layout=Map->GetLayout();
     if(!TestTrue(TEXT("paired climbable towers exist"),Layout.DistrictTowers.Num()>=2)){World->DestroyWorld(false);return false;}
     const auto& Ladder=Layout.DistrictTowers[0];const float Height=Layout.DistrictTowerHeights[0];

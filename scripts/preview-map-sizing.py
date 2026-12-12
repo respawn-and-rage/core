@@ -1168,9 +1168,70 @@ def ruins_dry_detail(plans, output):
     sheet.save(output/'ruins-dry-detail')
 
 
+def classic_levels(plan, output):
+    """Two slices at the same scale, including the actual overlapping floors."""
+    d = Drawing(1600, 960)
+    n = plan['team_size']
+    d.text(45, 28, f"Alleys Classic   /   {n} contro {n}   /   seed {plan['seed']}", 31, bold=True)
+    d.text(1280, 34, f"{plan['area_m2']:,.0f} m² di impronta".replace(',', ' '), 22)
+    scale = 715 / max(plan['dimensions_m'][:2])
+    keys = [('mid', 'Centro', '#b35e24'), ('long', 'Via lunga', '#b63754'),
+            ('upper', 'Via corta', '#11649a'), ('tunnel', 'Tunnel', '#6846ad'),
+            ('stairs', 'Scale', '#007d67'), ('ramp', 'Rampe', '#826312')]
+    for index, (_, label, color) in enumerate(keys):
+        left = 64 + 250 * index
+        d.line([(left,905), (left+50,905)], color, 5)
+        d.text(left+64, 892, label, 22, color, True)
+    for level, name in enumerate(('Strade e tunnel', 'Passaggi e corti a +5,69 m')):
+        center = 400 + level*800
+        d.text(center, 95, name, 25, bold=True, center=True)
+        def project(v):
+            return center+scale*v[0], 500+scale*v[1]
+        for upper, outlines in enumerate((plan['floors'], [q['outline'] for q in plan['upper_decks']])):
+            for poly in outlines:
+                zs = [v[2] for v in poly]
+                slope = max(zs) > min(zs)
+                if level != upper or slope:
+                    continue
+                fill = '#a7ccdb' if upper else '#aeae98' if min(zs)<0 else '#e4cfad'
+                d.polygon(list(map(project, poly)), fill)
+        for solid in plan['solids']:
+            corners = solid['corners']
+            z = 5.69*level + .65
+            if min(v[2] for v in corners) < z < max(v[2] for v in corners):
+                d.polygon([project(v) for v in hull(corners)], '#ac7144' if solid['material']==3 else '#4c5558')
+        # Draw the ramp surface over its sloped foundation on both sheets.
+        for poly in plan['floors']:
+            zs = [v[2] for v in poly]
+            if min(zs)<max(zs) and (not level or max(zs)>0):
+                d.polygon(list(map(project, poly)), '#e8be70')
+        for route in plan['routes']:
+            if route['kind']=='crossing' and (route['points'][0][2]>3)==bool(level):
+                d.line(list(map(project,route['points'])), '#11649a' if level else '#816248', 2, not level)
+        for kind, _, color in keys:
+            for route in plan['routes']:
+                if route['kind'] != kind:
+                    continue
+                points = route['points']
+                for a, b in zip(points, points[1:]):
+                    if kind!='stairs' and (max(a[2],b[2])<3 if level else min(a[2],b[2])>3):
+                        continue
+                    d.line([project(a),project(b)], color, 3.5, kind=='tunnel')
+        if not level:
+            for zone in plan['spawn_zones']:
+                x, y = project(zone['center'])
+                d.circle(x,y,12,'#233c4d')
+                d.text(x,y-7,'Ω' if zone['team'] else 'A',15,'#ffffff',True,True)
+        d.line([(center-332,825),(center-332+10*scale,825)],'#293f4b',4)
+        d.text(center-332,835,'10 m',16)
+    d.save(output/f"Alleys-levels-{plan['seed']}")
+
+
 def render(plans, output):
     output.mkdir(parents=True,exist_ok=True)
     for plan in plans:
+        if plan.get('alleys_classic'):
+            classic_levels(plan,output)
         tw,th,_=plan['dimensions_m']
         d=Drawing(1100,1195 if plan["template"]=="Rocky" else 1100)
         card(d,plan,0,0,1100,1070,min(880/tw,820/th))
@@ -1238,6 +1299,10 @@ def render(plans, output):
         focus.text(32,1071,'Proiezioni native · quote in metri · tetti omessi · blu/arancio: possibili punti di spawn',17,color='#64717a')
         focus.save(output/f'{stem}-{n}v{n}')
     comparisons=[]
+    for plan in plans:
+        if plan.get('alleys_classic'):
+            filename = f"Alleys-levels-{plan['seed']}"
+            comparisons.append(f'<h2>Alleys Classic · seed {plan["seed"]}</h2><a href="{filename}.svg"><img src="{filename}.png" alt="Strade e passaggi in quota"/></a>')
     rocky=[p for p in plans if p['template']=='Rocky']
     if len(rocky)>1:
         columns=4 if len(rocky)==7 else 2 if len(rocky)==4 else 3
@@ -1289,7 +1354,7 @@ def main():
         command=[str(editor),str(ROOT/'RespawnAndRage.uproject'),'/Engine/Maps/Entry','-nullrhi','-nosound','-unattended','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput','-ExecCmds=Automation RunTests EclipseRecoil.Maps.TeamSizing','-TestExit=Automation Test Queue Empty',f'-ERMapPlanTeamSize={args.team_size}','-ERMapPlanSeeds='+','.join(map(str,args.seeds)),f'-ERMapPlanVerifySeeds={args.verify_seeds}']
         if templates:
             command.append('-ERMapPlanTemplates='+','.join(templates))
-        verify_physics=(args.team_size==3 and templates==['Town']) or templates in (['Ruins'], ['Twbb'])
+        verify_physics=(args.team_size==3 and templates==['Town']) or templates in (['Ruins'], ['Twbb'], ['MiddleEasternAlleys'])
         if verify_physics:
             command.append('-ERMapPhysicsSeeds='+','.join(map(str,args.seeds)))
         before=__import__('time').time()

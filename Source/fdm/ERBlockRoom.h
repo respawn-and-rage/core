@@ -31,6 +31,7 @@ struct FERBlockCollapseSettings
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0.1",ClampMax="20")) float DebrisSettleAfter=2;
 };
 
+// Protocol 163: Alleys Classic long ramps, upper walks, gateways and sunken courts.
 // Protocol 162: paired Ramelle churches, approaches, quays and bridge roofs.
 // Protocol 161: district footprints, bell chamber, connected roof walks and train galleries.
 // Protocol 160: City, Little Town, Ramelle and Turnpike, including their ladder frames.
@@ -108,7 +109,7 @@ struct FERBlockCollapseSettings
 // Protocol 120: authored solid-cell volumes for Alleys masonry.
 // Protocol 121: connected exits for the destructible houses in Alleys.
 // Protocol 122: upper-level ladder rails align with the grip traces.
-namespace ERCellProtocol { inline constexpr uint32 Version=162; }
+namespace ERCellProtocol { inline constexpr uint32 Version=163; }
 USTRUCT()
 struct FERBlockNetworkDescriptor
 {

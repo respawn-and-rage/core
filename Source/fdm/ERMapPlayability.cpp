@@ -422,7 +422,14 @@ void BuildRoutesGraph(const FERProceduralLayout& L,EERMapArchetype Archetype,con
     else if(!Village && L.Routes.IsValidIndex(1))Builder.Add(L.Routes[1],TEXT("patrol"),EERTacticalMove::Walk,true,true);
     // Village starts may stand on a gallery: its reserved exits lead down the flights.
     if(Village)for(int32 I=0;I<FMath::Min(L.Routes.Num(),2);++I)Builder.Add(L.Routes[I],FString::Printf(TEXT("exit%d"),I));
-    Builder.AddAll(L.RoomAccessRoutes,TEXT("access"));
+    if(L.FeatureNames.Contains(TEXT("Alleys.LongAndShort")))
+    {
+        // Classic room access also contains each flight. Register those
+        // once as stairs below, so walking sweeps do not cut through risers.
+        Builder.AddAll(L.SpawnExitRoutes,TEXT("exit"));
+        Builder.AddAll(L.DistrictRoutes,TEXT("district"));
+    }
+    else Builder.AddAll(L.RoomAccessRoutes,TEXT("access"));
     // Fire Training records one half of its routes; the builder checks both copies.
     if(Fire)for(int32 I=0;I<L.RoomAccessRoutes.Num();++I)
     {

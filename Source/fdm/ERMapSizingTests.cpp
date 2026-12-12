@@ -354,13 +354,23 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
             P.Transform.GetScale3D()*50,uint8(P.Material),Canopy);
     }
     TArray<TSharedPtr<FJsonValue>> UpperDecks;
-    if(Urban || Id==TEXT("FireTraining") || Id==TEXT("Twbb"))for(const auto& Deck:L.ElevatedDecks)
+    const bool Classic=L.FeatureNames.Contains(TEXT("Alleys.LongAndShort"));
+    if(Urban || Classic || Id==TEXT("FireTraining") || Id==TEXT("Twbb"))for(const auto& Deck:L.ElevatedDecks)
     {
         auto D=MakeShared<FJsonObject>();D->SetNumberField(TEXT("height_m"),Deck.Max.Z/100);
         D->SetField(TEXT("outline"),Points({{Deck.Min.X,Deck.Min.Y,Deck.Max.Z},{Deck.Max.X,Deck.Min.Y,Deck.Max.Z},{Deck.Max.X,Deck.Max.Y,Deck.Max.Z},{Deck.Min.X,Deck.Max.Y,Deck.Max.Z}}));UpperDecks.Add(MakeShared<FJsonValueObject>(D));
     }
     O->SetArrayField(TEXT("upper_decks"),UpperDecks);
     auto Floor=[&](const TArray<FVector>& P){Floors.Add(Points(P));};
+    if(Classic)
+    {
+        O->SetBoolField(TEXT("alleys_classic"),true);
+        for(int32 I=0;I+3<L.FlatGroundQuads.Num();I+=4)
+        {
+            const FVector* Q=L.FlatGroundQuads.GetData()+I;
+            if(FMath::Min(Q[0].Z,Q[3].Z)<=0.)Floor({Q[0],Q[1],Q[2],Q[3]});
+        }
+    }
     if(Id==TEXT("Twbb"))for(const FBox& Court:L.Plazas)
         Floor({{Court.Min.X,Court.Min.Y,0},{Court.Max.X,Court.Min.Y,0},
             {Court.Max.X,Court.Max.Y,0},{Court.Min.X,Court.Max.Y,0}});
@@ -388,7 +398,16 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
         Paths(L.SpawnExitRoutes,TEXT("passage"));
     }
     Paths(L.TownStreetRoutes,TEXT("town_street"));Paths(L.TownInteriorRoutes,TEXT("town_interior"));
-    Paths(L.CrossingRoutes,Id==TEXT("Rocky") ? TEXT("tunnel"):TEXT("crossing"));Paths(L.DistrictRoutes,TEXT("crossing"));Paths(L.VillagePassages,TEXT("passage"));Paths(L.VillageSideBypasses,TEXT("flank"));
+    Paths(L.CrossingRoutes,Id==TEXT("Rocky") ? TEXT("tunnel"):TEXT("crossing"));
+    if(Classic)
+    {
+        Paths(L.GroundRoutes,TEXT("ramp"));
+        Paths({L.Routes[1]},TEXT("mid"));
+        for(int32 I=0;I<L.DistrictRoutes.Num();++I)
+            Paths({L.DistrictRoutes[I]},I%3==0 ? TEXT("long"):I%3==1 ? TEXT("upper"):TEXT("tunnel"));
+    }
+    else Paths(L.DistrictRoutes,TEXT("crossing"));
+    Paths(L.VillagePassages,TEXT("passage"));Paths(L.VillageSideBypasses,TEXT("flank"));
     if(O->HasField(TEXT("fire_family")))
     {
         TArray<TSharedPtr<FJsonValue>> Classrooms;
@@ -502,7 +521,6 @@ bool FERMapSizingTest::RunTest(const FString&)
         TArray<uint8> FireFamilies,TownFamilies;
         if(Id==TEXT("Town") && TeamSize==3)TownFamilies.Init(0,Count/2);
         if(Id==TEXT("FireTraining") && TeamSize==3)FireFamilies.Init(0,Count/2);
-        if(Id==TEXT("MiddleEasternAlleys") && (TeamSize==3 || TeamSize==4))AlleyFamilies.SetNum(Count/3);
         for(int32 Seed:Cases)
         {
             C.Seed=Seed;
@@ -532,8 +550,24 @@ bool FERMapSizingTest::RunTest(const FString&)
                 TestTrue(TEXT("each 3v3 hall has exactly one family"),Tower!=L.FeatureNames.Contains(TEXT("Sugarcane")));
                 if(Seed>=0 && FireFamilies.IsValidIndex(Seed/2))FireFamilies[Seed/2]|=Tower ? 1:2;
             }
-            if(Id==TEXT("MiddleEasternAlleys") && (TeamSize==3 || TeamSize==4))
+            const bool District=L.FeatureNames.Contains(TEXT("Alleys.DistrictGraph"));
+            if(District)
             {
+                TestTrue(TEXT("Classic pairs the long road, catwalk and tunnel"),L.LayoutSymmetry==EERTemplateSymmetry::HalfTurn &&
+                    L.DistrictAccesses==3 && L.DistrictRoutes.Num()==6);
+                TestEqual(TEXT("Two uphill ramps and two pits"),L.GroundRoutes.Num(),4);
+                for(int32 I=0;I<3 && L.DistrictRoutes.IsValidIndex(I+3);++I)
+                {
+                    const auto& A=L.DistrictRoutes[I];
+                    const auto& Mate=L.DistrictRoutes[I+3];
+                    if(!TestEqual(TEXT("Matching route lengths"),A.Num(),Mate.Num()))continue;
+                    for(int32 K=0;K<A.Num();++K)
+                        TestTrue(TEXT("Half-turn preserves elevation"),FVector(-A[K].X,-A[K].Y,A[K].Z).Equals(Mate[K],.01));
+                }
+            }
+            else if(Id==TEXT("MiddleEasternAlleys") && (TeamSize==3 || TeamSize==4))
+            {
+                if(AlleyFamilies.IsEmpty())AlleyFamilies.SetNum(Count/3);
                 if(Seed>=0 && AlleyFamilies.IsValidIndex(Seed/3))AlleyFamilies[Seed/3].Add(L.AlleyProfile);
                 const bool Monastery=L.AlleyProfile==EERAlleyProfile::Monastery;
                 const bool Mirage=L.AlleyProfile==EERAlleyProfile::Mirage;
@@ -548,7 +582,7 @@ bool FERMapSizingTest::RunTest(const FString&)
                         Center-ERProcedural::AlleyGroundHeight(L,{Side*L.ArenaSize.X*.31,0})>120);
                 }
             }
-            if(Id==TEXT("MiddleEasternAlleys") && TeamSize==3)
+            if(!District && Id==TEXT("MiddleEasternAlleys") && TeamSize==3)
             {
                 TestTrue(TEXT("3v3 central cross alley has multiple elbows"),L.RoomAccessRoutes.Num()>=2 && L.RoomAccessRoutes[0].Num()>=4);
                 if(!L.RoomAccessRoutes.IsEmpty())
@@ -580,7 +614,7 @@ bool FERMapSizingTest::RunTest(const FString&)
             if(TeamSize<=2)
             {
                 TestTrue(TEXT("central villa has a playable upper level"),Id!=TEXT("CentralBuilding") || L.BuildingFloors==TeamSize+1);
-                TestTrue(TEXT("compact alleys have two approaches"),Id!=TEXT("MiddleEasternAlleys") || L.DistrictAccesses==2);
+                TestTrue(TEXT("compact alleys have two approaches"),Id!=TEXT("MiddleEasternAlleys") || District || L.DistrictAccesses==2);
                 TestTrue(TEXT("compact training hall has no nave grid"),Id!=TEXT("FireTraining") || L.WarehouseNaves==0);
                 TestTrue(TEXT("compact village has one or two central blocks"),Id!=TEXT("Village") || L.VillageGeography==1 || L.VillageBlocks.Num()==1 || (TeamSize==2 && L.VillageBlocks.Num()==2));
             }
@@ -1581,7 +1615,12 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 Paths.Append(L.StairRoutes);
             }
             if(!L.VillageFord.IsEmpty())Paths.Add(L.VillageFord);
-            if(Map->LayoutConfig.bAlleyGalleries && L.Routes.IsValidIndex(1))Paths.Add(L.Routes[1]);
+            if(L.FeatureNames.Contains(TEXT("Alleys.DistrictGraph")) && L.Routes.IsValidIndex(1))
+            {
+                Paths.Add(L.Routes[1]);
+                Paths.Append(L.DistrictRoutes);
+                Paths.Append(L.GroundRoutes);
+            }
             // A straight capsule sweep cuts through the next riser. On authored
             // district stair paths check support and a bounded walking step at
             // short intervals, including the turn and both thresholds.
@@ -1640,7 +1679,7 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 const bool WalkableFloor=Blocked && Hit.GetComponent() && (TwbbSlope ||
                     Hit.GetComponent()->GetFName()==TEXT("AlleyTerrain") || Hit.GetComponent()->GetFName()==TEXT("RidgeBedrock")) && Hit.ImpactNormal.Z>=.72;
                 if(((Id==TEXT("Wall") || Urban) && L.StairRoutes.Contains(Path)) ||
-                    (L.FeatureNames.Contains(TEXT("Alleys.Galleries")) && L.RoomAccessRoutes.Contains(Path) && Path.Num()>4))
+                    (L.FeatureNames.Contains(TEXT("Alleys.DistrictGraph")) && L.StairRoutes.Contains(Path)))
                 {
                     TestTrue(FString::Printf(TEXT("Supported stair traversal %s to %s"),*A.ToString(),*B.ToString()),CanStep(A,B));
                     continue;

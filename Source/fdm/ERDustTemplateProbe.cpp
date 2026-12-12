@@ -68,6 +68,90 @@ void AERDustTemplateProbe::Tick(float Delta)
     Elapsed+=Delta;TActorIterator<AERProceduralMap> It(GetWorld());if(!It)return;
     auto* Map=*It;if(!Map->IsMapReady())return;
     const auto& L=Map->GetLayout();
+    if (FParse::Param(FCommandLine::Get(),TEXT("ERAlleyDistrictGallery")))
+    {
+        const bool Source=Map->LayoutConfig.bAlleyReference;
+        auto* PC=GetWorld()->GetFirstPlayerController();
+        if (!PC || !PC->GetPawn() || Elapsed<6) return;
+        static const TCHAR* Views[]={TEXT("Plan"),TEXT("Overview"),TEXT("Mid"),TEXT("Long"),TEXT("Tunnel"),TEXT("Court"),TEXT("Short"),TEXT("Pit")};
+        if (Phase==0)
+        {
+            PC->GetPawn()->SetActorHiddenInGame(true);
+            PC->ClientSetHUD(AHUD::StaticClass());
+            const double R=FMath::Max(L.ArenaSize.X,L.ArenaSize.Y)*.5;
+            const bool Classic=L.FeatureNames.Contains(TEXT("Alleys.LongAndShort"));
+            FVector Aim(0,0,350),Eye=FVector(.45,1.22,1.48)*R;
+            if (GateIndex==0) Eye={0,0,20000};
+            else if (GateIndex==2)
+            {
+                if (Source){Eye={-90,515,617}; Aim={-90,-1480,420};}
+                else {Eye={0,2060,180}; Aim={0,0,205};}
+            }
+            else if (GateIndex==3)
+            {
+                if (Source){Eye={4545,96,672}; Aim={4545,-2100,609};}
+                else if (Classic)
+                {
+                    Eye=L.DistrictRoutes[0][2]+FVector(0,230,80);
+                    Aim=L.DistrictRoutes[0][3]+FVector(0,0,140);
+                }
+                else {Eye={5300,3270,172}; Aim={5300,0,160};}
+            }
+            else if (GateIndex==4)
+            {
+                if (Source){Eye={-3680,-85,738}; Aim={-2050,-85,576};}
+                else if (Classic)
+                {
+                    Eye=L.DistrictRoutes[2][1]+FVector(-100,0,80);
+                    Aim={0,0,210};
+                }
+                else {Eye={2750,0,180}; Aim={700,0,201};}
+            }
+            else if (GateIndex==5)
+            {
+                if (Source){Eye={-3180,-3340,1150}; Aim={-3960,-2350,538};}
+                else if (Classic)
+                {
+                    Aim=L.DistrictRoutes[0].Last()+FVector(0,0,50);
+                    Eye=Aim+FVector(-500,410,238);
+                }
+                else {Eye={-4370,-3670,1100}; Aim={-5250,-4340,100};}
+            }
+            else if (GateIndex==6)
+            {
+                Eye=L.DistrictRoutes[1][3]+FVector(0,-70,80);
+                Aim=L.DistrictRoutes[1][4]+FVector(0,0,-80);
+            }
+            else if (GateIndex==7)
+            {
+                Eye=L.GroundRoutes[2].Last()+FVector(0,0,80);
+                Aim=L.GroundRoutes[2][0]+FVector(0,0,90);
+            }
+            auto* Camera=GetWorld()->SpawnActor<ACameraActor>(Eye,GateIndex==0 ? FRotator(-90,-90,0):(Aim-Eye).Rotation());
+            auto* Lens=Camera->GetCameraComponent();
+            Lens->SetAspectRatio(16.f/9);
+            if (GateIndex==0)
+            {
+                Lens->SetProjectionMode(ECameraProjectionMode::Orthographic);
+                Lens->OrthoWidth=R*3.65;
+            }
+            PC->SetViewTarget(Camera);
+            StageTime=Elapsed;Phase=1;
+        }
+        else if (Phase==1 && Elapsed-StageTime>2.2f)
+        {
+            const FString Path=FPaths::ProjectSavedDir()/TEXT("Testing/AlleysStudy")/
+                FString::Printf(TEXT("%s-%s.png"),Source ? TEXT("Reference"):TEXT("Classic"),Views[GateIndex]);
+            FScreenshotRequest::RequestScreenshot(Path,false,false);
+            StageTime=Elapsed;Phase=2;
+        }
+        else if (Phase==2 && Elapsed-StageTime>1.3f)
+        {
+            if (++GateIndex==(L.FeatureNames.Contains(TEXT("Alleys.LongAndShort")) ? UE_ARRAY_COUNT(Views):6)) FPlatformMisc::RequestExitWithStatus(false,0);
+            else Phase=0;
+        }
+        return;
+    }
     auto RoadBlast=[](){const auto* HE=LoadObject<UERWeaponData>(nullptr,TEXT("/Game/EclipseRecoil/Weapons/LowPoly/DA_Grenade_RGD5"));return HE ? HE->BlockExplosion:FERBlockExplosionProfile();};
     if(!HasAuthority())
     {

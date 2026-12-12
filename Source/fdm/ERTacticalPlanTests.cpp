@@ -16,6 +16,7 @@
 #include "UObject/StrongObjectPtr.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Algo/Reverse.h"
 // Top-down drawing data for one built layout: boxes, walls, interiors, routes, starts.
 static FString AlleyLayoutDrawing(const FERProceduralLayout& L)
 {
@@ -270,18 +271,42 @@ bool FERDistrictRuntimeTest::RunTest(const FString&)
             FHitResult Hit;
             TestTrue(TEXT("Seed 616 stacked floors"),World->LineTraceSingleByChannel(Hit,{1105,5,Z+20},{1105,5,Z-20},ECC_Visibility));
         }
-        const auto& Patrol=L.Routes[1];
-        for(int32 I=0;I<Patrol.Num();++I)
+        TestEqual(TEXT("Paired ramps and sunken courts"),L.GroundRoutes.Num(),4);
+        for(int32 I=2;I<L.GroundRoutes.Num();++I)
         {
-            FHitResult Hit;
-            const FVector A=Patrol[I],B=Patrol[(I+1)%Patrol.Num()];
-            const bool Blocked=World->SweepSingleByChannel(Hit,A,B,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(34,92.5));
-            TestFalse(FString::Printf(TEXT("Patrol %s to %s"),*A.ToString(),*B.ToString()),Blocked);
+            FHitResult Floor;
+            const FVector At=L.GroundRoutes[I].Last();
+            TestTrue(TEXT("Pit floor is 2.2 m below Long"),World->LineTraceSingleByChannel(
+                Floor,At+FVector(0,0,350),At-FVector(0,0,130),ECC_Visibility) && FMath::Abs(Floor.ImpactPoint.Z+220.)<2.);
         }
-        for(const auto* Paths:{&L.StairRoutes,&L.GroundRoutes})
+        const auto CheckRoute=[&](const TArray<FVector>& Route,bool Closed)
         {
-            if(Paths->IsEmpty())continue;
-            const auto& Route=(*Paths)[0];
+            for(int32 I=0;I<Route.Num()-(Closed ? 0:1);++I)
+            {
+                FHitResult Hit;
+                const FVector A=Route[I],B=Route[(I+1)%Route.Num()];
+                const bool Blocked=World->SweepSingleByChannel(Hit,A,B,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(34,92.5));
+                TestFalse(FString::Printf(TEXT("%dv%d route %s to %s at %s"),Team,Team,*A.ToString(),*B.ToString(),
+                    *Hit.ImpactPoint.ToString()),Blocked && (Closed || Hit.ImpactNormal.Z<.72));
+            }
+        };
+        CheckRoute(L.Routes[1],true);
+        for(const auto& Path:L.CrossingRoutes)CheckRoute(Path,false);
+        for(const auto& Path:L.DistrictRoutes)CheckRoute(Path,false);
+        if(!TestEqual(TEXT("Long, Short and tunnel for both sides"),L.DistrictRoutes.Num(),6) ||
+           L.GroundRoutes.Num()!=4 || L.StairRoutes.IsEmpty())continue;
+        TArray<FVector> Short=L.DistrictRoutes[2];
+        Short.Append(L.StairRoutes[0]);
+        Short.Append(L.DistrictRoutes[1]);
+        TArray<FVector> FromPit=L.GroundRoutes[2];
+        Algo::Reverse(FromPit);
+        FromPit.Append(L.DistrictRoutes[0].GetData()+2,L.DistrictRoutes[0].Num()-2);
+        // Keep the isolated checks and walk both complete approaches from
+        // their low entrances to the same elevated court.
+        const TArray<FVector>* Tests[]={&L.StairRoutes[0],&L.GroundRoutes[0],&Short,&FromPit};
+        for(const auto* It:Tests)
+        {
+            const auto& Route=*It;
             const FVector Start=Route[0],End=Route.Last(),Direction=(End-Start).GetSafeNormal2D();
             auto* Walker=World->SpawnActor<AERCharacter>(Start,Direction.Rotation());
             if(!TestNotNull(TEXT("District walker"),Walker))continue;
@@ -289,7 +314,7 @@ bool FERDistrictRuntimeTest::RunTest(const FString&)
             Move->bRunPhysicsWithNoController=true;
             Move->SetMovementMode(MOVE_Walking);
             int32 TargetIndex=1;
-            for(int32 Tick=0;Tick<1000 && Route.IsValidIndex(TargetIndex);++Tick)
+            for(int32 Tick=0;Tick<3600 && Route.IsValidIndex(TargetIndex);++Tick)
             {
                 const FVector Delta=Route[TargetIndex]-Walker->GetActorLocation();
                 if(Delta.Size2D()<25.){++TargetIndex;continue;}
@@ -331,8 +356,14 @@ bool FERDistrictRuntimeTest::RunTest(const FString&)
             CheckBreach({400,100,15},FVector::UpVector);
             CheckBreach({780,40,320},FVector::RightVector);
             const double Edge=L.ArenaSize.Y*.5;
-            TestTrue(TEXT("Perimeter still blocks after brick damage"),World->LineTraceTestByChannel(
-                {0,Edge-30,1000},{0,Edge+30,1000},ECC_Visibility));
+            for(const double Sign:{1.,-1.})
+            {
+                const double Start=FMath::Abs(L.SpawnZones[0].Center.Y);
+                FHitResult Boundary;
+                TestTrue(TEXT("Outer buildings close the base, without a rectangular rim"),
+                    World->LineTraceSingleByChannel(Boundary,{0,Start*Sign,1000},{0,Edge*Sign,1000},ECC_Visibility) &&
+                    FMath::Abs(Boundary.ImpactPoint.Y)<Edge-500);
+            }
         }
     }
     World->DestroyWorld(false);GEngine->DestroyWorldContext(World);

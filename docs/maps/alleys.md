@@ -13,6 +13,21 @@ It defaults to the configured team size and remembers the selection during this
 app session. Bot counts are independent. The choice applies to offline session rules.
 
 For Alleys, **Map variant** selects Classic (default) or Galleries in Play Offline.
+
+Classic uses a half-turn pair of districts inspired by the supplied Dust II
+reference. Mid runs between the screened bases through two arched gates. Long
+passes through a two-door vestibule and turns at a sunken court. A 21 m ramp
+climbs to the upper court. The pit descends 2.2 m over 8 m. The covered
+crossing from Mid leads to a switchback stair, then Short follows Mid and
+turns into the same upper court. Both walks meet on the tunnel roof above
+Mid. The 5.69 m rise comes from the measured
+two-level overlap in the local reference. Long, Short and the tunnel have
+separate traversal paths including their actual thresholds. The route graph
+uses the vestibule and market entrances on opposite sides of each base,
+and registers the flights once as stairs. Larger profiles
+add market links, outer courts and stairs. The seed varies junctions,
+approaches, setbacks and street widths while retaining these landmarks.
+
 Galleries builds a labelled room graph before painting either floor. The seed
 moves the halls and junctions, swaps the upper covered branch with the lower
 market approach and selects a straight crossing, offset fork or tunnel for 3v3
@@ -36,8 +51,8 @@ uses the nearest profile from 2 through 8 without changing player limits.
 Map.FixedSeed controls replay. Explicit standalone development URLs still select
 their respective studies. Unsized editor recipes retain the original builder.
 
-The native generator samples the district grammar at runtime. It needs no Python,
-OBJ. It targets 1,300 m² per team-size unit. The 3v3 base centres are 76 m apart. Main streets get an extra 105 cm per side
+The native generator needs no external source files at runtime. It targets
+1,300 m² per team-size unit. The 3v3 base centres are 76 m apart. Main streets get an extra 105 cm per side
 before area fitting and snapping to the one-metre grid. Each 8 × 10 m stair hall
 contains two opposing flights of 16 steps with a shared landing. The generator
 counts overlapping storeys once, and retries disconnected or out-of-budget layouts.
@@ -46,19 +61,14 @@ screens and rejected seeds can differ. Each stair occupies an opening in the upp
 floor. Only stairs and ramps join the two floor masks. The regular match always
 uses displaced fracture cells, independent of local preview switches.
 
-Run `EclipseRecoil.Maps.TacticalPlan.DistrictRuntime` for collision, sizing and
-patrol clearance and character traversal on seed 616 across all seven profiles.
-The test also samples 24 signed seeds per size for logical generation and area.
-
-Solid lots rise 3.2 to 4.4 m above their reference elevation. Each half of
-a ramp uses its upper elevation for adjoining lots. Parapets follow the grade.
-Short repeated offsets on single-level streets receive diagonal solid infill
-with matching collision. Lot walls and infill share stone or plaster finishes
-by seed and roof height. Thin elevated slabs, interior screens and parapets
-above playable streets use destructible brick. Stair flights and their solid
-turning landings use fixed brick. Foundations, solid lots and perimeter
-barriers remain fixed.
-A setback perimeter wall closes the roof boundary.
+Classic flood-fills the exterior and keeps a four-metre building frontage
+on the outer streets. Enclosed lots stay solid. The facades close the
+playable boundary above the highest court. Windows, sills and cornices
+follow street edges. Galleries uses lower lots with a setback perimeter wall.
+Short repeated offsets have solid diagonal infill. Parapets follow the grade.
+Thin elevated slabs, interior screens and parapets above playable streets
+use destructible brick. Stair flights and their turning landings use fixed
+brick. Foundations, solid lots and tunnel ribs remain fixed.
 
 Additional mirrored timber crates provide standing cover in courts and climbing
 footholds beside low upper walls. Placement reserves spawn, stair, ramp and patrol
@@ -130,7 +140,7 @@ heights are recorded as overlap patches with separate surface IDs. Height bands
 provide provisional surface segmentation. The report supplies geometric
 evidence for the graph and does not infer doors or classify stair flights.
 
-### Regular districts
+### Legacy district builders
 
 Original seeded districts informed by a user minimap and *Making of Dust 2*. Generates 2–4 main
 approaches, winding streets, plazas, and 0–2 central walls with 2–4 arches. Separators have narrow firing slits below a walkable crown. Access is paired at the lateral
@@ -185,10 +195,27 @@ the spawn terraces, so actual street heights vary. The area target is 1,000m² p
 
 ## Verify
 
+`EclipseRecoil.Maps.TacticalPlan.DistrictRuntime` builds 24 signed seeds per
+size. For seed 616 it checks stacked floors, the pits, patrol clearance and
+movement from the tunnel and pit to the upper court in all seven profiles.
+
+Run `python3 scripts/preview-map-sizing.py --templates MiddleEasternAlleys --team-size 4 --seeds 42 73 7919 --verify-seeds 512`.
+The Classic preview includes a separate drawing for each level. The native
+physics test sweeps a standing capsule along the three paired routes, ramps,
+stairs and exits. Use `-ERMapPhysicsSeeds=` for extra cases.
+
+For local screenshots launch a development game on `L_MiddleEasternAlleys`
+with `-ERDustTemplateProbe -ERAlleyDistrictGallery`. The output is under
+`Saved/Testing/AlleysStudy`. The standalone `?AlleysReference=1` option needs
+the locally prepared reference. Keep reference geometry and textures outside Git.
+
 Run `EclipseRecoil.Maps.AlleyGalleries` for the size sweep. For a physical
 generation check use `EclipseRecoil.Maps.TeamSizingPhysics` with
 `-ERMapPlanTemplates=MiddleEasternAlleys -ERMapPlanTeamSize=3 -ERAlleyGalleries`.
 
+### Legacy studies
+
+The following checks require the respective legacy builder.
 
 `EclipseRecoil.Maps.TeamSizingPhysics` checks standing capsule traversal of all six Dust thresholds in both directions. Map generation also checks the Mid sightline to the junction and both teams’ starts against the spawned collision. Use `-ERMapPlanTemplates=MiddleEasternAlleys -ERMapPlanTeamSize=3 -ERMapPhysicsSeeds=1,4,6,10,14,16,18,21,26,28` for ten Dust layouts, or repeat with team size 4. The Alleys gallery from `scripts/preview-map-sizing.py` includes a Mid and Long detail for each Dust plan.
 
@@ -203,4 +230,4 @@ to the cloister crossing, checks overhead cover up to each fork and tests
 the covered approaches and all starts from positions across both roofs.
 The preview shows the ground-level choices and the roof routes at the same scale.
 
-`test-dust-template.py` (`--architecture`, `--render`, `--network`, `--plans`, `--passage`, `--modules`). Native: `EclipseRecoil.Destruction.MiddleEastern*`. The architecture test settles a character on the intact roof, opens the slab and checks that the character falls and lands inside. The brick tower test compares both support evaluators on the intact district, then cuts the tower walls and checks that the deck collapses.
+`test-dust-template.py` (`--architecture`, `--render`, `--network`, `--plans`, `--passage`, `--modules`). Native: `EclipseRecoil.Destruction.MiddleEastern*`. The architecture test settles a character on the intact roof, opens the slab and checks that the character falls and lands inside. The brick tower test selects the unsized town recipe and compares both support evaluators on the intact district, then cuts the tower walls and checks that the deck collapses.
