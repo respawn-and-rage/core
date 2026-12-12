@@ -28,7 +28,7 @@ NOTES = {'CentralBuilding': 'Edificio centrale: 1 piano + tetto', 'MiddleEastern
          'Twbb': 'Gallerie a L · fianchi in quota · sottopasso a gomito',
          'City': 'Incrocio a T · tetti dei magazzini',
          'LittleTown': 'Mercato coperto · terrazze comunicanti',
-         'Ramelle': 'Campanile · guado · ponti e passerelle',
+         'Ramelle': 'Due campanili · guado · ponti coperti',
          'Turnpike': 'Stazione · gallerie sopraelevate · banchine'}
 DISTRICTS = {'City', 'LittleTown', 'Ramelle', 'Turnpike'}
 BACKGROUND = '#f7f6f1'
@@ -368,7 +368,7 @@ def card(d, plan, x, y, w, h, scale):
         if upper and ident=='Ramelle':
             # Route coordinates are one metre above the standing surface.
             height = max(point[2] for path in upper for point in path) - 1
-            note += f' · cella campanaria a +{height:.1f} m'.replace('.', ',')
+            note += f' · celle campanarie a +{height:.1f} m'.replace('.', ',')
         elif upper:
             distance = max(sum(math.dist(a, b) for a,b in zip(path, path[1:])) for path in upper)
             note += f' · percorso in quota di {distance:.1f} m'.replace('.', ',')

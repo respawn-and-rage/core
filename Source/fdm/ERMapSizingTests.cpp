@@ -22,6 +22,51 @@
 #if WITH_DEV_AUTOMATION_TESTS
 namespace
 {
+// Ramelle emits the two sides together, before the shared open-ground
+// pass and the independently furnished rooms. Check the actual shapes,
+// including the pitches of paired roofs, rather than only the recipe flag.
+bool RamelleHalfTurn(const FERProceduralLayout& L)
+{
+    const auto Opposite=[](FVector P){ return FVector(-P.X,-P.Y,P.Z); };
+    if (L.LayoutSymmetry!=EERTemplateSymmetry::HalfTurn ||
+        L.GroundFixedStart<=0 || L.GroundFixedStart%2!=0 ||
+        L.GroundLadderStart<8 || L.GroundLadderStart%2!=0) return false;
+    for (int32 I=0; I<L.GroundFixedStart; I+=2)
+    {
+        const auto& A=L.FixedPieces[I];
+        const auto& B=L.FixedPieces[I+1];
+        if (!Opposite(A.Transform.GetLocation()).Equals(B.Transform.GetLocation(),.01) ||
+            !A.Transform.GetScale3D().Equals(B.Transform.GetScale3D(),.001) ||
+            !Opposite(A.Transform.GetRotation().GetAxisZ()).Equals(B.Transform.GetRotation().GetAxisZ(),.001) ||
+            A.Roof!=B.Roof || A.VisualOnly!=B.VisualOnly || (!A.VisualOnly && A.Material!=B.Material)) return false;
+    }
+    for (int32 I=0; I<L.GroundLadderStart; I+=2)
+    {
+        const auto& A=L.Ladders[I];
+        const auto& B=L.Ladders[I+1];
+        if (!Opposite(A.Frame.GetLocation()).Equals(B.Frame.GetLocation(),.01) ||
+            !Opposite(A.Frame.GetRotation().GetAxisX()).Equals(B.Frame.GetRotation().GetAxisX(),.001) ||
+            A.DeckHeight!=B.DeckHeight) return false;
+    }
+    for (const auto& Cut:L.InaccessibleGround)
+        if (!L.InaccessibleGround.ContainsByPredicate([&](const FBox& Other)
+            { return Opposite(Cut.GetCenter()).Equals(Other.GetCenter(),.01) && Cut.GetSize().Equals(Other.GetSize(),.01); }))
+            return false;
+    for (const auto& Path:L.Routes)
+    {
+        if (!L.Routes.ContainsByPredicate([&](const TArray<FVector>& Other)
+        {
+            if (Path.Num()!=Other.Num()) return false;
+            // The canal itself is one route traversed in either direction.
+            const bool Reverse = &Path == &Other;
+            for (int32 I=0; I<Path.Num(); ++I)
+                if (!Opposite(Path[I]).Equals(Other[Reverse ? Path.Num()-1-I : I],.01)) return false;
+            return true;
+        })) return false;
+    }
+    return true;
+}
+
 double RoomFloorAreaM2(const FERProceduralLayout& L)
 {
     double Area=0;
@@ -468,6 +513,8 @@ bool FERMapSizingTest::RunTest(const FString&)
             TestTrue(TEXT("starts remain independent of expected team size"),L.AlphaSpawns.Num()>=8 && L.OmegaSpawns.Num()==L.AlphaSpawns.Num());
             for(int32 I=0;I<L.AlphaSpawns.Num();++I)
             {auto P=L.AlphaSpawns[I].GetLocation();if(L.LayoutSymmetry!=EERTemplateSymmetry::Mirror)P.X=-P.X;P.Y=-P.Y;TestTrue(TEXT("equal paired spawn distances"),P.Equals(L.OmegaSpawns[I].GetLocation(),.02));}
+            if (T->Archetype==EERMapArchetype::Ramelle)
+                TestTrue(*FString::Printf(TEXT("Ramelle seed %d pairs streets, buildings, ladders and paths"),Seed),RamelleHalfTurn(L));
             for(const auto& Node:L.RoomNodes)
                 TestTrue(TEXT("room footprints remain inside measured arena"),FMath::Abs(Node.Center.X)+Node.Size.X*.5+20<=L.ArenaSize.X*.5 && FMath::Abs(Node.Center.Y)+Node.Size.Y*.5+20<=L.ArenaSize.Y*.5);
             if(L.UnderpassAxis==1)for(int32 I=1;I<L.UnderpassRoute.Num();++I)
@@ -1220,11 +1267,24 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 {
                     TestTrue(TEXT("two bridges and a submerged lower route"),L.StairRoutes.Num()==4 &&
                         L.UnderpassRoute.Num()==3 && Map->WaterDepthAt({0,0,-48})>20);
-                    for(int32 Level=1;Level<=3;++Level)
-                        TestEqual(TEXT("one continuous church climb up to the bell chamber"),
-                            L.Ladders.FilterByPredicate([Level](const auto& Entry){return Entry.Frame.GetLocation().Z==Level*320;}).Num(),1);
-                    for(const auto& Run:L.RooftopRoutes)
-                        if(Run[0].Z>=740)WalkPath(Run,TEXT("walk the church landing to the next ladder or viewing bay"));
+                    const auto Tops=L.Ladders.FilterByPredicate([](const auto& Entry){return Entry.Frame.GetLocation().Z==960;});
+                    TestEqual(TEXT("one bell chamber on each bank"),Tops.Num(),2);
+                    for (const auto& Top:Tops)
+                    {
+                        const FVector P=Top.Frame.GetLocation();
+                        TestTrue(TEXT("belfries occupy diagonally opposite corners"),P.X*P.Y>0 && FMath::Abs(P.X)>L.ArenaSize.X*.5-500);
+                        for (int32 Level=0; Level<4; ++Level)
+                        {
+                            const FVector Foot=Top.Frame.TransformPosition({0,Level%2==0 ? 290. : 0.,(Level-3)*320.});
+                            TestTrue(TEXT("each alternating hatch has a ladder"),L.Ladders.ContainsByPredicate([&](const auto& Entry)
+                                {return Entry.Frame.GetLocation().Equals(Foot,.01) && Entry.DeckHeight==320;}));
+                            const FVector Landing=Foot+Top.Frame.TransformVector({-100,0,420});
+                            const auto* Run=L.RooftopRoutes.FindByPredicate([&](const auto& Route)
+                                {return !Route.IsEmpty() && Route[0].Equals(Landing,.01);});
+                            if (TestNotNull(TEXT("continuation from the ladder"),Run))
+                                WalkPath(*Run,TEXT("walk the church landing to the next ladder or viewing bay"));
+                        }
+                    }
                 }
                 if(Id==TEXT("Turnpike"))
                     TestTrue(TEXT("freight steps and two fire escapes reach the viaduct"),

@@ -65,7 +65,7 @@ geometry. Source maps, scripts and textures stay outside the project.
 | [Twbb](maps/twbb.md) | Supplied industrial arena references | Covered L-shaped galleries, graded flanks with undercroft links, and a raised central terrace. |
 | [City](maps/city.md) | ut4_city | T junction, recessed loading yard, staggered shop fronts, trucks and linked warehouse roofs. |
 | [Little Town](maps/little-town.md) | ut_little_town | Covered market, gardens, pitched houses and linked terraces above the stalls. |
-| [Ramelle](maps/ramelle.md) | su_ramelle_a5 | Winding village, a single climbable belfry, river, bridges and quayside terraces. |
+| [Ramelle](maps/ramelle.md) | su_ramelle_a5 | Two climbable belfries on opposite banks, covered bridges, church squares and quayside terraces. |
 | [Turnpike](maps/turnpike.md) | ut4_turnpike_z | Offset factory wings, station, railway, upper office galleries and raised freight docks. |
 | Rocky | Lunacy | Circular rock field divided by a climbable crest, two tunnels and small lunar outposts. |
 
@@ -74,7 +74,8 @@ geometry. Source maps, scripts and textures stay outside the project.
 - `ERProcedural::Build` is deterministic from the replicated seed and validates before
   committing; invalid layouts are rejected atomically. Each peer repeats the same bounded
   attempts (16, or 1024 for alleys), and the attempt index enters the digest.
-- **Paired symmetry.** City, Little Town, Ramelle and Turnpike use asymmetric street plans
+- **Paired symmetry.** Ramelle uses a half-turn for both banks, including its church towers,
+  bridge approaches and recessed street fronts. City, Little Town and Turnpike use asymmetric street plans
   with paired starts. Their builders declare each unique building and route explicitly.
   For paired layouts, sample one half, then apply the recipe’s half-turn or reflection
   across Y=0 to geometry, spawns and collision. `EERTemplateSymmetry::Mirror` is available

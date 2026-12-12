@@ -427,8 +427,12 @@ void AERMapTemplateProbe::TickOutdoor(AERProceduralMap* Map)
                 const FVector Climb=Layout.Ladders[0].Frame.GetLocation();
                 Target=FVector(0,0,180);
                 Eye=Target+FVector(-Radius*1.34,-Radius*.52,Radius*1.76);
-                if (Type==EERMapArchetype::Ramelle)
-                    Eye=Target+FVector(Radius*1.05,Radius*1.31,Radius*1.78);
+                if (Type==EERMapArchetype::Ramelle && GalleryIndex==0)
+                {
+                    // Look across the diagonal so both towers frame the canal.
+                    Target.Z=-Radius*.10;
+                    Eye=Target+FVector(Radius*1.08,-Radius*1.01,Radius*1.44);
+                }
                 if(GalleryIndex==1)
                 {
                     Eye=Path[0]+FVector(0,0,60);
