@@ -60,6 +60,33 @@ Movement bots run server-only staggered 22s posture cycles and use normal moveme
 intents, with bounded local obstacle searches (12 directions, 7m, every 2s). Smoke
 does not affect bot vision. Stationary targets keep team, skin and start across respawns.
 
+### Aim tracking laboratory
+
+Development builds expose **Play Offline → Aim tracking lab**. On Mac,
+`scripts/aim-tracking-lab.command` launches it directly. It is an opt-in standalone
+fixture above Depot, not a production map or a network mode. The player starts at
+the centre of a clear arena; one enemy follows a 10m circle, alternates 8s of running
+and 8s of sprint intent, and jumps every 2.5s. It uses ordinary acceleration, air
+control, stamina, damage and the configured respawn delay. Each new life returns to
+the circle, immediately vulnerable. The bot never fires. Round limits are disabled
+inside the lab, and firearm reserves refill while magazines and reloads stay normal.
+The player may move to compare their own running; F5 returns to the centre.
+
+Launcher options: `-ERAimTrackingRadius=5` (5–20 metres),
+`-ERAimTrackingMode=run` or `-ERAimTrackingMode=sprint` (otherwise alternating),
+and `-ERAimTrackingNoJump`. Sprint-only intent still obeys stamina and retries each
+16s cycle. The overlay displays actual speed, lives, frame-time median/p95 over the
+last half-second, and current mouse sensitivity. Use **Esc → Setup**
+to adjust sensitivity without changing the route.
+The lab does not override mouse or graphics preferences.
+
+For fluidity comparisons, keep radius, movement mode and graphics fixed and
+monitor frame-time spikes while tracking and moving. The automated `--linear`
+test uses a temporary legacy profile with 50% sensitivity. It sends a diagonal
+through the controller's mouse axes, checks the angular distance, reverses it
+in 16 steps and checks every increment and the frame after release. Automatic
+camera tracking pauses during the check. An input replay cannot establish mouse feel.
+
 ## Movement
 
 | Action | Value |
@@ -111,8 +138,11 @@ Space lets go. Walkable grades use normal movement. Vertical or overhanging
 faces and the arena boundary are excluded. All equipment stays stowed while
 climbing, including pistols, knives and grenades.
 
-Traversal uses `UERMovement` and saved moves. `IA_Look` scalar is 0.18. Camera bob is
-cosmetic. FPS arms, weapon and muzzle flash render as FirstPerson primitives.
+Traversal uses `UERMovement` and saved moves. `IA_Look` scalar is 0.18.
+`ERViewMotion` integrates cosmetic camera bob over the step cycle and decays local
+view impulses by elapsed time. The camera offsets leave controller and server aim
+unchanged. Remote posture uses Unreal's smoothed mesh transform directly in
+exponential mode. FPS arms, weapon and muzzle flash render as FirstPerson primitives.
 Stable capsule dimensions skip redundant collision and overlap updates; posture blending,
 floor checks and ceiling clearance remain active. If turning puts an auxiliary clearance
 volume inside an obstacle, movement into it stops without pushing the player backwards.
@@ -125,8 +155,10 @@ and saves them locally in GameUserSettings. Assigning a used key swaps the two b
 The wheel is reserved for cycling items. Sprint and prone double taps follow the active
 forward and crouch keys. The countdown guide, inventory and prone hint show the active keys.
 
-Mouse smoothing is disabled in the project input settings. Mouse acceleration defaults
-to zero and can be adjusted in the menu. Saved mouse preferences are preserved.
+Mouse movement is linear at a given sensitivity and zoom level. The game applies
+no mouse acceleration or smoothing. **Setup → Mouse sensitivity** adjusts the
+multiplier on both axes. Saving keeps the selected sensitivity and removes the
+obsolete acceleration key from older profiles.
 
 Defaults: WASD, mouse, left click fire, right click scope (with a hand grenade: left click
 overarm throw, right click underhand throw at half speed; see [EQUIPMENT](EQUIPMENT.md)), Space jump/climb/respawn, Shift walk,
@@ -213,10 +245,12 @@ automatic respawn, bomb or capture modes. Competitive balance needs real playtes
 | Any gameplay | `test-network.py`; add `--accuracy`, `--skins` as relevant |
 | Movement, posture, stamina | `test-movement.py` (`--posture-only --render`), `test-player-mechanics.py` |
 | Control bindings | `test-movement.py --remapped-controls`, `test-hud.py --render --countdown` |
+| Mouse sensitivity | `test-lobby.py --settings` checks profile migration and persistence. Inspect Setup with `test-lobby.py --gallery`. |
 | Server settings | `test-server-settings.py` (`--regressions`, `--network`, `--render`) |
 | Lobby, rotation, capacity | `test-lobby.py`, `test-round-rotation.py`, `test-capacity.py`, `test-admission.py --bots`, `test-session.py` |
 | Skull Hunt | `test-lobby.py --skull-hunt` or `--ballot-gallery` for Metal screenshots |
 | Bots | `test-bots.py`, `test-bot-loadouts.py` |
+| Aim tracking lab | `test-aim-tracking.py --linear` with `--fps 30`, `--fps 144` or `--render` for a Metal capture. Native tests include `FDM.Input.MouseResponse` and `EclipseRecoil.Player.ViewMotion`. |
 | Messages | `test-gameplay-messages.py`, `test-network.py --render` |
 
 Prone footprint, clearance contacts, thin walls and death camera regression: native

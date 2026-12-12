@@ -13,6 +13,9 @@
 #include "ERRecon.h"
 #include "ERInterfaceStyle.h"
 #include "ERHUDLayout.h"
+#include "ERViewMotion.h"
+#include "BatchedElements.h"
+#include "CanvasTypes.h"
 #include "Fonts/FontMeasure.h"
 #include "Rendering/SlateRenderer.h"
 #include "RenderingThread.h"
@@ -127,8 +130,6 @@ void UERGameInstance::Init()
     AlphaSkin = ERSkins::ValidIndex(AlphaSkin); OmegaSkin = ERSkins::ValidIndex(OmegaSkin);
     GConfig->GetFloat(TEXT("EclipseRecoil.Input"), TEXT("MouseSensitivity"), MouseSensitivity, GGameUserSettingsIni);
     MouseSensitivity = FMath::IsFinite(MouseSensitivity) ? FMath::Clamp(MouseSensitivity, 0.f, 1.f) : .5f;
-    GConfig->GetFloat(TEXT("EclipseRecoil.Input"), TEXT("MouseAcceleration"), MouseAcceleration, GGameUserSettingsIni);
-    MouseAcceleration = FMath::IsFinite(MouseAcceleration) ? FMath::Clamp(MouseAcceleration, 0.f, 1.f) : 0.f;
     if (!IsRunningDedicatedServer()) Controls.Load();
     GConfig->GetFloat(TEXT("EclipseRecoil.Audio"), TEXT("SoundVolume"), SoundVolume, GGameUserSettingsIni);
     SetSoundVolume(SoundVolume);
@@ -185,12 +186,6 @@ void UERGameInstance::Shutdown()
     SaveMusicVolume();
     GEngine->OnNetworkFailure().Remove(NetworkFailureHandle); GEngine->OnTravelFailure().Remove(TravelFailureHandle); Super::Shutdown();
 }
-float UERGameInstance::GetMouseLookMultiplier() const
-{
-    // IA_Look already scales by 0.18. The slider midpoint lowers that to 0.16;
-    // logarithmic travel gives equal proportional adjustment on either side.
-    return (0.16f / 0.18f) * FMath::Pow(4.f, 2.f * MouseSensitivity - 1.f);
-}
 void UERGameInstance::SetMouseSensitivity(float Value)
 {
     if (!FMath::IsFinite(Value)) return;
@@ -200,16 +195,9 @@ void UERGameInstance::SetMouseSensitivity(float Value)
 void UERGameInstance::SaveMouseSensitivity()
 {
     GConfig->SetFloat(TEXT("EclipseRecoil.Input"), TEXT("MouseSensitivity"), MouseSensitivity, GGameUserSettingsIni);
-    GConfig->SetFloat(TEXT("EclipseRecoil.Input"), TEXT("MouseAcceleration"), MouseAcceleration, GGameUserSettingsIni);
+    GConfig->RemoveKey(TEXT("EclipseRecoil.Input"), TEXT("MouseAcceleration"), GGameUserSettingsIni);
     GConfig->Flush(false, GGameUserSettingsIni);
-    UE_LOG(LogTemp, Display, TEXT("ER_MOUSE_SENSITIVITY slider=%.0f%% multiplier=%.3f"), MouseSensitivity * 100.f, GetMouseLookMultiplier());
-    UE_LOG(LogTemp, Display, TEXT("ER_MOUSE_ACCELERATION slider=%.0f%%"), MouseAcceleration * 100.f);
-}
-void UERGameInstance::SetMouseAcceleration(float Value)
-{
-    if (!FMath::IsFinite(Value)) return;
-    MouseAcceleration = FMath::Clamp(Value, 0.f, 1.f);
-    GConfig->SetFloat(TEXT("EclipseRecoil.Input"), TEXT("MouseAcceleration"), MouseAcceleration, GGameUserSettingsIni);
+    UE_LOG(LogTemp, Display, TEXT("ER_MOUSE_SENSITIVITY slider=%.0f%% multiplier=%.3f"), MouseSensitivity * 100.f, ERMouseResponse::Multiplier(MouseSensitivity));
 }
 void UERGameInstance::SetSoundVolume(float Value)
 {
@@ -314,6 +302,16 @@ void UERGameInstance::Host(int32 BotCount, bool bStationaryTarget)
     Options += LoadoutOptions();
     Options += FString::Printf(TEXT("?Primary=%d?AlphaSkin=%d?OmegaSkin=%d"), PrimaryWeapon, AlphaSkin, OmegaSkin);
     UGameplayStatics::OpenLevel(GetWorld(), TEXT("/Game/EclipseRecoil/Maps/L_Depot"), true, Options);
+}
+void UERGameInstance::StartAimTrackingLab()
+{
+#if !UE_BUILD_SHIPPING
+    CommitServerRules();
+    FString Options = TEXT("ERAimTrackingLab=1?EROfflineSky=1?Name=") + AERGameMode::SanitizeName(LocalName);
+    Options += LoadoutOptions();
+    Options += FString::Printf(TEXT("?Primary=%d?AlphaSkin=%d?OmegaSkin=%d"), PrimaryWeapon, AlphaSkin, OmegaSkin);
+    UGameplayStatics::OpenLevel(GetWorld(), TEXT("/Game/EclipseRecoil/Maps/L_Depot"), true, Options);
+#endif
 }
 bool UERGameInstance::IsValidAddress(const FString& Address)
 {
@@ -935,17 +933,16 @@ void AERPlayerController::Look(const FInputActionValue& Value)
     const UERGameInstance* GI = GetGameInstance<UERGameInstance>();
     const FVector2D Input = Value.Get<FVector2D>();
     if (!FMath::IsFinite(Input.X) || !FMath::IsFinite(Input.Y)) return;
-    const float Gain = GI ? ERMouseResponse::Gain(Input, FApp::GetDeltaTime(), GI->GetMouseAcceleration()) : 1.f;
     const auto* C = Cast<AERCharacter>(GetPawn());
     const float ZoomGain = C && C->Weapon && !C->IsWeaponStowed() ? (C->Weapon->Data && C->Weapon->Data->ScopeMode==1 ? FMath::Lerp(90.f,C->Weapon->Tuned()->ZoomFOV,C->GetIronAimBlend()) : C->Weapon->GetScopeFOV())/90.f : 1.f;
-    const FVector2D Axis = Input * Gain * (GI ? GI->GetMouseLookMultiplier() : 0.16f / 0.18f) * ZoomGain;
+    const FVector2D Axis = ERMouseResponse::Apply(Input, GI ? GI->GetMouseSensitivity() : .5f, ZoomGain);
     AddYawInput(Axis.X); AddPitchInput(-Axis.Y);
 #if !UE_BUILD_SHIPPING
     if (bInputAudit && FApp::GetCurrentTime() >= NextMouseAuditAt)
     {
         NextMouseAuditAt = FApp::GetCurrentTime() + .1;
-        UE_LOG(LogTemp, Display, TEXT("ER_MOUSE_LOOK input=%.3f,%.3f dt=%.5f gain=%.3f output=%.3f,%.3f"),
-            Input.X, Input.Y, FApp::GetDeltaTime(), Gain, Axis.X, Axis.Y);
+        UE_LOG(LogTemp, Display, TEXT("ER_MOUSE_LOOK input=%.3f,%.3f dt=%.5f output=%.3f,%.3f"),
+            Input.X, Input.Y, FApp::GetDeltaTime(), Axis.X, Axis.Y);
     }
 #endif
 }
@@ -1475,6 +1472,60 @@ FVector2D AERHUD::DrawHUDTextAnchored(const FString& Value, FVector2D Position, 
     return Size;
 }
 
+namespace
+{
+void DrawReticleRing(FCanvas& Canvas, FVector2D Origin, float Radius, float Scale, int32 Capacity,
+    int32 Remaining, const FLinearColor& AmmoColor)
+{
+    // One centre and two shared rings per disc. Preserve the translucent
+    // shadow/ink order and the full feather geometry even on large magazines.
+    constexpr int32 Segments = 16;
+    static const auto Circle = []
+    {
+        TStaticArray<FVector2D, Segments> Points;
+        for (int32 I = 0; I < Segments; ++I)
+        {
+            const float Angle = I * 2.f * PI / Segments;
+            Points[I] = FVector2D(FMath::Cos(Angle), FMath::Sin(Angle));
+        }
+        return Points;
+    }();
+    auto* Batch = Canvas.GetBatchedElements(FCanvas::ET_Triangle, nullptr, GWhiteTexture, SE_BLEND_Translucent);
+    Batch->AddReserveVertices(Capacity * 2 * (1 + Segments * 2));
+    Batch->AddReserveTriangles(Capacity * 2 * Segments * 3, GWhiteTexture, SE_BLEND_Translucent);
+    const FHitProxyId HitId = Canvas.GetHitProxyId();
+    const auto Vertex = [&](const FVector2D& P, const FLinearColor& Color)
+    {
+        return Batch->AddVertexf(FVector4f(float(P.X), float(P.Y), 0, 1), FVector2f::ZeroVector, Color, HitId);
+    };
+    const auto Disc = [&](FVector2D At, float Size, float Feather, const FLinearColor& Ink)
+    {
+        const FLinearColor Clear = Ink.CopyWithNewOpacity(0);
+        const int32 Middle = Vertex(At, Ink);
+        int32 Inner[Segments], Outer[Segments];
+        for (int32 I = 0; I < Segments; ++I)
+        {
+            Inner[I] = Vertex(At + Circle[I] * (Size - Feather), Ink);
+            Outer[I] = Vertex(At + Circle[I] * Size, Clear);
+        }
+        for (int32 I = 0; I < Segments; ++I)
+        {
+            const int32 J = (I + 1) % Segments;
+            Batch->AddTriangle(Middle, Inner[I], Inner[J], GWhiteTexture, SE_BLEND_Translucent);
+            Batch->AddTriangle(Inner[I], Outer[I], Outer[J], GWhiteTexture, SE_BLEND_Translucent);
+            Batch->AddTriangle(Inner[I], Outer[J], Inner[J], GWhiteTexture, SE_BLEND_Translucent);
+        }
+    };
+    for (int32 I = 0; I < Capacity; ++I)
+    {
+        const float Angle = -PI * .5f + (2.f * PI * I) / Capacity;
+        const FVector2D Center = Origin + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Radius;
+        Disc(Center + FVector2D(0, .75f * Scale), 3.35f * Scale, 1.4f * Scale, FLinearColor(0,0,0,.8f));
+        Disc(Center, 1.85f * Scale, .7f * Scale, I < Remaining ? AmmoColor : FLinearColor(.14f,.19f,.23f,.55f));
+    }
+}
+}
+
 void AERHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -1503,7 +1554,8 @@ void AERHUD::DrawHUD()
     }
     const bool bLab = GetWorld()->GetMapName().Contains(TEXT("L_MovementLab"));
     const auto* Character = Cast<AERCharacter>(PC->GetPawn());
-    if (const auto* Weapon = Character && !Character->Health->bDead && !Character->IsWeaponStowed() ? Character->Weapon.Get() : nullptr; Weapon && Weapon->HasOpticalScope() && Weapon->ScopeLevel)
+    const bool Stowed = Character && !Character->Health->bDead && Character->IsWeaponStowed();
+    if (const auto* Weapon = Character && !Character->Health->bDead && !Stowed ? Character->Weapon.Get() : nullptr; Weapon && Weapon->HasOpticalScope() && Weapon->ScopeLevel)
     {
         const float R = FMath::Min(W,H)*.48f, CX=W*.5f, CY=H*.5f;
         // Opaque outside a circular lens, including ultrawide side bars: four bars around the
@@ -1598,51 +1650,12 @@ void AERHUD::DrawHUD()
             // Beyond that margin the radius follows the same cone used by the server.
             const float TargetRadius = FMath::Max(26.f, Capacity*.55f) * Scale + (W * .5f / FMath::Tan(HalfFov)) * FMath::Tan(FMath::DegreesToRadians(Spread));
             if (ReticleWeapon.Get() != Weapon) { ReticleWeapon = const_cast<AERWeapon*>(Weapon); ReticleRadius = TargetRadius / W; }
-            ReticleRadius = FMath::FInterpTo(ReticleRadius, TargetRadius / W, GetWorld()->GetDeltaSeconds(), 18.f);
-            const bool bUnavailable = Character->IsWeaponStowed() || Weapon->bReloading || Cast<UERMovement>(Character->GetCharacterMovement())->bHighClimb;
+            ReticleRadius = FMath::Lerp(TargetRadius / W, ReticleRadius, ERViewMotion::Retention(18.f, GetWorld()->GetDeltaSeconds()));
+            const bool bUnavailable = Stowed || Weapon->bReloading || Cast<UERMovement>(Character->GetCharacterMovement())->bHighClimb;
             const FLinearColor AmmoColor = bUnavailable ? FLinearColor(1.f,.7f,.25f,.8f) :
                 (Remaining <= Capacity / 5 ? FLinearColor(1.f,.4f,.18f,.95f) : FLinearColor(.8f,.95f,1.f,.9f));
             // Keep ammunition and the real spread cone visible through every aiming mode.
-            for (int32 I = 0; I < Capacity; ++I)
-            {
-                const float Angle = -PI * .5f + (2.f * PI * I) / Capacity;
-                const FVector2D Direction(FMath::Cos(Angle), FMath::Sin(Angle));
-                const FVector2D Center = FVector2D(W*.5f,H*.5f) + Direction * (ReticleRadius * W);
-                const FLinearColor DotColor = I < Remaining ? AmmoColor : FLinearColor(.14f,.19f,.23f,.55f);
-                constexpr int32 DotSegments = 16;
-                const float DotRadius = 1.85f * Scale;
-                TArray<FCanvasUVTri> DotTriangles;
-                DotTriangles.Reserve(DotSegments * 3);
-                const auto AddDotTriangle = [&DotTriangles](const FVector2D& A, const FLinearColor& ColorA,
-                    const FVector2D& B, const FLinearColor& ColorB,
-                    const FVector2D& C, const FLinearColor& ColorC)
-                {
-                    FCanvasUVTri Triangle;
-                    Triangle.V0_Pos = A; Triangle.V0_Color = ColorA;
-                    Triangle.V1_Pos = B; Triangle.V1_Color = ColorB;
-                    Triangle.V2_Pos = C; Triangle.V2_Color = ColorC;
-                    DotTriangles.Add(Triangle);
-                };
-                const auto AddDisc = [&](FVector2D At, float Radius, float Feather, FLinearColor Ink)
-                {
-                    const FLinearColor Clear = Ink.CopyWithNewOpacity(0);
-                    for (int32 Segment = 0; Segment < DotSegments; ++Segment)
-                    {
-                        const float A = Segment * 2.f * PI / DotSegments, B = (Segment+1) * 2.f * PI / DotSegments;
-                        const FVector2D DA(FMath::Cos(A),FMath::Sin(A)), DB(FMath::Cos(B),FMath::Sin(B));
-                        const FVector2D InnerA=At+DA*(Radius-Feather), InnerB=At+DB*(Radius-Feather);
-                        const FVector2D OuterA=At+DA*Radius, OuterB=At+DB*Radius;
-                        AddDotTriangle(At,Ink,InnerA,Ink,InnerB,Ink);
-                        AddDotTriangle(InnerA,Ink,OuterA,Clear,OuterB,Clear);
-                        AddDotTriangle(InnerA,Ink,OuterB,Clear,InnerB,Ink);
-                    }
-                };
-                AddDisc(Center+FVector2D(0,.75f*Scale),DotRadius+1.5f*Scale,1.4f*Scale,FLinearColor(0,0,0,.8f));
-                AddDisc(Center,DotRadius,.7f*Scale,DotColor);
-                FCanvasTriangleItem Dot(DotTriangles, GWhiteTexture);
-                Dot.BlendMode = SE_BLEND_Translucent;
-                Canvas->DrawItem(Dot);
-            }
+            DrawReticleRing(*Canvas->Canvas, FVector2D(W*.5f,H*.5f), ReticleRadius * W, Scale, Capacity, Remaining, AmmoColor);
 #if !UE_BUILD_SHIPPING
             if (FParse::Param(FCommandLine::Get(), TEXT("ERAccuracyAudit")) && GetWorld()->GetTimeSeconds() >= NextReticleAuditAt)
             {

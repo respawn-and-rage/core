@@ -82,6 +82,14 @@ try:
             process = launch('settings-' + mode, ['-MultiprocessSaveConfig', '-ERSettings' + mode.title()], user='settings')
             process.wait(timeout=90)
             assert process.returncode == 0 and 'ER_SETTINGS_COMPLETE ' + mode + ' result=PASS' in log('settings-' + mode)
+            profile = out / 'user-settings/Saved/Config/MacEditor/GameUserSettings.ini'
+            saved = profile.read_bytes()
+            assert b'MouseSensitivity=' in saved and b'MouseAcceleration=' not in saved
+            if mode == 'write':
+                # Simulate upgrading an existing profile before the second launch.
+                section = b'[EclipseRecoil.Input]'
+                assert section in saved
+                profile.write_bytes(saved.replace(section, section + b'\nMouseAcceleration=1', 1))
             print('\n'.join(line for line in log('settings-' + mode).splitlines() if 'ER_LOBBY_' in line or 'ER_SETTINGS_' in line), flush=True)
         print('Settings across restarts: PASS', flush=True)
     elif args.gallery:

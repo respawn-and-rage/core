@@ -123,6 +123,7 @@ void AERBotController::Tick(float DeltaTime)
     {
         Weapon->StopFire(); BotCharacter->GetCharacterMovement()->StopMovementImmediately(); Target.Reset(); return;
     }
+    if (bTrackingOrbit) { Weapon->StopFire(); Target.Reset(); TrackingOrbit(BotCharacter); return; }
     if (bMovementOnly) { Weapon->StopFire(); Target.Reset(); MovementDemo(BotCharacter, DeltaTime); return; }
     if(BotCharacter->bPresetInventory && Weapon->MagazineAmmo+Weapon->ReserveAmmo==0)
     {

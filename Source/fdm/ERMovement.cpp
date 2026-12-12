@@ -611,8 +611,9 @@ void UERMovement::ApplyPosturePresentation()
     // FeetOffset seats the idle clip on the capsule bottom. Walking hovers that bottom
     // 2.15cm and the live idle stands about .85cm taller, so seat soles on the real floor.
     constexpr float FloorContact = 3.f;
-    const float FeetOffset = (C->GetTeamAppearance().Mesh ? C->GetTeamAppearance().FeetOffset : -92.5f) - FloorContact;
-    auto* SkinMesh=C->GetTeamAppearance().Mesh.Get();
+    const auto& Appearance = C->GetTeamAppearance();
+    const float FeetOffset = (Appearance.Mesh ? Appearance.FeetOffset : -92.5f) - FloorContact;
+    auto* SkinMesh=Appearance.Mesh.Get();
     if(GroundingMesh.IsStale() || GroundingMesh.Get()!=SkinMesh)
     {
         GroundingMesh=SkinMesh;CachedProneFloorOffset=0;CachedCrouchFloorOffset=0;
@@ -627,12 +628,15 @@ void UERMovement::ApplyPosturePresentation()
     const float StandingOrCrouchingZ=FeetOffset+92.5f-Locomotion.HalfHeight+CrouchFraction*CachedCrouchFloorOffset;
     const FVector MeshLocation = FMath::Lerp(FVector(0,0,StandingOrCrouchingZ), FVector(ProneBodyCentreX-85.f,0,-18+FMath::Clamp(CachedProneFloorOffset,0.f,30.f)), Blend);
     const FQuat Rotation = FQuat(FVector::YAxisVector, Blend * PI * .5f) * FRotator(0,-90,0).Quaternion();
-    C->GetMesh()->SetRelativeLocationAndRotation(MeshLocation, Rotation);
     C->CacheInitialMeshOffset(MeshLocation, Rotation.Rotator());
-    // Layer posture over Unreal's proxy offsets instead of discarding network smoothing.
-    if (!C->IsLocallyControlled() && NetworkSmoothingMode != ENetworkSmoothingMode::Disabled &&
-        (C->GetLocalRole() == ROLE_SimulatedProxy || GetNetMode() == NM_ListenServer))
-        SmoothClientPosition_UpdateVisuals();
+    const bool Smooth = !C->IsLocallyControlled() && NetworkSmoothingMode != ENetworkSmoothingMode::Disabled &&
+        (C->GetLocalRole() == ROLE_SimulatedProxy || GetNetMode() == NM_ListenServer);
+    // Exponential smoothing writes both transforms from the cached base pose.
+    // Avoid snapping the mesh and its attachments to the capsule first. Linear
+    // smoothing only writes translation, so still apply its posture rotation.
+    if (!Smooth || NetworkSmoothingMode != ENetworkSmoothingMode::Exponential || C->GetMesh()->IsSimulatingPhysics())
+        C->GetMesh()->SetRelativeLocationAndRotation(MeshLocation, Rotation);
+    if (Smooth) SmoothClientPosition_UpdateVisuals();
 }
 bool UERMovement::CanDelaySendingMove(const FSavedMovePtr& NewMove)
 {
@@ -768,7 +772,7 @@ float UERMovement::LadderSpeed() const
 }
 AERLadder* UERMovement::FindLadder(bool Entry) const
 {
-    if(!CharacterOwner || !UpdatedComponent || (Entry && bLadderNeedsRelease))return nullptr;
+    if(!CharacterOwner || !UpdatedComponent || (Entry && (bLadderNeedsRelease || Acceleration.IsNearlyZero())))return nullptr;
     const float Half=CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
     AERLadder* Best=nullptr;float Distance=MAX_flt;
     for(TActorIterator<AERLadder> It(GetWorld());It;++It)
@@ -779,7 +783,7 @@ AERLadder* UERMovement::FindLadder(bool Entry) const
         const bool FromRoof=(Entry || IsOnLadder()) && FMath::Abs(Feet-It->DeckHeight)<15 && P.X>=-130 && P.X<30;
         if(FMath::Abs(P.Y)>60 || (P.X<30 && !FromRoof) || P.X>115 || Feet< -35 || Feet>It->Height+8)continue;
         const FVector Toward=FromRoof ? It->GetActorForwardVector():-It->GetActorForwardVector();
-        if(Entry && (Acceleration.IsNearlyZero() || FVector::DotProduct(Acceleration.GetSafeNormal2D(),Toward)<.5f))continue;
+        if(Entry && FVector::DotProduct(Acceleration.GetSafeNormal2D(),Toward)<.5f)continue;
         if(!It->HasRung(Feet))continue;
         const float D=FMath::Square(P.X-55)+FMath::Square(P.Y);
         if(D<Distance){Distance=D;Best=*It;}

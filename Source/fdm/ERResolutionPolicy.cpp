@@ -4,31 +4,31 @@
 #include "LegacyScreenPercentageDriver.h"
 #include "Engine/Engine.h"
 #include "RHI.h"
-#include "RHICommandList.h"
 #include "GPUProfiler.h"
 #include "Misc/App.h"
-#include "RenderingThread.h"
 #include "StereoRendering.h"
 #include "HAL/IConsoleManager.h"
 
 namespace
 {
-struct FERTiming
-{
-    FRHIGPUFrameTimeHistory::FState History;
-    TAtomic<float> Ms{0};
-};
 class FERResolutionState final : public IDynamicResolutionState
 {
     FERResolutionPolicy Policy;
-    TSharedRef<FERTiming,ESPMode::ThreadSafe> Timing=MakeShared<FERTiming,ESPMode::ThreadSafe>();
+    FRHIGPUFrameTimeHistory::FState History;
+    float SampleSeconds=0, LastGpuMs=0;
     bool Enabled=false;
     float Min=.4f,Max=1;
     double NextAudit=0;
     DynamicRenderScaling::TMap<float> Fractions(float Fraction) const
     {DynamicRenderScaling::TMap<float> Values;Values.SetAll(1.f);Values[GDynamicPrimaryResolutionFraction]=Fraction;return Values;}
 public:
-    virtual void ResetHistory() override {Policy.Reset();Timing->Ms.Store(0);}
+    virtual void ResetHistory() override
+    {
+        Policy.Reset();
+        SampleSeconds=LastGpuMs=0;
+        uint64 Cycles;
+        while(History.PopFrameCycles(Cycles)!=FRHIGPUFrameTimeHistory::EResult::Empty) {}
+    }
     virtual bool IsSupported() const override
     {return GRHISupportsDynamicResolution && !(GEngine->StereoRenderingDevice.IsValid() && GEngine->StereoRenderingDevice->IsStereoEnabled());}
     virtual void SetupMainViewFamily(FSceneViewFamily& Family) override
@@ -46,21 +46,38 @@ public:
     virtual void ProcessEvent(EDynamicResolutionStateEvent Event) override
     {
         if(!Enabled || Event!=EDynamicResolutionStateEvent::BeginFrame)return;
-        if(ERPerformance::Get().Automatic) Policy.Update(FApp::GetDeltaTime(),Timing->Ms.Load(),Min,Max);
-        else Policy.Fraction=ERPerformance::Get().ManualPrimary();
+        const auto& Settings=ERPerformance::Get();
+        if(!Settings.Automatic) Policy.Fraction=Settings.ManualPrimary();
 #if !UE_BUILD_SHIPPING
-        if(FParse::Param(FCommandLine::Get(),TEXT("ERPerformanceAudit")) && FPlatformTime::Seconds()>NextAudit)
+        static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("ERPerformanceAudit"));
+        if(!Settings.Automatic && !Audit)return;
+#else
+        if(!Settings.Automatic)return;
+#endif
+        // The RHI exposes a thread-safe history of completed frames. Read it
+        // once here so a delayed result is neither repeated nor overwritten.
+        SampleSeconds=FMath::Min(.1f,SampleSeconds+float(FApp::GetDeltaTime()));
+        uint64 Cycles;
+        float TotalMs=0;
+        int32 Count=0;
+        while(History.PopFrameCycles(Cycles)!=FRHIGPUFrameTimeHistory::EResult::Empty)
+        {
+            const float Ms=float(FPlatformTime::ToMilliseconds64(Cycles));
+            if(Ms>0 && Ms<=250){TotalMs+=Ms;++Count;}
+        }
+        if(Count>0)
+        {
+            LastGpuMs=TotalMs/Count;
+            if(Settings.Automatic) Policy.Update(SampleSeconds,LastGpuMs,Min,Max);
+            SampleSeconds=0;
+        }
+#if !UE_BUILD_SHIPPING
+        if(Audit && FPlatformTime::Seconds()>NextAudit)
         {
             NextAudit=FPlatformTime::Seconds()+1;
-            UE_LOG(LogTemp,Display,TEXT("ER_RENDER_POLICY gpu=%.2f filtered=%.2f fraction=%.3f direction=%d pending=%.2f stable=%.2f hold=%.2f"),Timing->Ms.Load(),Policy.FilteredMs,Policy.Fraction,Policy.Direction,Policy.PendingSeconds,Policy.StableSeconds,Policy.HoldSeconds);
+            UE_LOG(LogTemp,Display,TEXT("ER_RENDER_POLICY gpu=%.2f filtered=%.2f fraction=%.3f direction=%d pending=%.2f stable=%.2f hold=%.2f"),LastGpuMs,Policy.FilteredMs,Policy.Fraction,Policy.Direction,Policy.PendingSeconds,Policy.StableSeconds,Policy.HoldSeconds);
         }
 #endif
-        ENQUEUE_RENDER_COMMAND(ERReadGPUFrameTime)([Sample=Timing](FRHICommandListImmediate&)
-        {
-            uint64 Cycles;
-            while(Sample->History.PopFrameCycles(Cycles)!=FRHIGPUFrameTimeHistory::EResult::Empty)
-                Sample->Ms.Store(FPlatformTime::ToMilliseconds64(Cycles));
-        });
     }
 };
 }

@@ -180,7 +180,7 @@ void AERLobbyProbe::Tick(float DeltaTime)
             Check(Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen, TEXT("first_launch_fullscreen"));
             PC->ApplyDisplaySize(60);
             GI->SetSoundVolume(.67f); GI->SetMusicVolume(.27f); GI->SaveMusicVolume();
-            GI->SetMouseSensitivity(.36f); GI->SetMouseAcceleration(.19f); GI->SaveMouseSensitivity();
+            GI->SetMouseSensitivity(.36f); GI->SaveMouseSensitivity();
             GI->MaxPlayers = 23; GI->SaveServerSettings();
             GI->LocalName = TEXT("Saved Recruit"); GI->PlayerTeam = 1; GI->SaveProfile();
         }
@@ -191,7 +191,7 @@ void AERLobbyProbe::Tick(float DeltaTime)
             const auto Display = PC->GetDisplayResolution();
             Check(Settings->GetScreenResolution() == FIntPoint(FMath::RoundToInt(Display.X * .6f), FMath::RoundToInt(Display.Y * .6f)), TEXT("saved_resolution_restored"));
             Check(FMath::IsNearlyEqual(GI->GetSoundVolume(), .67f) && FMath::IsNearlyEqual(GI->GetMusicVolume(), .27f), TEXT("sound_settings_survive_restart"));
-            Check(FMath::IsNearlyEqual(GI->GetMouseSensitivity(), .36f) && FMath::IsNearlyEqual(GI->GetMouseAcceleration(), .19f), TEXT("input_settings_survive_restart"));
+            Check(FMath::IsNearlyEqual(GI->GetMouseSensitivity(), .36f), TEXT("input_settings_survive_restart"));
             Check(GI->LocalName == TEXT("Saved Recruit") && GI->PlayerTeam == 1, TEXT("profile_survives_restart"));
         }
         UE_LOG(LogTemp, Display, TEXT("ER_SETTINGS_COMPLETE %s result=%s ini=%s"), Write ? TEXT("write") : TEXT("read"), Failed ? TEXT("FAIL") : TEXT("PASS"), *GGameUserSettingsIni);

@@ -16,6 +16,8 @@ without pixel caps, recomputed from the live viewport. Font: Teko SemiBold throu
   utility total only, none for melee; amber while reloading.
 - **Reticle**: ring of ammo dots that reads the real server cone plus replicated owner state.
   It indicates accuracy with a readability margin, not an exact boundary.
+  The radius follows the cone by elapsed time. Each dot and shadow share vertices
+  along their own inner and outer edges in the same translucent canvas batch.
 - **Top centre**: blue Alpha score, neutral target, orange Omega score, timer; FPS and scene size
   in Teko 9 above it. Online clients show ping, RTT variation, packet loss and server frame
   period below the timer; pending destruction adds snapshot age. Synchronization shows

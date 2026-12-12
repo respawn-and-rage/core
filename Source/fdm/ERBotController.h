@@ -22,6 +22,12 @@ class FDM_API AERBotController : public AAIController
 public:
     AERBotController();
     bool bMovementOnly = false;
+    // Opt-in tracking fixture only; ordinary bots never enable this intent.
+    bool bTrackingOrbit = false;
+    FVector TrackingCentre = FVector::ZeroVector;
+    float TrackingRadius = 1000.f;
+    int32 TrackingMode = 0; // 0: alternating, 1: run, 2: sprint with normal stamina.
+    bool bTrackingJumps = true;
     float MovementPhaseOffset=0;
     bool bTrainingTarget = false;
     int32 SpawnWeaponSlot = INDEX_NONE;
@@ -45,5 +51,6 @@ private:
     bool HasSight(class AERCharacter* Other) const;
     void Patrol(class AERCharacter* BotCharacter, float DeltaTime);
     void MovementDemo(class AERCharacter* BotCharacter,float DeltaTime);
+    void TrackingOrbit(class AERCharacter* BotCharacter);
     bool FindMotionObstacle(class AERCharacter* BotCharacter);
 };

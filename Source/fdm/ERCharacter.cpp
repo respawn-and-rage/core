@@ -14,6 +14,7 @@
 #include "ERWeapon.h"
 #include "ERWeaponBallistics.h"
 #include "ERMovement.h"
+#include "ERViewMotion.h"
 #include "ERProceduralMap.h"
 #include "ERPlayerController.h"
 #include "Camera/CameraComponent.h"
@@ -581,8 +582,14 @@ void AERCharacter::Tick(float DeltaTime)
     if(HasAuthority())UpdateFireAcknowledgement();
     UpdateWeaponPresentation();
     UpdatePredictedFire();
-    DamageViewKick = FMath::VInterpTo(DamageViewKick, FVector::ZeroVector, DeltaTime, 18.f);
-    CosmeticDamagePitch = FMath::VInterpTo(CosmeticDamagePitch, FVector::ZeroVector, DeltaTime, 18.f);
+    if (!DamageViewKick.IsZero() || !CosmeticDamagePitch.IsZero())
+    {
+        const float Keep = ERViewMotion::Retention(18.f, DeltaTime);
+        DamageViewKick *= Keep;
+        CosmeticDamagePitch *= Keep;
+        if (DamageViewKick.IsNearlyZero()) DamageViewKick = FVector::ZeroVector;
+        if (CosmeticDamagePitch.IsNearlyZero()) CosmeticDamagePitch = FVector::ZeroVector;
+    }
     DamageVisuals.RemoveAll([this](const FERDamageVisual& V){return GetWorld()->GetTimeSeconds()-V.LocalTime>.7;});
     DeathViewDrop = FMath::FInterpTo(DeathViewDrop, Health->bDead ? -55.f : 0.f, DeltaTime, 5.f);
 #if !UE_BUILD_SHIPPING
@@ -668,7 +675,11 @@ void AERCharacter::Tick(float DeltaTime)
         else
             MuzzleLight->SetVisibility(false);
     }
-    CameraKick = Health->bDead || (Movement->bHighClimb || bStowed) ? 0.f : FMath::FInterpTo(CameraKick, 0.f, DeltaTime, Weapon && Weapon->GetScopeRecoilMultiplier()<1.f ? 44.f : 22.f);
+    if (CameraKick != 0.f)
+    {
+        CameraKick *= ERViewMotion::Retention(Weapon && Weapon->GetScopeRecoilMultiplier()<1.f ? 44.f : 22.f, DeltaTime);
+        if (Health->bDead || Movement->bHighClimb || bStowed || CameraKick < .0001f) CameraKick = 0.f;
+    }
     const bool bHideLeft = Movement->bHighClimb || bHideStowed || (AppliedWeaponData && AppliedWeaponData->bOneHanded && !(Weapon && Weapon->bReloading));
     if (bLeftArmHidden != bHideLeft)
     {
@@ -686,17 +697,8 @@ void AERCharacter::Tick(float DeltaTime)
     // Presentation only: preserve the physical capsule and server eye/muzzle.
     if (IsLocallyControlled())
     {
-        const float Speed = GetVelocity().Size2D();
-        const bool bStepping = Movement->IsMovingOnGround() && !Movement->IsTraversing() && !Health->bDead && Speed > 5;
-        FVector Target = FVector::ZeroVector;
-        if (bStepping)
-        {
-            StepPhase = FMath::Fmod(StepPhase + DeltaTime * Speed / 140.f * 2.f * PI, 4.f * PI);
-            const float Strength = FMath::Clamp(Speed / (1500.f / 3.6f), 0.f, 1.f) * (bIsCrouched ? .5f : 1.f);
-            Target = FVector(0, .25f * FMath::Sin(StepPhase*.5f), .70f * FMath::Sin(StepPhase)) * Strength;
-        }
-        StepOffset = FMath::VInterpTo(StepOffset, Target, DeltaTime, 14.f);
-        if (!bStepping && StepOffset.IsNearlyZero(.001f)) { StepOffset = FVector::ZeroVector; StepPhase = 0; }
+        const bool Grounded = Movement->IsMovingOnGround() && !Movement->IsTraversing() && !Health->bDead;
+        ERViewMotion::AdvanceStep(StepPhase, StepOffset, DeltaTime, Grounded ? float(GetVelocity().Size2D()) : 0.f, bIsCrouched);
     }
     if (const auto* State = GetPlayerState<AERPlayerState>())
     {

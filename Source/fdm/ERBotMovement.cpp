@@ -3,6 +3,34 @@
 #include "ERMovement.h"
 #include "Components/CapsuleComponent.h"
 
+void AERBotController::TrackingOrbit(AERCharacter* C)
+{
+    auto* M = CastChecked<UERMovement>(C->GetCharacterMovement());
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (JumpReleaseAt && Now >= JumpReleaseAt) { C->StopJumping(); JumpReleaseAt = 0; }
+    const float Cycle = FMath::Fmod(float(Now - MotionEpoch), 16.f);
+    M->bSprintHeld = TrackingMode == 2 ? Cycle >= .25f : TrackingMode == 0 && Cycle >= 8.f;
+    M->bWalkHeld = M->bProneWanted = M->bClimbHeld = false;
+    C->UnCrouch();
+    // Steer with real acceleration/collision, including air control. Looking a
+    // little ahead compensates turning inertia without setting position/velocity.
+    const FVector Offset = C->GetActorLocation() + C->GetVelocity() * .2f - TrackingCentre;
+    const FVector Radial = Offset.GetSafeNormal2D();
+    const FVector Tangent(-Radial.Y, Radial.X, 0);
+    const double Correction = FMath::Clamp((Offset.Size2D() - TrackingRadius) / 200., -1., 1.);
+    const FVector Direction = (Tangent - Radial * Correction).GetSafeNormal();
+    SetControlRotation(Direction.Rotation());
+    C->SetActorRotation(FRotator(0, GetControlRotation().Yaw, 0));
+    C->AddMovementInput(Direction);
+    // Let movement consume a fresh sprint gesture on the ground before jumping.
+    // Otherwise an exactly coincident jump can outlast the sprint request window.
+    if (bTrackingJumps && Now >= NextDemoJump && M->IsMovingOnGround() &&
+        (!M->bSprintHeld || M->bPreviousSprintHeld))
+    {
+        C->Jump(); JumpReleaseAt = Now + .15; NextDemoJump = Now + 2.5;
+    }
+}
+
 bool AERBotController::FindMotionObstacle(AERCharacter* C)
 {
     auto* M=Cast<UERMovement>(C->GetCharacterMovement());

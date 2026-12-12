@@ -25,6 +25,7 @@
 #include "ERNetworkProbe.h"
 #include "ERNetworkReadinessProbe.h"
 #include "ERBotController.h"
+#include "ERAimTrackingLab.h"
 #include "ERBotProbe.h"
 #include "ERSessionProbe.h"
 #include "ERSpawnRisk.h"
@@ -216,6 +217,11 @@ void AERGameMode::InitGame(const FString& MapName, const FString& Options, FStri
     AlphaBotCount = FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("ERAlphaBots"), 0), 0, 10);
     OmegaBotCount = FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("EROmegaBots"), 0), 0, 10);
     if (bConfiguredBots) DesiredBots = AlphaBotCount + OmegaBotCount;
+    bAimTrackingLab = AERAimTrackingLab::Requested(GetWorld());
+    if (bAimTrackingLab)
+    {
+        DesiredBots = 1; bConfiguredBots = bStationaryBots = false; bMovementBots = true;
+    }
 }
 void AERGameMode::RemoveBot()
 {
@@ -309,6 +315,7 @@ void AERGameMode::BeginPlay()
         for(bool Omega:{false,true})for(const FName Preset:ERLoadouts::Presets())for(const FName Variant:ERLoadouts::Variants())
             State->LoadoutCatalog.Add(ERLoadouts::Resolve(Preset,Variant,Omega,Catalog,&State->ServerRules));
     }
+    if (bAimTrackingLab) AimTrackingLab = GetWorld()->SpawnActor<AERAimTrackingLab>();
     if (!GetWorld()->GetMapName().Contains(TEXT("L_MainMenu")))
         GetWorld()->SpawnActor<AERReconDirector>(ReconClass ? ReconClass.Get() : AERReconDirector::StaticClass());
 #if !UE_BUILD_SHIPPING
@@ -482,6 +489,7 @@ bool AERGameMode::ReadyToStartMatch_Implementation()
 }
 float AERGameMode::PreMatchCountdownSeconds() const
 {
+    if (bAimTrackingLab) return 0;
     float Seconds = ERServer::Get(GetWorld(),"Match.Countdown");
 #if !UE_BUILD_SHIPPING
     // Automated probes and galleries time themselves from match start; an explicit
@@ -590,7 +598,7 @@ void AERGameMode::CheckMatch()
     FillBots();
     GetWorld()->GetSubsystem<UERGameplayMessages>()->CheckTime();
     if (GetMatchState() == MatchState::WaitingToStart && ReadyToStartMatch()) StartMatch();
-    if (IsMatchInProgress() && (State->AlphaScore >= ScoreLimit || State->OmegaScore >= ScoreLimit || State->GetServerWorldTimeSeconds() >= State->MatchEndServerTime)) FinishRound();
+    if (!bAimTrackingLab && IsMatchInProgress() && (State->AlphaScore >= ScoreLimit || State->OmegaScore >= ScoreLimit || State->GetServerWorldTimeSeconds() >= State->MatchEndServerTime)) FinishRound();
     if (GetMatchState() == MatchState::WaitingPostMatch && State->GetServerWorldTimeSeconds() >= State->RestartServerTime) ResetRound();
     // Retry only initial spawns. A death never automatically requests a respawn.
     if (GetMatchState() == MatchState::WaitingToStart || IsMatchInProgress())

@@ -70,6 +70,9 @@ bool FERPerformancePreferencesTest::RunTest(const FString&)
     TestEqual(TEXT("Competitive uses low shadow resolution"),Value(TEXT("r.Shadow.MaxResolution")),512);
     Loaded.ApplyPreset(ERPerformance::EPreset::Quality);
     CheckLighting(1);
+    const auto* Refresh=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LumenScene.SurfaceCache.CardCaptureRefreshFraction"));
+    if (!TestNotNull(TEXT("Lumen refresh budget is available"),Refresh)) return false;
+    TestEqual(TEXT("Quality restores the full background refresh budget"),Refresh->GetFloat(),.125f);
     const auto* SunShadowBias=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"));
     TestEqual(TEXT("Quality preset keeps the top sun shadow resolution"),SunShadowBias->GetFloat(),-1.5f);
     Loaded.SetDefaults();
@@ -81,6 +84,7 @@ bool FERPerformancePreferencesTest::RunTest(const FString&)
     TestEqual(TEXT("Default uses balanced shadows"),Value(TEXT("sg.ShadowQuality")),2);
     TestEqual(TEXT("Default keeps Lumen"),Value(TEXT("r.DynamicGlobalIlluminationMethod")),1);
     TestEqual(TEXT("Default uses the medium Lumen group"),Value(TEXT("sg.GlobalIlluminationQuality")),1);
+    TestEqual(TEXT("Balanced keeps a smaller nonzero background refresh budget"),Refresh->GetFloat(),.03125f);
 
     TestEqual(TEXT("Balanced restores distance-field AO"),Value(TEXT("r.DistanceFieldAO")),1);
     ERPerformance::FSettings Restored; Restored.Load();

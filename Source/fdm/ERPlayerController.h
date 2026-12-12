@@ -63,12 +63,10 @@ public:
     FString ServerAddress = TEXT("127.0.0.1:7777");
     bool Join(const FString& Address);
     void ReturnToMenu();
+    void StartAimTrackingLab();
     void QuitGame();
     static bool IsValidAddress(const FString& Address);
     float GetMouseSensitivity() const { return MouseSensitivity; }
-    float GetMouseAcceleration() const { return MouseAcceleration; }
-    void SetMouseAcceleration(float Value);
-    float GetMouseLookMultiplier() const;
     void SetMouseSensitivity(float Value);
     void SaveMouseSensitivity();
     FERControls Controls;
@@ -101,7 +99,6 @@ private:
     bool TickDiscovery(float DeltaTime);
     void CloseDiscoverySocket();
     float MouseSensitivity = .5f;
-    float MouseAcceleration = 0.f;
     float SoundVolume = 1.f;
     float MusicVolume = 1.f;
     FName MusicTrack;

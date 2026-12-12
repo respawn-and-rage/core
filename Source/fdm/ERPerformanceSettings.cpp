@@ -77,6 +77,14 @@ void FSettings::Apply() const
     Set(TEXT("sg.GlobalIlluminationQuality"),GI);
     EROutdoorBackdrop::SetFallbackLighting(GI==0);
     Set(TEXT("r.DynamicGlobalIlluminationMethod"),GI);
+    // Keep the full budget for new surfaces and invalidations. Only spread
+    // background material recaptures of existing Lumen pages over more frames.
+    Set(TEXT("r.LumenScene.SurfaceCache.CardCaptureRefreshFraction"),Effects < 3 ? .03125f : .125f);
+#if WITH_EDITOR
+    // Standalone -game uses the editor binary, including its fullscreen
+    // missing-sky-pixels diagnostic. Keep it available in the actual editor.
+    if (!GIsEditor) Set(TEXT("r.SkyAtmosphere.EditorNotifications"),0);
+#endif
     Set(TEXT("r.Lumen.HardwareRayTracing"),0);
     Set(TEXT("r.RayTracing.ForceAllRayTracingEffects"),0);
     Set(TEXT("sg.ShadowQuality"),2);

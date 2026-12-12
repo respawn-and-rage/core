@@ -575,6 +575,9 @@ void AERPlayerController::ShowMenu(bool bShow)
             IntChoice(TEXT("Bot behavior"), {TEXT("Stationary targets"), TEXT("Movement only"), TEXT("Movement and combat")}, &GI->BotBehavior);
             Add(Panel, Button(TEXT("Player"), Go(6)));
             Add(Panel, Button(TEXT("Gameplay settings"),Go(10)));
+#if !UE_BUILD_SHIPPING
+            Add(Panel, Button(TEXT("Aim tracking lab"), [GI]() { GI->StartAimTrackingLab(); return FReply::Handled(); }));
+#endif
             OfflineStart = Button(TEXT("Start Match"), [GI]() { GI->StartSession(); return FReply::Handled(); });
         }
         else if (MenuPage == 2)
@@ -767,7 +770,6 @@ void AERPlayerController::ShowMenu(bool bShow)
                 [GI, MusicTrackKeys]() { return FMath::Max(0, MusicTrackKeys.IndexOfByKey(GI->GetMusicTrack())); },
                 [GI, MusicTrackKeys](int32 Index) { GI->SetMusicTrack(MusicTrackKeys[Index]); });
             Slider(TEXT("Mouse sensitivity"), [GI]() { return GI->GetMouseSensitivity(); }, [GI](float V) { GI->SetMouseSensitivity(V); }, [GI]() { GI->SaveMouseSensitivity(); });
-            Slider(TEXT("Mouse acceleration"), [GI]() { return GI->GetMouseAcceleration(); }, [GI](float V) { GI->SetMouseAcceleration(V); }, [GI]() { GI->SaveMouseSensitivity(); });
             Add(Panel, Button(TEXT("Credits"), Go(7)));
         }
         else if (MenuPage == 11)

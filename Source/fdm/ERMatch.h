@@ -187,6 +187,8 @@ public:
     static FString SanitizeName(const FString& Name);
 private:
     FERMatchStats MatchStats;
+    bool bAimTrackingLab = false;
+    UPROPERTY() TObjectPtr<class AERAimTrackingLab> AimTrackingLab;
     FEROutdoorLighting OutdoorLighting;
     friend class AERSkull;
     void DropSkull(const AERCharacter& Victim, EERTeam Team);

@@ -8,24 +8,27 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERMouseResponseTest, "FDM.Input.MouseResponse"
 
 bool FERMouseResponseTest::RunTest(const FString& Parameters)
 {
-    const auto AtSpeed = [](double Speed, double FPS, float Strength = .5f)
-    { return ERMouseResponse::Gain(FVector2D(Speed * .18 / FPS, 0), 1.0 / FPS, Strength); };
-    TestTrue(TEXT("Slow corrections are precise"), FMath::IsNearlyEqual(AtSpeed(100, 60), .75f));
-    TestTrue(TEXT("Fast turns have bounded gain"), FMath::IsNearlyEqual(AtSpeed(3000, 60), 1.8f));
-    float Previous = 0;
-    for (int32 Speed = 0; Speed <= 4000; Speed += 10)
+    const FVector2D Delta(5.76, -2.88);
+    TestTrue(TEXT("Midpoint preserves the authored sensitivity"),
+        ERMouseResponse::Apply(Delta, .5f, 1.f).Equals(FVector2D(5.12, -2.56), .00001));
+    TestTrue(TEXT("Slider minimum is one quarter of midpoint"),
+        ERMouseResponse::Apply(Delta, 0.f, 1.f).Equals(FVector2D(1.28, -.64), .00001));
+    TestTrue(TEXT("Slider maximum is four times midpoint"),
+        ERMouseResponse::Apply(Delta, 1.f, 1.f).Equals(FVector2D(20.48, -10.24), .00001));
+    for (float Sensitivity : {0.f, .36f, .5f, 1.f})
     {
-        const float Gain = AtSpeed(Speed, 60);
-        if (Gain < Previous || Gain < .75f || Gain > 1.801f) AddError(TEXT("Curve is not monotone/bounded"));
-        Previous = Gain;
-        for (double FPS : {30.0, 45.0, 90.0, 144.0})
-            if (!FMath::IsNearlyEqual(Gain, AtSpeed(Speed, FPS))) AddError(TEXT("Gain depends on frame rate"));
-        if (!FMath::IsNearlyEqual(AtSpeed(Speed, 60, 0), 1.f)) AddError(TEXT("Zero strength is not linear"));
+        const FVector2D FullTurn = ERMouseResponse::Apply(Delta, Sensitivity, 1.f);
+        for (float Zoom : {.25f, .7f, 1.f})
+        {
+            FVector2D Total = FVector2D::ZeroVector;
+            for (double Part : {.01, .79, .05, .15})
+                Total += ERMouseResponse::Apply(Delta * Part, Sensitivity, Zoom);
+            TestTrue(TEXT("Uneven input steps preserve distance and zoom on both axes"),
+                Total.Equals(FullTurn * Zoom, .00001));
+            TestTrue(TEXT("Reversing the motion returns to the origin"),
+                (Total + ERMouseResponse::Apply(-Delta, Sensitivity, Zoom)).IsNearlyZero(.00001));
+        }
     }
-    const float Horizontal = ERMouseResponse::Gain(FVector2D(3, 0), .01, .5f);
-    TestTrue(TEXT("Direction does not change gain"), FMath::IsNearlyEqual(Horizontal, ERMouseResponse::Gain(FVector2D(-1.8, 2.4), .01, .5f)));
-    TestTrue(TEXT("Zero delta stays zero"), (FVector2D::ZeroVector * ERMouseResponse::Gain(FVector2D::ZeroVector, .01, .5f)).IsZero());
-    TestEqual(TEXT("Invalid time is safe"), ERMouseResponse::Gain(FVector2D(1, 0), 0, .5f), 1.f);
     return true;
 }
 #endif

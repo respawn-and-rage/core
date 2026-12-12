@@ -15,6 +15,10 @@ applies the base profile for local and packaged runs; do not restore launcher ov
 Competitive and Performance disable Lumen. Balanced and Quality use software Lumen
 with the medium diffuse gather. Global illumination can also be switched independently.
 When it is off, a saved Lumen reflection preference uses screen space until GI is enabled again.
+Below Ultra effects, Lumen spends a quarter of its usual background refresh budget
+on cached material pages. Material changes on existing surfaces can take longer to
+appear in indirect lighting. New surfaces and explicit invalidations keep their
+capture budget. Standalone `-game` skips the editor's missing-sky-pixel diagnostic.
 
 Without Lumen, uniform sky light reaches the inside of sealed structures. On procedural
 outdoor levels, `EROutdoorBackdrop` reduces that contribution and approximates sky light
@@ -34,9 +38,12 @@ Set default and legacy Defaults=1 select Balanced. Legacy TAAU profiles move to 
 Spatial TAA and newly selected TAAU remain available. At low internal resolutions even TSR
 can lose thin details during movement.
 
-Automatic resolution uses `ERResolutionPolicy` on real RHI frame history: 60 FPS target, band
-56–66, 3s sustain, 4s hold, and at least 130 ms between scale changes. The scene is capped at 1080p
-and UI stays at viewport resolution.
+Automatic resolution uses `ERResolutionPolicy` with a 60 FPS target and a 56–66 FPS
+band. It averages newly completed GPU frames, waits for 3s of sustained load or
+headroom and keeps at least 130 ms between changes. Larger overloads reduce the
+scale faster. The filter responds faster during adjustments and leaves 0.5 ms
+for presentation. The 4s hold starts only after an adjustment settles.
+The automatic scene output is capped at 1080p and UI stays at viewport resolution.
 `-ERPerformanceAudit` logs it. Lower effect levels bound local debris, decals and block effects and
 disable cloth at minimum. Competitive stays manual because the governor would spend headroom on
 resolution. No FPS figures are guarantees.

@@ -1,5 +1,6 @@
 #include "Misc/AutomationTest.h"
 #include "ERResolutionPolicy.h"
+#include "ERViewMotion.h"
 #include "ERCharacter.h"
 #include "ERWounds.h"
 
@@ -34,7 +35,44 @@ bool FERResolutionTest::RunTest(const FString&)
         Run(3.5,10);TestEqual(TEXT("Cooldown freezes quality even with spare GPU budget"),P.Fraction,Held);
         Run(2,10);TestEqual(TEXT("Recovery waits after cooldown"),P.Fraction,Held);
         Run(3,10);TestTrue(TEXT("Sustained headroom restores quality gradually"),P.Fraction>Held && P.Fraction<=1);
+        P.Reset();
+        Run(2,27);
+        TestEqual(TEXT("Startup still rejects a short overload"),P.Fraction,1.f);
+        for(int32 I=0;I<FMath::RoundToInt(5.f/Dt);++I)Update(10.f + 17.f*P.Fraction*P.Fraction);
+        TestTrue(TEXT("GPU-heavy startup reaches budget without losing excess resolution"),
+            P.Fraction>.55f && P.Fraction<.65f && P.FilteredMs<17.2f);
+        const float Settled=P.Fraction;
+        Update(0);Update(500);
+        TestEqual(TEXT("Missing and outlier samples do not move the scale"),P.Fraction,Settled);
         TestTrue(TEXT("Automatic scale changes are at least 130 ms apart"),ChangesAreSpaced);
+    }
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERViewMotionTest,"EclipseRecoil.Player.ViewMotion",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERViewMotionTest::RunTest(const FString&)
+{
+    for (float Speed : {150.f, 388.89f, 694.44f})
+    {
+        float Phase = 0;
+        FVector Expected = FVector::ZeroVector;
+        ERViewMotion::AdvanceStep(Phase, Expected, .5f, Speed, false);
+        for (int32 FPS : {30, 60, 90, 144})
+        {
+            float StepPhase = 0;
+            FVector Offset = FVector::ZeroVector;
+            for (int32 Frame = 0; Frame < FPS / 2; ++Frame)
+                ERViewMotion::AdvanceStep(StepPhase, Offset, 1.f/FPS, Speed, false);
+            TestTrue(TEXT("Equal ground travel gives the same camera offset"),Offset.Equals(Expected,.0001));
+            ERViewMotion::AdvanceStep(StepPhase, Offset, 1.f, 0, false);
+            TestTrue(TEXT("Rest resets the step cycle"),Offset.IsZero() && StepPhase==0);
+        }
+    }
+    for (float Speed : {14.f, 18.f, 22.f, 44.f})
+    {
+        const float At60=ERViewMotion::Retention(Speed,1.f/60);
+        TestTrue(TEXT("Response matches the reference at 60 Hz"),FMath::IsNearlyEqual(At60,1.f-Speed/60,.00001f));
+        const float Split=ERViewMotion::Retention(Speed,.006f)*ERViewMotion::Retention(Speed,1.f/30-.006f);
+        TestTrue(TEXT("Uneven frames preserve decay without snapping"), Split>0 && FMath::IsNearlyEqual(Split,At60*At60,.00001f));
     }
     return true;
 }

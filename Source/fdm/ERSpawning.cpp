@@ -1,4 +1,5 @@
 #include "ERMatch.h"
+#include "ERAimTrackingLab.h"
 #include "ERCharacter.h"
 #include "ERBotController.h"
 #include "ERProceduralMap.h"
@@ -159,6 +160,7 @@ AERTeamPlayerStart* AERGameMode::ChooseScoredStart(EERTeam Team, const TArray<AE
 
 AActor* AERGameMode::ChoosePlayerStart_Implementation(AController* Player)
 {
+    if (AimTrackingLab) return AimTrackingLab->ChooseStart(Player);
     auto* State = Player ? Player->GetPlayerState<AERPlayerState>() : nullptr;
     if (!State) return nullptr;
     for(TActorIterator<AERProceduralMap> Map(GetWorld());Map;++Map)
