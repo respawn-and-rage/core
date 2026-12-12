@@ -153,7 +153,7 @@ void UERGameInstance::Init()
     ERServer::Load(ServerRules,GGameUserSettingsIni,TEXT("RespawnAndRage.ServerRules"));
     // Game.ini remains the source for direct/dedicated launches.
     for(const auto& V:SessionRules.Values)if(!ServerRules.Has(V.Key))ServerRules.Set(V.Key,V.Value);
-    DiscoveryTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UERGameInstance::TickDiscovery), .1f);
+    DiscoveryTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UERGameInstance::TickDiscovery));
     NetworkFailureHandle = GEngine->OnNetworkFailure().AddUObject(this, &UERGameInstance::NetworkFailure);
     TravelFailureHandle = GEngine->OnTravelFailure().AddUObject(this, &UERGameInstance::TravelFailure);
 }

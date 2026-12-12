@@ -51,4 +51,46 @@ bool FEROnlineDedicatedTest::RunTest(const FString&)
     TestEqual(TEXT("Community label"),UEROnline::BrowserLabel(Dedicated,16),FString(TEXT("Join [Community] Arena · 0 / 16 players")));
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERServerBrowserTest,"EclipseRecoil.Network.ServerBrowser",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERServerBrowserTest::RunTest(const FString&)
+{
+    FERServerBrowser Browser;
+    const auto& List = Browser.Servers();
+    const uint64 First = Browser.AddOnline(TEXT("one"), TEXT("Internet A"), 0);
+    const uint64 Second = Browser.AddOnline(TEXT("two"), TEXT("Internet B"), 1);
+    Browser.AddOnline(TEXT("one"), TEXT("Duplicate"), 2);
+    TestEqual(TEXT("Repeated EOS session is listed once"), List.Num(), 2);
+    TestTrue(TEXT("First result recommended while pings are unknown"), List[0].Id == First);
+    Browser.RecordPing(Second, .065);
+    TestTrue(TEXT("Measured ping ranks ahead of unknown"), List[0].Id == Second);
+    Browser.RecordPing(First, .065);
+    TestTrue(TEXT("Equal latency keeps arrival order"), List[0].Id == First);
+
+    const FString Packet = TEXT("RRLAN2!|abc|7777|v1-net7|0123456789abcdef0123456789abcdef|2|16|Local");
+    const auto LAN = [&](const FString& Message, const FString& Sender)
+    {
+        return Browser.ReceiveLAN(Message, TEXT("abc"), TEXT("v1-net7"), Sender, 1., 1.020);
+    };
+    TestFalse(TEXT("Reject stale reply"), LAN(Packet.Replace(TEXT("abc|"), TEXT("old|")), TEXT("127.0.0.1")));
+    TestFalse(TEXT("Reject incompatible protocol"), LAN(Packet.Replace(TEXT("net7"), TEXT("net6")), TEXT("127.0.0.1")));
+    TestFalse(TEXT("Reject full server"), LAN(Packet.Replace(TEXT("|2|"), TEXT("|16|")), TEXT("127.0.0.1")));
+    TestFalse(TEXT("Reject travel options"), LAN(Packet.Replace(TEXT("7777"), TEXT("7777?x")), TEXT("127.0.0.1")));
+    TestTrue(TEXT("Accept broadcast reply"), LAN(Packet, TEXT("192.168.1.5")));
+    TestTrue(TEXT("Accept loopback reply"), LAN(Packet, TEXT("127.0.0.1")));
+    TestEqual(TEXT("One LAN host with two addresses"), List.Num(), 3);
+    TestTrue(TEXT("Faster LAN is now recommended"), List[0].IsLAN() && List[0].PingMs == 20);
+    const uint64 LocalId = List[0].Id;
+    Browser.RecordPing(Second, .012);
+    TestTrue(TEXT("A later Internet sample can win"), List[0].Id == Second && List[0].OnlineIndex == 1);
+    TestTrue(TEXT("Click still targets the same host after reordering"),
+        Browser.Find(LocalId) && Browser.Find(LocalId)->Address == TEXT("127.0.0.1:7777"));
+    Browser.ExpireLAN(6.);
+    TestTrue(TEXT("Only stale LAN entries expire"), List.Num() == 2 && !Browser.Find(LocalId));
+    Browser.Reset();
+    Browser.AddOnline(TEXT("one"), TEXT("New search"), 0);
+    Browser.RecordPing(First, .001);
+    TestTrue(TEXT("Refresh discards stale clicks and ping callbacks"), !Browser.Find(First) && List[0].PingMs == INDEX_NONE);
+    return true;
+}
 #endif

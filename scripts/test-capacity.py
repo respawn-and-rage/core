@@ -52,7 +52,7 @@ try:
     # Full servers must also stop advertising, including their reserved slots.
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as beacon:
         beacon.settimeout(1)
-        beacon.sendto(b'RRLAN1?0123456789abcdef0123456789abcdef', ('127.0.0.1', discovery))
+        beacon.sendto(b'RRLAN2?0123456789abcdef0123456789abcdef', ('127.0.0.1', discovery))
         try:
             beacon.recvfrom(2048)
             raise AssertionError('full server still advertised')

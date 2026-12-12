@@ -6,6 +6,7 @@
 #include "OnlineSessionSettings.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Engine/TimerHandle.h"
+#include "ERServerBrowser.h"
 #include "EROnline.generated.h"
 
 // EOS client credentials. Clients read the packaged EOS.local.ini; a dedicated
@@ -38,6 +39,11 @@ public:
     void StartDedicated(int32 Capacity, const FString& MapName);
     void Host();
     void Search();
+    void Browse();
+    void TickBrowser(double Now);
+    void JoinServer(uint64 Id);
+    bool CanBrowse() const;
+    FERServerBrowser Browser;
     void Join(int32 Index);
     void ConnectDirect(const FString& Host, const FString& Port, bool bUseEOS);
     void Cancel();
@@ -54,6 +60,9 @@ private:
     enum class EOperation : uint8 { None, Login, Create, Find, Join, Destroy };
     EOperation Operation = EOperation::None;
     bool bCancelled = false;
+    bool bSearchQueued = false;
+    TSharedPtr<class FERServerPings> Pings;
+    void StartBrowserPings(bool bListen);
     bool bOnline = false;
     bool bHostAfterLogin = false;
     FString DirectEndpointAfterLogin;
@@ -70,7 +79,7 @@ private:
     void RetryDedicated();
     bool Configure();
     void Begin(bool Hosting, const FString& DirectEndpoint = FString());
-    void TravelToServer(const FString& Address);
+    void TravelToServer(const FString& Address, bool bUseEOS);
     void Continue();
     void LoginComplete(int32 User, bool Success, const FUniqueNetId& Id, const FString& Error);
     void CreateComplete(FName Name, bool Success);

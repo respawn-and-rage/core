@@ -25,6 +25,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SCompoundWidget.h"
+#include "Algo/Count.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -198,6 +199,77 @@ void Add(TSharedRef<SVerticalBox> Panel, TSharedRef<SWidget> Widget)
 {
     Panel->AddSlot().AutoHeight().Padding(0, 5)[Widget];
 }
+class SServerList : public SCompoundWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SServerList) {}
+        SLATE_ARGUMENT(UEROnline*, Online)
+    SLATE_END_ARGS()
+
+    void Construct(const FArguments& Args)
+    {
+        Service = Args._Online;
+        ChildSlot[SNew(SBox).MinDesiredHeight(1).MaxDesiredHeight(320)
+            [SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(Rows, SVerticalBox)]]];
+    }
+
+    virtual void Tick(const FGeometry&, double, float) override
+    {
+        auto* Online = Service.Get();
+        if (!Online) return;
+        const auto& Servers = Online->Browser.Servers();
+        // Keep the existing buttons (and keyboard focus) for ping-only changes.
+        bool bChanged = Ids.Num() != Servers.Num();
+        for (int32 I = 0; !bChanged && I < Servers.Num(); ++I) bChanged = Ids[I] != Servers[I].Id;
+        if (!bChanged) return;
+        Rows->ClearChildren();
+        Ids.Reset();
+        for (const auto& Entry : Servers)
+        {
+            const bool bBest = Ids.IsEmpty();
+            const uint64 Id = Entry.Id;
+            Ids.Add(Id);
+            const FLinearColor Gold(1.f, .68f, .22f);
+            auto Network = Text(Entry.IsLAN() ? TEXT("LAN") : TEXT("INTERNET"), 21);
+            Network->SetColorAndOpacity(Entry.IsLAN() ? FLinearColor(.42f, .91f, .8f) : FLinearColor(.52f, .77f, 1.f));
+            auto Badge = Text(TEXT("RECOMMENDED"), 20);
+            Badge->SetColorAndOpacity(Gold);
+            Badge->SetVisibility(bBest ? EVisibility::HitTestInvisible : EVisibility::Collapsed);
+            Rows->AddSlot().AutoHeight().Padding(0, 3)
+                [SNew(SButton).Cursor(EMouseCursor::Hand).ContentPadding(FMargin(15, 10))
+                    .ButtonColorAndOpacity(bBest ? FLinearColor(.62f,.35f,.1f) : FLinearColor(.16f,.2f,.25f))
+                    .OnClicked_Lambda([Weak = Service, Id]()
+                    {
+                        if (Weak.IsValid()) Weak->JoinServer(Id);
+                        return FReply::Handled();
+                    })
+                    [SNew(SHorizontalBox)
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(136)[Network]]
+                        + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+                            [SNew(STextBlock).Font(MenuFont(25)).ColorAndOpacity(FLinearColor::White).AutoWrapText(true)
+                                .Text_Lambda([Weak = Service, Id]()
+                                {
+                                    const auto* Row = Weak.IsValid() ? Weak->Browser.Find(Id) : nullptr;
+                                    return Row ? FText::FromString(Row->Label) : FText::GetEmpty();
+                                })]
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12,0)[Badge]
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                            [SNew(SBox).WidthOverride(126).HAlign(HAlign_Right)
+                                [SNew(STextBlock).Font(MenuFont(23)).ColorAndOpacity(FLinearColor::White)
+                                    .Text_Lambda([Weak = Service, Id]()
+                                    {
+                                        const auto* Row = Weak.IsValid() ? Weak->Browser.Find(Id) : nullptr;
+                                        if (!Row || Row->PingMs == INDEX_NONE) return FText::FromString(TEXT("Ping N/A"));
+                                        return FText::FromString(Row->PingMs == 0 ? FString(TEXT("<1 ms")) : FString::Printf(TEXT("%d ms"), Row->PingMs));
+                                    })]]]];
+        }
+    }
+private:
+    TWeakObjectPtr<UEROnline> Service;
+    TSharedPtr<SVerticalBox> Rows;
+    TArray<uint64> Ids;
+};
+
 // Reflow whole label/control groups, preserving keyboard order and keeping
 // each field together. Cached local width includes Slate DPI scaling.
 TFunction<TSharedRef<SVerticalBox>()> Columns(TSharedRef<SVerticalBox> Panel)
@@ -243,6 +315,13 @@ void AERPlayerController::OpenMenuPage(int32 Page)
         const auto Kit=ERLoadouts::Resolve(PS?PS->LoadoutPreset:GI->LoadoutPreset,PS?PS->LoadoutVariant:GI->LoadoutVariant);
         DraftPreset=Kit.Preset;DraftVariant=Kit.Variant;
     }
+    if (MenuPage == 3 && Page != 3)
+    {
+        GetGameInstance<UERGameInstance>()->CancelLANSearch();
+        GetGameInstance()->GetSubsystem<UEROnline>()->Cancel();
+    }
+    if (Page == 3 && IsMenuLevel() && GetNetMode() == NM_Standalone)
+        GetGameInstance()->GetSubsystem<UEROnline>()->Browse();
     MenuPage = Page;
     ShowMenu(true);
 }
@@ -355,7 +434,7 @@ void AERPlayerController::ShowMenu(bool bShow)
         if (MenuPage != 7)
         {
             Add(Panel, Text(Titles[FMath::Clamp(MenuPage, 0, 11)], 36));
-            if(MenuPage!=6 && MenuPage!=10)Add(Panel, Focus.ToSharedRef());
+            if(MenuPage!=3 && MenuPage!=6 && MenuPage!=10)Add(Panel, Focus.ToSharedRef());
         }
         if (MenuPage == 0 && Lobby)
         {
@@ -514,8 +593,7 @@ void AERPlayerController::ShowMenu(bool bShow)
             Choice(Field(), TEXT("Connection"), {TEXT("Internet (Epic Online Services)"), TEXT("LAN")},
                 [GI]() { return GI->bInternetMenu ? 0 : 1; },
                 [GI, Online](int32 I) { Online->Cancel(); GI->CancelLANSearch(); GI->bInternetMenu = I == 0; });
-            auto ServerNameField = SNew(SVerticalBox)
-                .Visibility_Lambda([GI]() { return GI->bInternetMenu ? EVisibility::Visible : EVisibility::Collapsed; });
+            auto ServerNameField = SNew(SVerticalBox);
             Add(ServerNameField, Text(TEXT("Server name")));
             Add(ServerNameField, SNew(SEditableTextBox).Font(MenuFont(26))
                 .Text(FText::FromString(GI->InternetServerName))
@@ -599,36 +677,35 @@ void AERPlayerController::ShowMenu(bool bShow)
         }
         else if (MenuPage == 3)
         {
-            Choice(Panel, TEXT("Connection"), {TEXT("Internet (Epic Online Services)"), TEXT("LAN")},
-                [GI]() { return GI->bInternetMenu ? 0 : 1; },
-                [GI, Online](int32 I) { Online->Cancel(); GI->CancelLANSearch(); GI->bInternetMenu = I == 0; });
-            Add(Panel, SNew(STextBlock).Font(MenuFont(28)).AutoWrapText(true).Text_Lambda([GI, Online]()
-            { return FText::FromString(GI->bInternetMenu ? (Online->Status.IsEmpty() ? GI->LastError : Online->Status) : GI->IsSearchingLAN() ? FString::Printf(TEXT("Searching LAN... %ds"), GI->LANSecondsLeft()) : GI->LastError); }));
-            Add(Panel, Text(TEXT("Internet: search for a server or connect directly. LAN: we connect automatically to an available local server."), 21));
-            auto Servers = SNew(SVerticalBox);
-            for (int32 I = 0; I < 100; ++I)
-                Add(Servers, SNew(SButton).ContentPadding(8)
-                    .Visibility_Lambda([GI, Online, I]() { return GI->bInternetMenu && Online->Results.IsValidIndex(I) ? EVisibility::Visible : EVisibility::Collapsed; })
-                    .IsEnabled_Lambda([Online]() { return !Online->IsBusy(); })
-                    .OnClicked_Lambda([Online, I]() { Online->Join(I); return FReply::Handled(); })
-                    [SNew(STextBlock).Font(MenuFont(25)).AutoWrapText(true).Text_Lambda([Online, I]()
+            Add(Panel, SNew(SHorizontalBox)
+                + SHorizontalBox::Slot().AutoWidth()[Focus.ToSharedRef()]
+                + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(20,0)
+                    [SNew(STextBlock).Font(MenuFont(22)).AutoWrapText(true).Text_Lambda([GI, Online]()
                     {
-                        if (!Online->Results.IsValidIndex(I)) return FText::GetEmpty();
-                        const auto& Session = Online->Results[I].Session;
-                        return FText::FromString(UEROnline::BrowserLabel(Session.SessionSettings, Session.NumOpenPublicConnections));
-                    })]);
-            Add(Panel, SNew(SBox).MaxDesiredHeight(240)[SNew(SScrollBox) + SScrollBox::Slot()[Servers]]);
+                        FString Status = Online->Status;
+                        if (GI->IsSearchingLAN())
+                        {
+                            const int32 LocalCount = static_cast<int32>(Algo::CountIf(Online->Browser.Servers(), [](const auto& Entry) { return Entry.IsLAN(); }));
+                            if (!Status.IsEmpty()) Status += TEXT("   /   ");
+                            Status += LocalCount > 0 ? FString::Printf(TEXT("LAN · %d available"), LocalCount)
+                                : FString::Printf(TEXT("Searching LAN... %ds"), GI->LANSecondsLeft());
+                        }
+                        if (!GI->LastError.IsEmpty()) Status += (Status.IsEmpty() ? TEXT("") : TEXT("   /   ")) + GI->LastError;
+                        return FText::FromString(Status);
+                    })]
+                + SHorizontalBox::Slot().AutoWidth()
+                    [SNew(SButton).ContentPadding(FMargin(18,10)).IsEnabled_Lambda([Online]() { return Online->CanBrowse(); })
+                        .OnClicked_Lambda([Online]() { Online->Browse(); return FReply::Handled(); })[Text(TEXT("Refresh"), 25)]]);
+            Add(Panel, SNew(SServerList).Online(Online));
             Add(Panel, SNew(STextBlock).Font(MenuFont(21)).AutoWrapText(true)
-                .Visibility_Lambda([GI, Online]()
+                .Visibility_Lambda([Online]()
                 {
-                    const bool bCommunity = GI->bInternetMenu && Online->Results.ContainsByPredicate([](const FOnlineSessionSearchResult& Result)
+                    const bool bCommunity = Online->Results.ContainsByPredicate([](const FOnlineSessionSearchResult& Result)
                         { return UEROnline::IsCommunityServer(Result.Session.SessionSettings); });
                     return bCommunity ? EVisibility::Visible : EVisibility::Collapsed;
                 })
                 .Text(FText::FromString(TEXT("[Community] servers are run by other players, not by Respawn & Rage. Join them at your own risk."))));
-            Add(Panel, Button(TEXT("Search Servers"), [GI, Online]() { if (GI->bInternetMenu) Online->Search(); else { Online->Cancel(); GI->FindLANServer(); } return FReply::Handled(); }));
-            auto Direct = SNew(SVerticalBox)
-                .Visibility_Lambda([GI]() { return GI->bInternetMenu ? EVisibility::Visible : EVisibility::Collapsed; });
+            auto Direct = SNew(SVerticalBox);
             auto JoinDirect = [GI, Online]()
             {
                 Online->ConnectDirect(GI->DirectServerHost, GI->DirectServerPort, GI->bDirectServerUsesEOS);
@@ -653,10 +730,10 @@ void AERPlayerController::ShowMenu(bool bShow)
                 .OnCheckStateChanged_Lambda([GI](ECheckBoxState State) { GI->bDirectServerUsesEOS = State == ECheckBoxState::Checked; })
                 [Text(TEXT("Use Epic Online Services sign-in"), 21)]);
             Add(Direct, SNew(SButton).ContentPadding(FMargin(18, 10))
-                .IsEnabled_Lambda([Online]() { return !Online->IsBusy() && !Online->IsOnline(); })
+                .IsEnabled_Lambda([GI, Online]() { return Online->CanBrowse() && (!GI->bDirectServerUsesEOS || !Online->IsBusy()); })
                 .OnClicked_Lambda(JoinDirect)[Text(TEXT("Connect Directly"), 25)]);
-            Add(Panel, Direct);
-            Add(Panel, Button(TEXT("Cancel"), Back));
+            Add(Panel, SNew(SExpandableArea).InitiallyCollapsed(true)
+                .HeaderContent()[Text(TEXT("Direct connection"), 23)].BodyContent()[Direct]);
         }
         else if (MenuPage == 4)
         {

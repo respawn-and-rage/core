@@ -20,7 +20,7 @@ public class fdm : ModuleRules
             RuntimeDependencies.Add("$(ProjectDir)/Config/EOS.local.ini", StagedFileType.NonUFS);
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new [] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "Slate", "SlateCore", "AIModule", "Niagara" });
-        PrivateDependencyModuleNames.AddRange(new [] { "RenderCore", "RHI", "Sockets", "Networking", "OnlineSubsystemEOS", "OnlineSubsystem", "OnlineSubsystemUtils", "SocketSubsystemEOS" });
+        PrivateDependencyModuleNames.AddRange(new [] { "RenderCore", "RHI", "Sockets", "Networking", "OnlineSubsystemEOS", "OnlineSubsystem", "OnlineSubsystemUtils", "SocketSubsystemEOS", "Icmp", "EOSSDK", "EOSShared" });
         PrivateDependencyModuleNames.AddRange(new [] { "ApplicationCore", "AudioMixer" });
         PrivateDependencyModuleNames.Add("PhysicsCore");
         PrivateDependencyModuleNames.AddRange(new [] { "ClothingSystemRuntimeCommon", "ClothingSystemRuntimeInterface", "ChaosCloth" });

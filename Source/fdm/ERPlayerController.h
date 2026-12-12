@@ -96,6 +96,8 @@ private:
     double SearchDeadline = 0;
     double NextDiscoveryAt = 0;
     FString DiscoveryNonce;
+    FString BeaconId;
+    double DiscoverySentAt = 0;
     bool TickDiscovery(float DeltaTime);
     void CloseDiscoverySocket();
     float MouseSensitivity = .5f;

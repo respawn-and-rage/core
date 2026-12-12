@@ -233,7 +233,6 @@ void AERLobbyProbe::Tick(float DeltaTime)
         if (Phase % 2 == 0 && GalleryTime >= Deadline)
         {
             if (Pages[Index] == 2) GI->AlphaBots = GI->OmegaBots = 0;
-            if (Pages[Index] == 3) GI->FindLANServer();
             PC->ERMenu(Pages[Index]); SampleMenuScene(*PC); ++Phase; Deadline = GalleryTime + 3;
         }
         else if (Phase % 2 == 1)
@@ -274,7 +273,21 @@ void AERLobbyProbe::Tick(float DeltaTime)
                     Online->ConnectDirect(Client == 1 ? TEXT("localhost") : TEXT("127.0.0.1"), DirectPort, false);
                     Check(Online->IsOnline(), TEXT("direct_travel_requested"));
                 }
+                else if (FParse::Param(FCommandLine::Get(), TEXT("ERBrowserJoin"))) PC->ERMenu(3);
                 else GI->FindLANServer();
+            }
+        }
+        auto* BrowserOnline = GI->GetSubsystem<UEROnline>();
+        const bool bBrowse = FParse::Param(FCommandLine::Get(), TEXT("ERBrowserJoin"));
+        if (!Host && !Timeout && (!bBrowse || Client == 2 || !BrowserOnline->IsBusy()))
+        {
+            // Exercise a choice both before and after the EOS callback. Never
+            // join a real Internet result from this local test.
+            const auto* Local = BrowserOnline->Browser.Servers().FindByPredicate([](const auto& Row) { return Row.IsLAN(); });
+            if (Local)
+            {
+                if (bBrowse) Check(GI->IsSearchingLAN(), TEXT("browser_selects_lan"));
+                BrowserOnline->JoinServer(Local->Id);
             }
         }
         if (Timeout && Phase == 1 && !GI->IsSearchingLAN())

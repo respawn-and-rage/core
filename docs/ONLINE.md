@@ -1,6 +1,6 @@
 # Online
 
-**Code:** `EROnline`, `ERNetDriverEOS`, `ERPlayerNetwork`, `ERNetworkQuality`,
+**Code:** `EROnline`, `ERLAN`, `ERServerBrowser`, `ERServerPings`, `ERNetDriverEOS`, `ERPlayerNetwork`, `ERNetworkQuality`,
 `ERCellRecovery`, `scripts/prepare-eos-guest.py`, `scripts/eos-guest/`.
 
 ## Sessions
@@ -10,12 +10,15 @@ host's game open. The Linux dedicated server and its Docker image are built as d
 [PACKAGE_DESKTOP.md](PACKAGE_DESKTOP.md); see [Dedicated server](#dedicated-server). There
 is no matchmaking service.
 
-- **LAN:** UDP discovery or direct IP, port 7777, bound to `0.0.0.0` through MULTIHOME. Needs
-  no EOS configuration. Exercised on one Mac only: a physical two-PC LAN needs its own test.
-- **Internet:** Start Server → Connection: Internet (Epic Online Services), or Play Online →
-  Internet → Search Servers. Use Connect Directly to enter a hostname or IP and port
-  (default 7777) for an IP server. Enable Epic Online Services sign-in for servers
-  started with `-EROnlineServer`. EOS P2P listen hosts are joined through search.
+- **Play Online** starts LAN discovery and an Internet search together. Select a row to
+  join. The first result is recommended until a lower ping arrives. Measured pings sort
+  first, then unavailable pings. Ties keep discovery order. Refresh repeats both searches.
+- **Start Server** chooses LAN or Internet (Epic Online Services) and the displayed name.
+  LAN uses UDP discovery on 7778 and game port 7777, bound to `0.0.0.0` through MULTIHOME.
+  LAN discovery and joining work even when EOS is unavailable.
+- **Direct connection** accepts a hostname or IP and port (default 7777). Enable Epic
+  Online Services sign-in for servers started with `-EROnlineServer`. Select EOS P2P
+  listen hosts from the list.
 - **Capacity:** Start Server saves a positive human capacity (default 16, host included), with
   no fixed cap. GameSession, admission, LAN availability, lobby status and travel all use it.
   Test bots are additional. Occupied starts overflow to safe positions near the base, waiting
@@ -27,6 +30,23 @@ protocol for direct-IP connections, including maps without cell descriptors.
 The project pins the UE 5.8.3 release NetCL in `Config/DefaultEngine.ini` for all
 clients and dedicated servers. Recheck it on engine upgrades and compare the
 `LogNetVersion` checksum during cross-platform joins.
+
+## Server list and ping
+
+LAN broadcasts and loopback requests carry a fresh nonce each second. An `RRLAN2` reply
+includes the build signature, game port, per-host ID, occupancy and name. The sender
+supplies the IP. The ID merges duplicate replies. Full and starting servers stop
+responding. Stale rows expire after missed replies and discovery stops after 30 seconds
+without a response.
+
+The browser measures the LAN reply time. EOS Sessions does not provide per-host
+latency. For Internet results the browser uses one asynchronous ICMP echo per public
+IPv4 host for dedicated servers and four small timed echoes on a separate `RRLatency`
+EOS P2P socket for participating listen hosts (`RR_PING`). P2P probes can establish a
+peer transport before the user joins a session. The best observed sample limits
+frame and connection setup delays. Blocked ICMP, IPv6-only endpoints and peers
+without a measurement show Ping N/A. These are pre-game estimates. The in-game
+HUD measures actual game traffic.
 
 ## EOS guest identity
 
@@ -111,14 +131,15 @@ synchronization. `-ERNetworkAudit` logs the same data in development builds.
 
 ## Not verified
 
-Real distinct-device `JoinSession`, two-network NAT or relay, and natural token expiry. Two
+Physical two-PC LAN, distinct-device EOS ping and `JoinSession`, two-network NAT or relay, and natural token expiry. Two
 processes on one OS profile share a Device ID and do not replace remote players. Keep
 same-Mac service results separate from cross-network claims.
 
 ## Verify
 
-`test-online-service.py` (real EOS, two launches, must exit 0), `test-online-unconfigured.py` in an isolated checkout,
-`test-lobby.py` (use `--direct` for hostname and IPv4 on a custom port), `test-capacity.py`,
+`test-server-browser.py --capture` (two simulated LAN beacons, menu selection order,
+refresh, cancellation and Metal screenshot), `test-online-service.py` (real EOS, two launches, must exit 0), `test-online-unconfigured.py` in an isolated checkout,
+`test-lobby.py` (use `--browser` to join LAN during and after Internet search, `--direct` for hostname and IPv4 on a custom port), `test-capacity.py`,
 `test-network-readiness.py --require-checkpoint` (two local peers; defaults to 15 FPS client,
 75ms outgoing delay per peer, 20ms variance and 2% outgoing loss).
 Native: `EclipseRecoil.Network.*` (including `OnlineDedicated`), `EclipseRecoil.Destruction.Cells.RecoveryCheckpoint`.

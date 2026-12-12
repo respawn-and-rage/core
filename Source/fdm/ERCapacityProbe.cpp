@@ -1,5 +1,6 @@
 #include "ERCapacityProbe.h"
 #include "ERPlayerController.h"
+#include "EROnline.h"
 #include "ERMatch.h"
 #include "ERCharacter.h"
 #include "ERBlockRoom.h"
@@ -52,6 +53,8 @@ void AERCapacityProbe::Tick(float DeltaTime)
             else GI->FindLANServer();
             Phase = 1;
         }
+        auto* Online = GI->GetSubsystem<UEROnline>();
+        if (!Host && !Online->Browser.Servers().IsEmpty()) Online->JoinServer(Online->Browser.Servers()[0].Id);
         return;
     }
     auto* PS = PC->GetPlayerState<AERPlayerState>();

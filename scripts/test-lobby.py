@@ -15,6 +15,7 @@ parser.add_argument('--ruins', action='store_true', help='Vote for Ruins and ver
 parser.add_argument('--rocky', action='store_true', help='Vote for Rocky and verify its generated geometry on every peer')
 parser.add_argument('--map-sizing', action='store_true', help='Roster-based sizing, odd-player rounding and travel descriptor')
 parser.add_argument('--skull-hunt', action='store_true', help='Verify the mode vote and Skull Hunt scoring over LAN')
+parser.add_argument('--browser', action='store_true', help='Join the LAN host from Play Online during and after Internet search')
 parser.add_argument('--direct', action='store_true', help='Join via hostname and IPv4 on a custom port instead of LAN discovery')
 parser.add_argument('--timeout', action='store_true', help='Also check the real 30-second no-server timeout')
 parser.add_argument('--settings', action='store_true', help='Check fullscreen defaults and preferences across two graphical launches')
@@ -22,6 +23,8 @@ parser.add_argument('--focus', action='store_true', help='Graphical foreground f
 parser.add_argument('--ballot-gallery', action='store_true', help='Capture the first and final Skull Hunt ballots on the host')
 parser.add_argument('--gallery', action='store_true', help='Capture the menu pages using Metal')
 args = parser.parse_args()
+if args.browser and args.direct:
+    parser.error('Choose either --browser or --direct')
 if args.ballot_gallery:
     args.skull_hunt = True
 if sum((args.fire_training, args.industrial, args.village, args.rocky, args.ruins)) > 1:
@@ -96,6 +99,8 @@ try:
         assert '*:17941' in sockets and '*:17942' in sockets, sockets
         print('Server game/discovery sockets bound to 0.0.0.0', flush=True)
         join_options = ['-ERLobbyProbeDirectPort=17941'] if args.direct else []
+        if args.browser:
+            join_options.append('-ERBrowserJoin')
         clients = [launch('client' + str(i), ['-nullrhi', '-ERDiscoveryPort=17942', '-ERLobbyProbeClient=' + str(i)] + join_options) for i in (1, 2)]
         for role, process in [('host', host), ('client1', clients[0]), ('client2', clients[1])]:
             wait_for(role, process, 'ER_LOBBY_PROBE_COMPLETE result=PASS', 155)
@@ -116,6 +121,8 @@ try:
             assert re.search(r'ER_BLOCK_GENERATED template=\S+ rev=\d+ seed=' + winner[1] + r' ', log(role)), role
         joined = 'ER_LOBBY_PASS direct_travel_requested' if args.direct else 'ER_LAN_FOUND'
         assert all(joined in log('client' + str(i)) for i in (1, 2))
+        if args.browser:
+            assert all('ER_LOBBY_PASS browser_selects_lan' in log('client' + str(i)) for i in (1, 2))
         if args.skull_hunt:
             for process in [*clients, host]:
                 assert process.wait(timeout=20) == 0, f'Unreal process {process.pid} failed during shutdown'

@@ -234,26 +234,70 @@ void UEROnline::SetDiscoveryFilter(FOnlineSessionSearch& Search)
 }
 void UEROnline::Host() { Begin(true); }
 void UEROnline::Search() { Begin(false); }
+
+bool UEROnline::CanBrowse() const
+{
+    return !bOnline && (!IsBusy() || Operation == EOperation::Find ||
+        (Operation == EOperation::Login && !bHostAfterLogin && DirectEndpointAfterLogin.IsEmpty()) || bCancelled);
+}
+
+void UEROnline::Browse()
+{
+    if (!CanBrowse() || GetWorld()->GetNetMode() != NM_Standalone) return;
+    Cancel();
+    auto* GI = CastChecked<UERGameInstance>(GetGameInstance());
+    GI->FindLANServer();
+    // A previous EOS callback can still be in flight after Back or Refresh.
+    // Wait for that callback without blocking local discovery.
+    if (IsBusy()) bSearchQueued = true;
+    else Search();
+}
+
+void UEROnline::JoinServer(uint64 Id)
+{
+    const auto* Entry = Browser.Find(Id);
+    if (!Entry || !CanBrowse()) return;
+    auto* GI = CastChecked<UERGameInstance>(GetGameInstance());
+    if (Entry->IsLAN())
+    {
+        const FString Endpoint = Entry->Address;
+        Cancel();
+        GI->Join(Endpoint);
+    }
+    else if (!IsBusy() && Results.IsValidIndex(Entry->OnlineIndex) &&
+        Results[Entry->OnlineIndex].GetSessionIdStr() == Entry->Key)
+    {
+        GI->CancelLANSearch();
+        GI->LastError.Reset();
+        Join(Entry->OnlineIndex);
+    }
+}
+
 void UEROnline::ConnectDirect(const FString& Host, const FString& Port, bool bUseEOS)
 {
-    if (IsBusy() || bOnline || GetWorld()->GetNetMode() != NM_Standalone) return;
+    if (!CanBrowse() || (bUseEOS && IsBusy()) || GetWorld()->GetNetMode() != NM_Standalone) return;
     auto* GI = CastChecked<UERGameInstance>(GetGameInstance());
     GI->LastError.Empty();
     const FString Endpoint = MakeDirectEndpoint(Host, Port);
     if (Endpoint.IsEmpty())
     { Status = TEXT("Enter a valid hostname or IP address and a port from 1 to 65535."); return; }
-    if (bUseEOS) { Begin(false, Endpoint); return; }
+    Cancel();
     GI->CancelLANSearch();
-    TravelToServer(Endpoint);
+    if (bUseEOS) { Begin(false, Endpoint); return; }
+    TravelToServer(Endpoint, false);
 }
 void UEROnline::Begin(bool Hosting, const FString& DirectEndpoint)
 {
     if (IsBusy() || bOnline) return;
     auto* GI = Cast<UERGameInstance>(GetGameInstance());
     if (!GI || GetWorld()->GetNetMode() != NM_Standalone) return;
-    GI->CancelLANSearch();
+    if (Hosting || !DirectEndpoint.IsEmpty())
+    {
+        GI->CancelLANSearch();
+        GI->LastError.Empty();
+    }
     GI->SaveProfile();
-    GI->LastError.Empty();
+    if (!GI->IsSearchingLAN()) Browser.Reset();
     Results.Empty(); bCancelled = false; bHostAfterLogin = Hosting;
     DirectEndpointAfterLogin = DirectEndpoint;
     if (!Configure()) return;
@@ -275,25 +319,25 @@ void UEROnline::LoginComplete(int32 User, bool Success, const FUniqueNetId& Id, 
     Operation = EOperation::None;
     if (bCancelled) { Status = TEXT("Cancelled."); return; }
     if (!Success) { Fail(TEXT("Online access failed. Check your connection and retry.")); return; }
-    if (auto* Player = GetGameInstance()->GetFirstGamePlayer()) Player->SetCachedUniqueNetId(Identity->GetUniquePlayerId(0));
     UE_LOG(LogTemp, Display, TEXT("ER_ONLINE_LOGIN success mode=device_id"));
     Continue();
 }
 void UEROnline::Continue()
 {
     auto* GI = CastChecked<UERGameInstance>(GetGameInstance());
-    if (auto* Player = GI->GetFirstGamePlayer()) Player->SetCachedUniqueNetId(Identity->GetUniquePlayerId(0));
+    // Searching must not replace the identity used to join a LAN game.
     if (!DirectEndpointAfterLogin.IsEmpty())
     {
         const FString Endpoint = MoveTemp(DirectEndpointAfterLogin);
         DirectEndpointAfterLogin.Reset();
-        TravelToServer(Endpoint);
+        TravelToServer(Endpoint, true);
     }
     else if (bHostAfterLogin)
     {
         GI->CommitServerRules();
-        const FOnlineSessionSettings Settings = MakeSessionSettings(GI->MaxPlayers, GI->InternetServerName,
+        FOnlineSessionSettings Settings = MakeSessionSettings(GI->MaxPlayers, GI->InternetServerName,
             AERGameMode::SanitizeName(GI->LocalName), GI->GetNetworkBuildVersion(), TEXT("Lobby"));
+        Settings.Set(FName(TEXT("RR_PING")), true, EOnlineDataAdvertisementType::ViaOnlineService);
         Operation = EOperation::Create;
         Status = TEXT("Creating Internet server...");
         CreateHandle = Sessions->AddOnCreateSessionCompleteDelegate_Handle(FOnCreateSessionCompleteDelegate::CreateUObject(this, &UEROnline::CreateComplete));
@@ -324,7 +368,9 @@ void UEROnline::CreateComplete(FName Name, bool Success)
     if (!Success) { Fail(TEXT("Internet server creation failed. Check the EOS client policy and server capacity, then retry.")); return; }
     bOnline = true;
     Status = TEXT("Internet server ready.");
+    StartBrowserPings(true);
     auto* GI = CastChecked<UERGameInstance>(GetGameInstance());
+    if (auto* Local = GI->GetFirstGamePlayer()) Local->SetCachedUniqueNetId(Identity->GetUniquePlayerId(0));
     GI->SessionMode = 1;
     const FString Options = FString::Printf(TEXT("listen?EROnline=1?ERLobby=1?ERMaxPlayers=%d?MaxPlayers=%d?ERAlphaBots=%d?EROmegaBots=%d"),
         GI->MaxPlayers, GI->MaxPlayers, FMath::Clamp(GI->AlphaBots,0,10), FMath::Clamp(GI->OmegaBots,0,10)) + PlayerOptions(GI);
@@ -387,16 +433,21 @@ void UEROnline::FindComplete(bool Success)
         FString Game, Version;
         Result.Session.SessionSettings.Get(GameKey, Game);
         Result.Session.SessionSettings.Get(VersionKey, Version);
-        if (Game == TEXT("RespawnAndRage") && Version == GI->GetNetworkBuildVersion() && Result.Session.NumOpenPublicConnections > 0)
-            Results.Add(Result);
+        if (Game != TEXT("RespawnAndRage") || Version != GI->GetNetworkBuildVersion() ||
+            Result.Session.NumOpenPublicConnections <= 0 || !Result.Session.SessionInfo.IsValid()) continue;
+        const FString Label = BrowserLabel(Result.Session.SessionSettings, Result.Session.NumOpenPublicConnections);
+        if (Browser.AddOnline(Result.GetSessionIdStr(), Label, Results.Num())) Results.Add(Result);
     }
-    Status = Results.IsEmpty() ? TEXT("No compatible Internet servers found. Check that the host is online and running the same game version, then search again.") : FString::Printf(TEXT("%d Internet server(s) found. Choose a server to join."), Results.Num());
+    if (!Results.IsEmpty()) StartBrowserPings(false);
+    Status = Results.IsEmpty() ? TEXT("No compatible Internet servers found.") : FString::Printf(TEXT("Internet · %d available"), Results.Num());
     UE_LOG(LogTemp, Display, TEXT("ER_ONLINE_SEARCH results=%d"), Results.Num());
 }
 void UEROnline::Join(int32 Index)
 {
     if (IsBusy() || bOnline || !Sessions.IsValid() || !Results.IsValidIndex(Index)) return;
     bCancelled = false;
+    Pings.Reset();
+    Browser.Reset();
     Operation = EOperation::Join;
     Status = TEXT("Joining Internet server...");
     JoinHandle = Sessions->AddOnJoinSessionCompleteDelegate_Handle(FOnJoinSessionCompleteDelegate::CreateUObject(this, &UEROnline::JoinComplete));
@@ -415,15 +466,17 @@ void UEROnline::JoinComplete(FName Name, EOnJoinSessionCompleteResult::Type Resu
     const bool bDedicated = Joined && Joined->SessionSettings.bIsDedicated;
     if (!Sessions->GetResolvedConnectString(NAME_GameSession, Address) || !IsJoinEndpointValid(Address, bDedicated))
     { Status = TEXT("This server did not provide a valid connection endpoint."); Destroy(); return; }
-    TravelToServer(Address);
+    TravelToServer(Address, true);
 }
-void UEROnline::TravelToServer(const FString& Address)
+void UEROnline::TravelToServer(const FString& Address, bool bUseEOS)
 {
     auto* GI = CastChecked<UERGameInstance>(GetGameInstance());
     auto* PC = GI->GetFirstLocalPlayerController();
     if (!PC) { Status = TEXT("Local player unavailable."); Destroy(); return; }
     GI->SaveProfile();
     GI->LastError.Empty();
+    if (bUseEOS)
+        if (auto* Local = GI->GetFirstGamePlayer()) Local->SetCachedUniqueNetId(Identity->GetUniquePlayerId(0));
     GI->SessionMode = 2;
     bOnline = true;
     Status = TEXT("Connecting to Internet server...");
@@ -432,6 +485,9 @@ void UEROnline::TravelToServer(const FString& Address)
 }
 void UEROnline::Cancel()
 {
+    bSearchQueued = false;
+    if (!bOnline) Pings.Reset();
+    Browser.Reset();
     Results.Empty();
     DirectEndpointAfterLogin.Reset();
     if (IsBusy()) { bCancelled = true; Status = TEXT("Cancelling the current online request..."); }
@@ -439,6 +495,12 @@ void UEROnline::Cancel()
 }
 void UEROnline::Leave()
 {
+    if (auto* Local = GetGameInstance()->GetFirstGamePlayer())
+    {
+        const auto Cached = Local->GetCachedUniqueNetId();
+        if (Cached.IsValid() && Cached.GetType() == FName(TEXT("EOS"))) Local->SetCachedUniqueNetId(FUniqueNetIdRepl());
+    }
+    Pings.Reset();
     Cancel(); bOnline = false;
     if (!IsBusy() && Sessions.IsValid()) Destroy();
 }
@@ -485,6 +547,7 @@ void UEROnline::Deinitialize()
         Sessions->ClearOnDestroySessionCompleteDelegate_Handle(DestroyHandle);
         if (Sessions->GetNamedSession(NAME_GameSession)) Sessions->DestroySession(NAME_GameSession);
     }
+    Pings.Reset();
     Results.Empty(); Query.Reset(); Sessions.Reset(); Identity.Reset();
     if (bOwnEOSInstance && !EOSInstanceIdentifier.IsNone())
     {
