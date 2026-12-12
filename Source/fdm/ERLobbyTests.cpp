@@ -23,12 +23,39 @@ bool FERLobbyQuorum::RunTest(const FString& Parameters)
     TestEqual(TEXT("tied leaders only"), ERLobby::LeadingMaps(TArray<int32>{0,1}, 3), TArray<int32>({0,1}));
     TestEqual(TEXT("plurality without majority wins"), ERLobby::LeadingMaps(TArray<int32>{2,2,1,0,-1}, 3), TArray<int32>({2}));
     TestEqual(TEXT("out of range votes ignored"), ERLobby::LeadingMaps(TArray<int32>{-99,99,1}, 2), TArray<int32>({1}));
-    TestEqual(TEXT("unvoted lobby only draws production maps"),ERMaps::LobbyLeaders(TArray<int32>{-1,-1}),TArray<int32>({0,2,3,4,5,6,7}));
-    TestEqual(TEXT("stale Depot votes cannot win or enter random pool"),ERMaps::LobbyLeaders(TArray<int32>{1,1,1}),TArray<int32>({0,2,3,4,5,6,7}));
-    TestEqual(TEXT("valid vote beats excluded Depot votes"),ERMaps::LobbyLeaders(TArray<int32>{1,1,2}),TArray<int32>({2}));
-    TestEqual(TEXT("Rocky can win the initial map vote"),ERMaps::LobbyLeaders(TArray<int32>{6,6,2}),TArray<int32>({6}));
+    const auto Pool = ERMaps::BallotPool(NAME_None, {});
+    TestEqual(TEXT("first vote draws from entire production rotation"), Pool.Num(), ERMaps::Rotation().Num());
+    TestFalse(TEXT("reference map never enters a ballot"), Pool.Contains(1));
+    TestTrue(TEXT("Rocky is eligible"), Pool.Contains(6));
+    const FName First(ERMaps::At(0).Package);
+    TestFalse(TEXT("played map cannot appear in the next vote"), ERMaps::BallotPool(First, {First}).Contains(0));
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERBallotPreview, "EclipseRecoil.Menu.MapBallotPreviews", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FERBallotPreview::RunTest(const FString&)
+{
+    for (int32 MapIndex : ERMaps::BallotPool(NAME_None, {}))
+    {
+        const FString Name = ERMaps::At(MapIndex).Label;
+        FERMapOption Option;
+        Option.MapIndex = MapIndex;
+        Option.Seed = 939190651;
+        TArray<uint8> Tiles;
+        if (!TestTrue(Name + TEXT(" preview round trip"), ERMapBallot::BuildPreview(Option, 2, {}) &&
+            ERMapBallot::Decode(Option.Preview, Tiles))) continue;
+        TestTrue(Name + TEXT(" both spawn groups"), Tiles.Contains(ERMapBallot::Alpha) && Tiles.Contains(ERMapBallot::Omega));
+        int32 Ground = 0, Cover = 0;
+        for (uint8 Tile : Tiles)
+        {
+            if (Tile == ERMapBallot::Ground) ++Ground;
+            if (Tile >= ERMapBallot::Low && Tile <= ERMapBallot::High) ++Cover;
+        }
+        TestTrue(Name + TEXT(" visible floor and cover"), Ground > Tiles.Num() / 50 && Cover > Tiles.Num() / 100);
+        AddInfo(FString::Printf(TEXT("ER_PLAN %s floor=%d cover=%d bytes=%d"), *Name, Ground, Cover, Option.Preview.Len()));
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERRoundRotationCycle,"EclipseRecoil.Menu.RoundRotationCycle",EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FERRoundRotationCycle::RunTest(const FString& Parameters)
 {

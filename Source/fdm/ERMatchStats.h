@@ -16,9 +16,10 @@ struct FHitResult;
 struct FERMatchStats
 {
     void Begin(const AERGameMode& Mode);
-    int32 RememberAttacker(const AERPlayerState* State);
+    int32 RememberParticipant(const AERPlayerState* State);
     void Record(const AERCharacter& Victim, const AController* Attacker,
         const FERMessageDamage& Facts, const FHitResult* Hit, float HealthLost, float ArmorLost);
+    void RecordSkull(const AERPlayerState& Collector, int32 DroppedBy);
     void Finish(const AERGameState& Scores);
     static void ReadGraph(const FString& Day, const FString& Match, TFunction<void(FString)> Complete);
     static void WaitForWrites();
@@ -32,7 +33,7 @@ private:
         bool bBot;
     };
 
-    enum class ECause : uint8 { Other, Bullet, Melee, Projectile, Explosion, Fall, Drowning, OutOfWorld };
+    enum class ECause : uint8 { Other, Bullet, Melee, Projectile, Explosion, Fall, Drowning, OutOfWorld, SkullPickup };
 
     struct FEvent
     {

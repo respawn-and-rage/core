@@ -283,16 +283,7 @@ void AERHUD::DrawScoreboard(const AERGameState* GS)
     const float HeaderHeight = 46.f * S, ColumnHeight = 26.f * S, RowHeight = 29.f * S;
     for (const EERTeam Team : {EERTeam::Alpha, EERTeam::Omega})
     {
-        TArray<const AERPlayerState*> Players;
-        for (const APlayerState* Item : GS->PlayerArray)
-            if (const auto* State = Cast<AERPlayerState>(Item); State && State->Team == Team) Players.Add(State);
-        Players.Sort([bSkullHunt](const AERPlayerState& A, const AERPlayerState& B)
-        {
-            if (bSkullHunt && A.Skulls != B.Skulls) return A.Skulls > B.Skulls;
-            if (A.Kills != B.Kills) return A.Kills > B.Kills;
-            if (A.Deaths != B.Deaths) return A.Deaths < B.Deaths;
-            return A.GetPlayerName() < B.GetPlayerName();
-        });
+        const auto Players = GS->TeamStandings(Team);
         const bool bAlpha = Team == EERTeam::Alpha;
         const FLinearColor Color = ERRecon::TeamColor(Team);
         const float Left = W * .5f + (bAlpha ? -Spacing * .5f - PanelWidth : Spacing * .5f);

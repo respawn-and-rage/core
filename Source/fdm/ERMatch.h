@@ -4,6 +4,7 @@
 #include "ERLoadout.h"
 #include "EROutdoorBackdrop.h"
 #include "ERMatchStats.h"
+#include "ERMapBallot.h"
 #include "GameFramework/GameMode.h"
 #include "GameFramework/GameState.h"
 #include "GameFramework/PlayerState.h"
@@ -69,6 +70,21 @@ struct FERKillFeedEntry
     double ReceivedAt = 0;
 };
 
+USTRUCT()
+struct FERFinalStanding
+{
+    GENERATED_BODY()
+
+    UPROPERTY() FString PlayerName;
+    UPROPERTY() int32 PlayerId = INDEX_NONE;
+    UPROPERTY() EERTeam Team = EERTeam::None;
+    UPROPERTY() int32 Kills = 0;
+    UPROPERTY() int32 Deaths = 0;
+    UPROPERTY() int32 TeamKills = 0;
+    UPROPERTY() int32 Skulls = 0;
+    UPROPERTY() bool bBot = false;
+};
+
 UCLASS()
 class FDM_API AERGameState : public AGameState
 {
@@ -96,6 +112,12 @@ public:
     UPROPERTY(Replicated) double LobbyReadyServerTime = 0;
     UPROPERTY(Replicated) int32 LobbyMapTeamSize = 1;
     bool CanReadyInLobby() const;
+    UPROPERTY(Replicated) TArray<FERMapOption> MapOptions;
+    UPROPERTY(Replicated) TArray<FERFinalStanding> FinalStandings;
+    UPROPERTY(Replicated) uint32 BallotId = 0;
+    bool IsVoting() const { return BallotId != 0 && !MapOptions.IsEmpty() && GetServerWorldTimeSeconds() < RestartServerTime; }
+    TArray<int32> MapVotes() const;
+    TArray<const AERPlayerState*> TeamStandings(EERTeam Team) const;
 
     UPROPERTY(Replicated, BlueprintReadOnly) int32 LobbyAlphaBots = 0;
     UPROPERTY(Replicated, BlueprintReadOnly) int32 LobbyOmegaBots = 0;
@@ -147,7 +169,7 @@ public:
     virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
     virtual void RestartPlayer(AController* Player) override;
     virtual void HandleMatchHasStarted() override;
-    int32 RememberMatchAttacker(const AERPlayerState* State) { return MatchStats.RememberAttacker(State); }
+    int32 RememberMatchAttacker(const AERPlayerState* State) { return MatchStats.RememberParticipant(State); }
     void RecordMatchDamage(const AERCharacter& Victim, const AController* Attacker,
         const FERMessageDamage& Facts, const FHitResult* Hit, float HealthLost, float ArmorLost)
     {
@@ -168,7 +190,7 @@ private:
     FEROutdoorLighting OutdoorLighting;
     friend class AERSkull;
     void DropSkull(const AERCharacter& Victim, EERTeam Team);
-    void CollectSkull(AERPlayerState& Collector);
+    void CollectSkull(AERPlayerState& Collector, int32 DroppedBy);
     EERMatchMode MatchMode = EERMatchMode::TeamDeathmatch;
     friend class AERIndustrialMapProbe;
     friend class AERCapacityProbe;
@@ -183,7 +205,10 @@ private:
     class AERTeamPlayerStart* FindAdditionalStart(AController* Player, TConstArrayView<AERTeamPlayerStart*> Anchors);
     bool bSpawningPresetPawn = false;
     bool bLobby = false;
-    bool bLobbyTravelPending = false;
+    bool BeginMapBallot();
+    bool TravelToWinner();
+    void ClearBallot();
+    void ResetLobby();
     bool bRoundTravelPending = false;
     EERTeam NextTieTeam = EERTeam::Alpha;
     int32 DesiredBots = 0;

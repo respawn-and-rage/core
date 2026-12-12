@@ -12,6 +12,12 @@ ID and UTC timestamps. Player IDs are scoped to the match. Names and teams refle
 event time. If a projectile's attacker disconnects, their launch-time identity is used.
 Impact coordinates are Unreal world centimeters.
 
+Schema version 2 also records each scoring Skull Hunt pickup as a `skull_pickup` row.
+The attacker fields identify the collector and the victim fields identify the player
+who dropped the skull, captured at drop time even if they later leave. These rows have
+zero damage and no death. They are excluded from hit and kill links. Friendly recoveries
+and expired skulls never transfer a point. Filter out `skull_pickup` when counting hits.
+
 Recording and automatic export are enabled in packaged games and the dedicated Docker
 image. Only the local, listen or dedicated server writes files. The default directory is
 `Saved/MatchStats` in Unreal's writable Saved directory. Set `RR_MATCH_STATS_DIR` to an
@@ -45,8 +51,12 @@ from the date menu. Click a match segment in either score bar to show that match
 alone, and click it again to return to the whole day. The daily graph combines
 hits, kills and deaths across matches by recorded name and bot status. It uses
 the team from each player’s most recent event. Players are grouped by team around
-an orbit. Circle radius is the absolute kill-minus-death balance, green for
-nonnegative and red for negative. The best balance has a gold outline and the
+an orbit. Circle radius is the absolute balance, green for nonnegative and red for
+negative. Team Deathmatch counts kills (including team kills) minus deaths.
+Skull Hunt counts enemy skulls collected minus the player's own skulls collected
+by opponents. Skull Hunt scales all radii together so that even a one-skull lead
+is visible in a close game. A mixed day adds the balances computed under each match's rules.
+Version 1 Skull Hunt archives contribute zero with a visible missing-data notice. The best balance has a gold outline and the
 worst a black outline. A zero balance has a label and no circle. Faint hit strokes
 and darker kill strokes appear together; their widths are the corresponding event
 counts. Each stroke goes two thirds of the way from attacker to victim. Hover a
@@ -63,7 +73,8 @@ for the archive. Exporter invocations on a single filesystem use a file lock.
 
 ## Verify
 
-Run the Mac Editor build and `scripts/test-network.py`. Finish two matches with damage
+Run `scripts/test-match-graph.py` with the staged Python interpreter to check captures,
+mixed days, legacy data and replay. Run the Mac Editor build and `scripts/test-network.py`. Finish two matches with damage
 on the same day, then read `events.parquet` with `pyarrow.parquet.ParquetFile`. Check
 that there is one file, both match IDs appear, final scores repeat on their rows, and
 a lethal hit has only one row. Replay a pending match and confirm the count stays

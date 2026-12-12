@@ -3,15 +3,22 @@
 Tuning defaults live in `ERServer::Settings()`: that whitelist is the source of truth
 for keys, units and ranges. Numbers below describe Standard values.
 
-**Code:** `ERMatch`, `ERCharacter`, `ERMovement`, `ERLadder`, `ERPostureMesh`, `ERPlayerController`, `ERMenu`, `ERBotController`, `ERCorpse`, `ERServerSettings`, `ERLobbyRules`, `ERGameplayMessages`.
+**Code:** `ERMatch`, `ERCharacter`, `ERMovement`, `ERLadder`, `ERPostureMesh`, `ERPlayerController`, `ERMenu`, `ERBotController`, `ERCorpse`, `ERServerSettings`, `ERLobbyRules`, `ERMapBallot`, `ERMapPreview`, `ERGameplayMessages`.
 
 ## Match
 
 - Two teams, **Alpha** (CT role in reference maps, blue) and **Omega** (T role, orange).
 - Team deathmatch: 600s, first to 50, 1 point per enemy kill, -1 per teamkill (`Match.TeamKillPoints`,
-  applied to the killer's team, which may go below zero), 10s intermission.
-- The lobby votes independently on the first map and the match mode. A tied or empty
-  mode vote selects Team Deathmatch. The winning mode stays active across map rotation.
+  applied to the killer's team, which may go below zero).
+- Lobby votes select the match mode. An empty or tied vote selects Team Deathmatch.
+  The winning mode stays active across map rotation.
+- After the READY quorum, and again at each multiplayer round end, the server builds
+  three layouts and opens a separate 30s ballot. Each active human can change their
+  vote until the server deadline. Departing players lose their vote. A plurality wins,
+  with a uniform draw among leaders on a tie, including zero votes. If fewer than two
+  humans remain before the first match, the server cancels the ballot and resets READY.
+  An explicit arena URL starts on that map. Offline games and reference arenas restart
+  in place after `Match.Intermission` (10s by default).
 - Skull Hunt uses the same match timer, score limit and intermission. An enemy kill
   drops a skull in the victim's team colour. Crossing an enemy skull adds one team point
   and one skull to the collector's stats. Crossing a friendly skull removes it. The
@@ -25,8 +32,10 @@ for keys, units and ranges. Numbers below describe Standard values.
   `IsMatchInProgress`. The match clock starts when the countdown ends, so it is not part
   of the match duration. Non-shipping runs with an `-ER*Probe*`/`-ER*Gallery*` switch use
   0s unless `-ERMatchCountdown=<s>` is given.
-- Server voting and rotation use production maps only. Rounds consume every template
-  once in random order before reshuffling, avoiding a repeat across the boundary.
+- Ballots draw from unplayed, enabled production templates, avoiding an immediate
+  repeat across cycles. Only arrival consumes a template. When fewer than three remain,
+  alternate seeds fill the ballot. A fixed seed limits the choices to distinct templates.
+  Travel carries the winning seed and team budget, including single-template servers.
 - Listen and dedicated lobbies unlock READY after at least two humans have been
   present for 30 uninterrupted seconds. Dropping below two resets the timer and
   clears READY votes. Starting still requires a strict majority of humans present
@@ -40,8 +49,8 @@ for keys, units and ranges. Numbers below describe Standard values.
 - Dead characters leave a replicated cosmetic ragdoll that touches only WorldStatic,
   capped at 12, removed by the server after 30s and cleared on round reset.
 - No overhead player markers; `TeamMarker` stays hidden for serialized compatibility.
-- Modes: Local, Create server, Connect as client. Session setup selects a map, 0–10 bots
-  per team (additional to human capacity) and their behaviour.
+- Modes: Local, Create server, Connect as client. Local setup selects the map directly.
+  Session setup supports 0–10 configured bots per team in addition to human capacity.
 
 ## Bots
 
@@ -206,7 +215,7 @@ automatic respawn, bomb or capture modes. Competitive balance needs real playtes
 | Control bindings | `test-movement.py --remapped-controls`, `test-hud.py --render --countdown` |
 | Server settings | `test-server-settings.py` (`--regressions`, `--network`, `--render`) |
 | Lobby, rotation, capacity | `test-lobby.py`, `test-round-rotation.py`, `test-capacity.py`, `test-admission.py --bots`, `test-session.py` |
-| Skull Hunt | `test-lobby.py --skull-hunt` |
+| Skull Hunt | `test-lobby.py --skull-hunt` or `--ballot-gallery` for Metal screenshots |
 | Bots | `test-bots.py`, `test-bot-loadouts.py` |
 | Messages | `test-gameplay-messages.py`, `test-network.py --render` |
 

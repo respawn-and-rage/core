@@ -479,6 +479,12 @@ void AERPlayerController::PlayerTick(float DeltaTime)
     if (IsLocalController() && bShowingLobby && !IsMenuLevel()) { MenuPage = 0; ShowMenu(false); }
     if (IsLocalController() && IsMenuLevel() && bShowingLobby != IsInLobby())
     { MenuPage = 0; ShowMenu(true); }
+    if (IsLocalController())
+    {
+        const auto* GS = GetWorld()->GetGameState<AERGameState>();
+        const uint32 Ballot = GS && !GS->MapOptions.IsEmpty() ? GS->BallotId : 0;
+        if (Ballot != ShowingBallotId) { MenuPage = 0; ShowMenu(Ballot != 0 || IsMenuLevel()); }
+    }
     FlashOpacity = FMath::Max(0.f, FlashOpacity - DeltaTime * .35f);
     if (IsLocalController()) UpdateRenderResolution();
     if (IsLocalController() && DeltaTime > 0)
@@ -1006,7 +1012,7 @@ void AERPlayerController::ScoreboardPressed() { bShowScoreboard = true; }
 void AERPlayerController::ScoreboardReleased() { bShowScoreboard = false; }
 void AERPlayerController::OpenMatchGraph()
 {
-    if (!bMenuOpen) OpenMenuPage(ERMatchGraph::MenuPage);
+    if (!bMenuOpen || ShowingBallotId != 0) OpenMenuPage(ERMatchGraph::MenuPage);
 }
 void AERPlayerController::MenuPressed()
 {

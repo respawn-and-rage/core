@@ -3,8 +3,8 @@
 
 namespace ERNetworkProtocol
 {
-// The lobby replicates its READY deadline and roster-based map budget.
-constexpr uint32 Version=6;
+// Map ballot descriptors, vote RPC and server-clock deadline.
+constexpr uint32 Version=7;
 inline FString BuildSignature(const FString& Build){return FString::Printf(TEXT("%s-net%u"),*Build,Version);}
 }
 

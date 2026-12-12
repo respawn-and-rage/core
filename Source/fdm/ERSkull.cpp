@@ -88,7 +88,7 @@ void AERSkull::Tick(float DeltaSeconds)
         {
             if (auto* CollectorController = Cast<AERPlayerController>(Character->GetController()); CollectorController && PickupSound)
                 CollectorController->ClientPlaySkullPickup(PickupSound);
-            if (PS->Team != VictimTeam) Mode->CollectSkull(*PS);
+            if (PS->Team != VictimTeam) Mode->CollectSkull(*PS, DroppedBy);
         }
         return;
     }
@@ -114,15 +114,17 @@ void AERGameMode::DropSkull(const AERCharacter& Victim, EERTeam Team)
     if (auto* Skull = GetWorld()->SpawnActorDeferred<AERSkull>(SkullClass, Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
     {
         Skull->VictimTeam = Team;
+        Skull->DroppedBy = MatchStats.RememberParticipant(Victim.GetPlayerState<AERPlayerState>());
         Skull->SpawnTime = GetGameState<AERGameState>()->GetServerWorldTimeSeconds();
         Skull->FinishSpawning(Transform);
     }
 }
 
-void AERGameMode::CollectSkull(AERPlayerState& Collector)
+void AERGameMode::CollectSkull(AERPlayerState& Collector, int32 DroppedBy)
 {
     auto* State = GetGameState<AERGameState>();
     const int32 OldAlpha = State->AlphaScore, OldOmega = State->OmegaScore;
+    MatchStats.RecordSkull(Collector, DroppedBy);
     ++Collector.Skulls;
     if (Collector.Team == EERTeam::Alpha) ++State->AlphaScore;
     else ++State->OmegaScore;

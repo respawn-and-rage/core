@@ -347,7 +347,7 @@ route back to the playable area, including the ground behind stairs and raised p
 ## Depot
 
 Fixed reference map with finite ammunition, used by offline play and baseline regressions.
-Excluded from lobby buttons, votes and rotation through `InRotation`, so a listen server started
+Excluded from ballots and rotation through `InRotation`, so a listen server started
 on it by URL restarts its rounds in place.
 
 ## Textures

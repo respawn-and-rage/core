@@ -248,6 +248,10 @@ void AERPlayerController::OpenMenuPage(int32 Page)
 }
 void AERPlayerController::ShowMenu(bool bShow)
 {
+    const auto* Ballot = GetWorld()->GetGameState<AERGameState>();
+    if (Ballot && !Ballot->MapOptions.IsEmpty()) bShow = true;
+    else Ballot = nullptr;
+    ShowingBallotId = Ballot ? Ballot->BallotId : 0;
     if(bShow)if(auto* C=Cast<AERCharacter>(GetPawn()))C->SetFireInputHeld(false);
     if (!IsLocalController() || !GetWorld()->GetGameViewport()) return;
     ResetSprintInput(); LastCrouchTap = -1;
@@ -263,6 +267,13 @@ void AERPlayerController::ShowMenu(bool bShow)
     MenuFocusWidget.Reset();
     bPendingWindowInput = true;
     if (!bShow) { ApplyWindowInputMode(); return; }
+    if (Ballot && MenuPage != ERMatchGraph::MenuPage)
+    {
+        MenuPage = 0;
+        ShowMapBallot(*Ballot);
+        ApplyWindowInputMode();
+        return;
+    }
     auto* GI = GetGameInstance<UERGameInstance>(); if (!GI) return;
     const bool Main = IsMenuLevel();
     const auto* Catalog = SkinCatalog ? SkinCatalog->GetDefaultObject<AERCharacter>() : nullptr;
@@ -406,22 +417,7 @@ void AERPlayerController::ShowMenu(bool bShow)
             Add(Actions, Button(TEXT("Player"), Go(6)));
             Add(Actions, Button(TEXT("Server rules"),Go(10)));
             Add(Actions, Text(ERServer::Rules(GetWorld()).IsStandard()?TEXT("Standard gameplay"):FString::Printf(TEXT("Custom gameplay · %d overrides"),ERServer::Rules(GetWorld()).Values.Num()),20));
-            Add(Actions, Text(TEXT("Vote for the first map"), 25));
-            for (int32 I = 0; I < ERMaps::All().Num(); ++I)
-            {
-                if (!ERMaps::Enabled(I,&ERServer::Rules(GetWorld()))) continue;
-                Add(Actions, SNew(SButton).ContentPadding(7).OnClicked_Lambda([this, I]() { ServerLobbyVote(I); return FReply::Handled(); })
-                    [SNew(STextBlock).Font(MenuFont(25)).AutoWrapText(true).Text_Lambda([this, I]()
-                    {
-                        int32 Votes = 0;
-                        if (const auto* GS = GetWorld()->GetGameState<AERGameState>()) for (auto Item : GS->PlayerArray)
-                            if (const auto* PS = Cast<AERPlayerState>(Item); PS && !PS->IsABot() && !PS->IsInactive() && PS->MapVote == I) ++Votes;
-                        const auto* PS = GetPlayerState<AERPlayerState>();
-                        return FText::FromString(FString::Printf(TEXT("%s   (%d)%s"), ERMaps::At(I).Label, Votes, PS && PS->MapVote == I ? TEXT("  YOUR VOTE") : TEXT("")));
-                    })]);
-            }
-            
-            Add(Actions, Text(TEXT("Ties, including no votes: random choice among the leading maps."), 20));
+            Add(Actions, Text(TEXT("Map voting opens for 30 seconds once enough players are ready."), 20));
             Add(Actions, SNew(SButton).ContentPadding(12)
                 .IsEnabled_Lambda([this]()
                 {

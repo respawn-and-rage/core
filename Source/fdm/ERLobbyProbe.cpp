@@ -296,9 +296,52 @@ void AERLobbyProbe::Tick(float DeltaTime)
             PC->ServerLobbyTeam(Host ? 0 : 1);
             // Ordinary sessions choose a preset kit; per-item RPCs are ERLegacyArsenal fixtures only.
             PC->ServerSetLoadout(FName(TEXT("marksman")), FName(TEXT("defense")));
-            PC->ServerLobbyVote(VotedMap);
+            PC->ServerMapVote(0, 0);
+            Check(GS->MapOptions.IsEmpty() && PC->GetPlayerState<AERPlayerState>()->MapVote == INDEX_NONE,
+                TEXT("lobby_map_vote_blocked"));
             if (bSkullHuntProbe) PC->ServerLobbyMatchModeVote(int32(Host || Client == 1 ? EERMatchMode::SkullHunt : EERMatchMode::TeamDeathmatch));
             Phase = 1; Deadline = Now + 1;
+        }
+        if (GS->IsVoting())
+        {
+            if (Phase < 20)
+            {
+                bool Valid = GS->MapOptions.Num() == ERMapBallot::Slots;
+                TArray<uint8> Tiles;
+                for (const auto& Option : GS->MapOptions)
+                    Valid &= ERMaps::Enabled(Option.MapIndex) && ERMapBallot::Decode(Option.Preview, Tiles) &&
+                        Tiles.Contains(ERMapBallot::Alpha) && Tiles.Contains(ERMapBallot::Omega);
+                Check(Valid && GS->MapOptions[0].MapIndex == VotedMap, TEXT("three_generated_previews"));
+                Check(GS->RestartServerTime - GS->GetServerWorldTimeSeconds() > 25, TEXT("vote_has_full_window"));
+                PC->ServerMapVote(GS->BallotId, 1);
+                Phase = 20;
+            }
+            if (Phase == 20 && PC->GetPlayerState<AERPlayerState>()->MapVote == 1)
+            {
+                if (Client != 2) PC->ServerMapVote(GS->BallotId, 0);
+                PC->ServerMapVote(GS->BallotId + 1, 2);
+                PC->ServerMapVote(GS->BallotId, 3);
+                Phase = 21;
+            }
+            if (Phase == 21 && GS->MapVotes().Num() == 3 && !GS->MapVotes().Contains(2))
+            {
+                TArray<int32> Votes = GS->MapVotes();
+                Votes.Sort();
+                if (Votes == TArray<int32>{0,0,1})
+                {
+                    Check(true, TEXT("live_votes_changed_two_to_one"));
+                    Phase = 22;
+                    Deadline = Now + 1;
+                }
+            }
+            if (Phase == 22 && Now > Deadline)
+            {
+                FString Folder;
+                if (FApp::CanEverRender() && FParse::Value(FCommandLine::Get(), TEXT("ERBallotCapture="), Folder))
+                    FScreenshotRequest::RequestScreenshot(Folder / TEXT("FirstVote.png"), true, false);
+                Phase = 23;
+            }
+            return;
         }
         if (Phase == 1 && Now > Deadline && Host && GS->PlayerArray.Num() == 3)
         {
@@ -328,7 +371,16 @@ void AERLobbyProbe::Tick(float DeltaTime)
     }
     if (Phase >= 80 && Phase < 90)
     {
-        if (!TickSkullHunt(*PC, *GS, Now)) return;
+        if (Phase != 85)
+        {
+            if (!TickSkullHunt(*PC, *GS, Now)) return;
+            if (Host) GS->MatchEndServerTime = GS->GetServerWorldTimeSeconds();
+            Phase = 85;
+        }
+        if (!GS->IsVoting()) return;
+        Check(GS->FinalStandings.Num() == 3 && GS->AlphaScore == 1 && GS->OmegaScore == 0 &&
+            GS->MapOptions.Num() == 3, TEXT("scoreboard_and_ballot_together"));
+        PC->ServerMapVote(GS->BallotId, 2);
         UE_LOG(LogTemp, Display, TEXT("ER_LOBBY_PROBE_COMPLETE result=%s"), Failed ? TEXT("FAIL") : TEXT("PASS"));
         Phase = 90; Deadline = Now + (Host ? 8 : 2);
     }
@@ -398,7 +450,34 @@ void AERLobbyProbe::Tick(float DeltaTime)
         UE_LOG(LogTemp, Display, TEXT("ER_LOBBY_PROBE_COMPLETE result=%s"), Failed ? TEXT("FAIL") : TEXT("PASS"));
         Phase = 90; Deadline = Now + (Host ? 8 : 2);
     }
-    if (Phase == 90 && Now > Deadline) FPlatformMisc::RequestExitWithStatus(false, Failed ? 1 : 0);
+    if (Phase == 90 && Host && GS->IsVoting() && Now > Deadline - 7)
+    {
+        FString Folder;
+        if (FApp::CanEverRender() && FParse::Value(FCommandLine::Get(), TEXT("ERBallotCapture="), Folder))
+            FScreenshotRequest::RequestScreenshot(Folder / TEXT("FinalVote.png"), true, false);
+        Phase = 94;
+        if (FApp::CanEverRender() && !Folder.IsEmpty()) Phase = 91;
+    }
+    if (Phase == 91 && Now > Deadline - 6)
+    {
+        PC->OpenMatchGraph();
+        Phase = 92;
+    }
+    if (Phase == 92 && Now > Deadline - 4)
+    {
+        FString Folder;
+        if (FApp::CanEverRender() && FParse::Value(FCommandLine::Get(), TEXT("ERBallotCapture="), Folder))
+            FScreenshotRequest::RequestScreenshot(Folder / TEXT("SkullGraph.png"), true, false);
+        Phase = 93;
+    }
+    if (Phase == 93 && Now > Deadline - 3)
+    {
+        PC->OpenMenuPage(0);
+        Check(PC->ShowingBallotId == GS->BallotId && GS->IsVoting() &&
+            PC->GetPlayerState<AERPlayerState>()->MapVote == 2, TEXT("graph_returns_to_existing_ballot"));
+        Phase = 94;
+    }
+    if ((Phase == 90 || Phase == 94) && Now > Deadline) FPlatformMisc::RequestExitWithStatus(false, Failed ? 1 : 0);
 #endif
 }
 

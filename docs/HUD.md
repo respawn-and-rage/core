@@ -1,6 +1,6 @@
 # HUD and minimap
 
-**Code:** `ERHUDLayout.h`, `ERInterfaceStyle.h`, `ERVitalsHUD.cpp`, `ERWeaponHUD.cpp`, `ERDamageHUD.cpp`, `ERMatchHUD.cpp`, `ERPlayerController`.
+**Code:** `ERHUDLayout.h`, `ERInterfaceStyle.h`, `ERVitalsHUD.cpp`, `ERWeaponHUD.cpp`, `ERDamageHUD.cpp`, `ERMatchHUD.cpp`, `ERMapBallotMenu.cpp`, `ERPlayerController`.
 
 ## HUD layout
 
@@ -39,11 +39,16 @@ without pixel caps, recomputed from the live viewport. Font: Teko SemiBold throu
   the killer's replicated health and armor drawn with the vitals icons (`AERHUD::DrawVitalIcon`,
   same art and 16-sector rule, 30 units). It is kept below the top-centre score, timer and network
   status, and hidden if the killer dies.
-- **Scoreboard** (Tab, and automatically after the match): two team panels side by side in the
+- **Scoreboard** (Tab or in-place restart): two team panels side by side in the
   300–980 reference band, each with a team-coloured header (name, score), K/D/TK
   columns and rows sorted by kills then fewest deaths. Skull Hunt adds SKULLS and sorts by
   enemy skulls collected before the standard tie-breakers. The local player row is tinted, bots are
   tagged, and overflow collapses into "+N more".
+- **Map voting** (`ERMapBallotMenu`) shows server-generated floor plans, names,
+  dimensions, live vote counts and the remaining time. Blue and orange mark spawns.
+  Click a card to select it or switch. The post-match version includes the result
+  and a frozen, scrollable table for each team. F2 opens Combat Graph during voting.
+  Back returns to the same ballot while its timer runs.
 - **Combat graph** (F2 or the main and pause menus) shows archived match results and
   interactions between players. See [Match statistics](MATCH_STATS.md).
 - **Inflicted damage**: red HP and green AP text under the reticle, up to five rows, 1s hold,

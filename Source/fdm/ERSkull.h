@@ -16,6 +16,7 @@ public:
 
 private:
     friend class AERGameMode;
+    int32 DroppedBy = INDEX_NONE; // Server-side match participant, survives disconnects.
 
     UPROPERTY(VisibleAnywhere) TObjectPtr<class UStaticMeshComponent> Coin;
     UPROPERTY(EditDefaultsOnly, Category="Skull Hunt") TObjectPtr<class USoundBase> PickupSound;

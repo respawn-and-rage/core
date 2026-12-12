@@ -192,7 +192,7 @@ public:
     int32 RequestedTeam = 0;
     UFUNCTION(Server, Reliable) void ServerChangeTeam(int32 Team, bool Suicide);
     UFUNCTION(Server, Reliable) void ServerLobbyTeam(int32 Team);
-    UFUNCTION(Server, Reliable) void ServerLobbyVote(int32 Map);
+    UFUNCTION(Server, Reliable) void ServerMapVote(uint32 BallotId, int32 Slot);
     UFUNCTION(Server, Reliable) void ServerLobbyMatchModeVote(int32 Mode);
     UFUNCTION(Server, Reliable) void ServerLobbyReady(bool Ready);
     UFUNCTION(Server, Reliable) void ServerSetSupplies(int32 Magazines, int32 HE, int32 Smoke, int32 Stun);
@@ -248,6 +248,8 @@ private:
     UFUNCTION(Server, Reliable) void ServerRequestMatchGraph(uint32 Request, const FString& Day, const FString& Match);
     UFUNCTION(Client, Reliable) void ClientMatchGraphChunk(uint32 Request, const FString& Chunk, bool bFinal);
     void OpenMatchGraph();
+    uint32 ShowingBallotId = 0;
+    void ShowMapBallot(const class AERGameState& State);
     bool bShowingLobby = false;
     void OpenMenuPage(int32 Page);
     bool IsInLobby() const;

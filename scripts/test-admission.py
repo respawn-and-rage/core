@@ -38,11 +38,13 @@ def wait_for(name, needle, seconds=60, count=1):
 
 
 try:
-    map_url = "/Game/EclipseRecoil/Maps/L_Depot?listen?ERMaxPlayers=4" + ("?ERBots=3?ERBotMode=Target" if with_bots else "")
+    # Unconfigured movement bots fill vacant human slots. Stationary targets
+    # and explicitly configured team rosters are additional to human capacity.
+    map_url = "/Game/EclipseRecoil/Maps/L_Depot?listen?ERMaxPlayers=4" + ("?ERBots=3?ERBotMode=Movement" if with_bots else "")
     host = launch("admission-host", [map_url, "-port=17778"])
     wait_for("admission-host", "listening on port 17778")
     if with_bots:
-        wait_for("admission-host", "ER_BOT_JOINED name=Target 3")
+        wait_for("admission-host", "ER_BOT_JOINED name=Bot 3")
     for number in range(1, 4):
         launch("admission-client-"+str(number), ["127.0.0.1:17778"])
         wait_for("admission-host", f"ER_PLAYER_JOINED players={number+1}")
@@ -63,8 +65,8 @@ try:
     processes[1].wait(timeout=10)
     wait_for("admission-host", "ER_PLAYER_LEFT players=3", seconds=35)
     if with_bots:
-        wait_for("admission-host", "ER_BOT_JOINED name=Target 1", seconds=35, count=2)
-        print("PASS BOT REFILL: one target returns after a human leaves")
+        wait_for("admission-host", "ER_BOT_JOINED name=Bot 1", seconds=35, count=2)
+        print("PASS BOT REFILL: one bot returns after a human leaves")
     print("PASS T03: four players, Alpha 2 / Omega 2")
     print("PASS T17: late joins preserve the running match")
     print("PASS T20: fifth player rejected by server")

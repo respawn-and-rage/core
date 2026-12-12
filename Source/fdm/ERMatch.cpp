@@ -105,6 +105,8 @@ void AERGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(AERGameState, LoadoutCatalog);
     DOREPLIFETIME(AERGameState, ServerMaxPlayers);
     DOREPLIFETIME(AERGameState, bOnline);
+    DOREPLIFETIME(AERGameState, FinalStandings);
+    DOREPLIFETIME(AERGameState, MapOptions); DOREPLIFETIME(AERGameState, BallotId);
     DOREPLIFETIME(AERGameState, bLobby); DOREPLIFETIME(AERGameState, bLobbyStarting);
     DOREPLIFETIME(AERGameState, LobbyReadyServerTime); DOREPLIFETIME(AERGameState, LobbyMapTeamSize);
     DOREPLIFETIME(AERGameState, LobbyAlphaBots); DOREPLIFETIME(AERGameState, LobbyOmegaBots);
@@ -174,7 +176,8 @@ void AERGameMode::InitGame(const FString& MapName, const FString& Options, FStri
                 It->LayoutConfig.CrossingOverride = FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("MapCrossing"), 0), 0, 3);
             It->bSelectMapCandidates=false;
 #if !UE_BUILD_SHIPPING
-            It->bSelectMapCandidates=UGameplayStatics::GetIntOption(Options,TEXT("MapSelection"),0)!=0 || FParse::Param(FCommandLine::Get(),TEXT("ERMapSelection"));
+            It->bSelectMapCandidates = !UGameplayStatics::HasOption(Options, TEXT("ERMapVoted")) &&
+                (UGameplayStatics::GetIntOption(Options,TEXT("MapSelection"),0)!=0 || FParse::Param(FCommandLine::Get(),TEXT("ERMapSelection")));
             // The authority decides; clients follow the descriptor, never a local flag.
             if(GetNetMode() != NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("ERIndustrialMapProbe")))
                 It->LayoutConfig.CrossingOverride=UGameplayStatics::GetIntOption(Options,TEXT("MapCrossing"),0);
@@ -204,10 +207,7 @@ void AERGameMode::InitGame(const FString& MapName, const FString& Options, FStri
                     It->bSelectMapCandidates=false;
                 }
             }
-            It->LayoutConfig.Floors=UGameplayStatics::GetIntOption(Options,TEXT("MapFloors"),It->LayoutConfig.Floors);
-            It->LayoutConfig.RoomCount=UGameplayStatics::GetIntOption(Options,TEXT("MapRooms"),It->LayoutConfig.RoomCount);
-            It->LayoutConfig.AdditionalMaterials=UGameplayStatics::GetIntOption(Options,TEXT("MapMaterials"),It->LayoutConfig.AdditionalMaterials)!=0;
-            It->LayoutConfig.WindowGlass=UGameplayStatics::GetIntOption(Options,TEXT("MapGlass"),It->LayoutConfig.WindowGlass)!=0;
+            ERMapBallot::ApplyLayoutOptions(It->LayoutConfig, Options);
         }
     bStationaryBots = UGameplayStatics::ParseOption(Options, TEXT("ERBotMode")).Equals(TEXT("Target"), ESearchCase::IgnoreCase);
     DesiredBots = FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("ERBots"), 0), 0, bStationaryBots ? 2 * ERSkins::Count : 3);
@@ -382,7 +382,7 @@ void AERGameMode::PreLogin(const FString& Options, const FString& Address, const
     // An EOS dedicated server never falls back to unauthenticated direct IP.
     if (UEROnline::RequiresOnline() && !OnlineService->IsOnline()) ErrorMessage = TEXT("Server is connecting to online services. Try again shortly.");
     else if (OnlineService->IsOnline() && (!UniqueId.IsValid() || UniqueId.GetType() != FName(TEXT("EOS")))) ErrorMessage = TEXT("Epic sign-in is required for this Internet server.");
-    if (bLobbyTravelPending) ErrorMessage = TEXT("Match is starting. Try again shortly.");
+    if (bRoundTravelPending || (bLobby && GetGameState<AERGameState>() && GetGameState<AERGameState>()->bLobbyStarting)) ErrorMessage = TEXT("Match is starting. Try again shortly.");
     if (bFull) ErrorMessage = FString::Printf(TEXT("Server full: maximum %d players."), MaxHumanPlayers);
     if (ErrorMessage.IsEmpty()) PendingHumanSlots.Add(GetWorld()->GetTimeSeconds()+30);
 }
@@ -399,6 +399,7 @@ void AERGameMode::Logout(AController* Player)
     if (auto* Character = Cast<AERCharacter>(Player->GetPawn())) if (Character->Weapon) Character->Weapon->Cancel();
     GetWorld()->GetSubsystem<UERGameplayMessages>()->Forget(Player->GetPlayerState<AERPlayerState>());
     GetGameInstance()->GetSubsystem<UEROnline>()->UnregisterPlayer(Player);
+    if (auto* PS = Player->GetPlayerState<AERPlayerState>()) PS->MapVote = INDEX_NONE;
     CheckLobby(Player->PlayerState);
     Super::Logout(Player);
     UE_LOG(LogTemp,Display,TEXT("ER_PLAYER_LEFT players=%d"),GetNumPlayers());
@@ -603,43 +604,20 @@ void AERGameMode::FinishRound()
     AERClaymore::RemoveFor(GetWorld());
     auto* State = GetGameState<AERGameState>();
     State->Winner = State->AlphaScore == State->OmegaScore ? EERTeam::None : (State->AlphaScore > State->OmegaScore ? EERTeam::Alpha : EERTeam::Omega);
-    State->RestartServerTime = State->GetServerWorldTimeSeconds() + ERServer::Get(GetWorld(),"Match.Intermission");
     EndMatch();
     MatchStats.Finish(*State);
     GetWorld()->GetSubsystem<UERGameplayMessages>()->MatchFinished();
     for (TActorIterator<AERWeapon> It(GetWorld()); It; ++It) It->Cancel();
     for (TActorIterator<AERProjectile> It(GetWorld()); It; ++It) It->Destroy();
     for (TActorIterator<AERSkull> It(GetWorld()); It; ++It) It->Destroy();
+    if (!BeginMapBallot())
+        State->RestartServerTime = State->GetServerWorldTimeSeconds() + ERServer::Get(GetWorld(),"Match.Intermission");
 }
 void AERGameMode::ResetRound(bool AllowMapTravel)
 {
     if (bRoundTravelPending) return;
-    auto* GI=GetGameInstance<UERGameInstance>();
-    if (AllowMapTravel && GI && (GetNetMode() == NM_ListenServer || GetNetMode() == NM_DedicatedServer))
-    {
-        const FString CurrentLevel = UGameplayStatics::GetCurrentLevelName(this, true);
-        FName CurrentPackage;
-        for (const auto& Entry : ERMaps::All())
-            if (FPackageName::GetShortName(Entry.Package) == CurrentLevel)
-                CurrentPackage = FName(Entry.Package);
-        const auto Choices = ERMaps::NextRoundMaps(CurrentPackage,GI->RoundMapHistory,&ERServer::Rules(GetWorld()));
-        if (!Choices.IsEmpty())
-        {
-            FURL NextURL = GetWorld()->URL;
-            NextURL.Map = Choices[FMath::RandHelper(Choices.Num())].ToString();
-            NextURL.RemoveOption(TEXT("MapSeed="));
-            NextURL.AddOption(*FString::Printf(TEXT("MapSeed=%d"), (ERServer::Get(GetWorld(),"Map.FixedSeed")>0?int32(ERServer::Get(GetWorld(),"Map.Seed")):FMath::Rand())));
-            // Keep connected players and their team/loadout through the map change.
-            bUseSeamlessTravel = true;
-            UE_LOG(LogTemp, Display, TEXT("ER_ROUND_TRAVEL from=%s to=%s"), *CurrentLevel, *NextURL.Map);
-            if (GetWorld()->ServerTravel(NextURL.ToString(), true))
-            {
-                bRoundTravelPending = true;
-                return;
-            }
-            UE_LOG(LogTemp, Error, TEXT("ER_ROUND_TRAVEL_FAILED; resetting current arena"));
-        }
-    }
+    if (AllowMapTravel && TravelToWinner()) return;
+    ClearBallot();
     AERClaymore::RemoveFor(GetWorld());
     for (TActorIterator<AERCorpse> It(GetWorld()); It; ++It) It->Destroy();
     for (TActorIterator<AERSmokeCloud> It(GetWorld()); It; ++It) It->Destroy();

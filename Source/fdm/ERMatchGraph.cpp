@@ -44,12 +44,7 @@ struct FPlayer
     FString Name;
     FString Team;
     FLinearColor Color;
-    int32 Kills = 0;
-    int32 Deaths = 0;
-    int32 TeamKills = 0;
-
-    int32 TotalKills() const { return Kills + TeamKills; }
-    int32 Balance() const { return TotalKills() - Deaths; }
+    int32 Balance = 0;
 };
 
 struct FEdge
@@ -94,8 +89,9 @@ public:
     SLATE_END_ARGS()
 
     void Construct(const FArguments&) {}
-    void SetData(const TArray<FPlayer>& InPlayers, const TArray<FEdge>& InEdges)
+    void SetData(const TArray<FPlayer>& InPlayers, const TArray<FEdge>& InEdges, bool SkullHunt)
     {
+        bSkullHunt = SkullHunt;
         Players = InPlayers;
         Players.Sort([](const FPlayer& A, const FPlayer& B)
         {
@@ -174,10 +170,10 @@ public:
             if (Node.Radius > 0)
             {
                 // Like the CSS rule order, the low outline takes precedence if everyone ties.
-                if (Player.Balance() == Layout.Lowest || Player.Balance() == Layout.Highest)
+                if (Player.Balance == Layout.Lowest || Player.Balance == Layout.Highest)
                     DrawDisk(Node.Center, Node.Radius + 1.5f * Layout.Scale,
-                        Player.Balance() == Layout.Lowest ? FLinearColor::Black : BestOutline, Layer + 3);
-                DrawDisk(Node.Center, Node.Radius, Player.Balance() >= 0 ? Positive : Negative, Layer + 4);
+                        Player.Balance == Layout.Lowest ? FLinearColor::Black : BestOutline, Layer + 3);
+                DrawDisk(Node.Center, Node.Radius, Player.Balance >= 0 ? Positive : Negative, Layer + 4);
             }
             const FLinearColor LabelColor = Player.Team == TEXT("alpha") ? GraphAlpha
                 : Player.Team == TEXT("omega") ? GraphOmega : FLinearColor::Black;
@@ -236,15 +232,16 @@ private:
         FLayout Layout;
         for (const auto& Player : Players)
         {
-            Layout.Lowest = FMath::Min(Layout.Lowest, Player.Balance());
-            Layout.Highest = FMath::Max(Layout.Highest, Player.Balance());
+            Layout.Lowest = FMath::Min(Layout.Lowest, Player.Balance);
+            Layout.Highest = FMath::Max(Layout.Highest, Player.Balance);
         }
         if (Players.IsEmpty()) return Layout;
 
-        // Keep the original orbit of 200 units and fit it and the largest
-        // circle together. The same scale applies to radii and stroke widths.
-        const int32 LargestRadius = FMath::Max(FMath::Abs(Layout.Lowest), FMath::Abs(Layout.Highest));
-        const float Diameter = FMath::Max(465.f, 2.f * (210.f + float(LargestRadius)));
+        // A single captured skull would otherwise be a one-pixel dot. Use one
+        // linear scale for the entire Skull Hunt view, preserving signs and zero.
+        const int32 Largest = FMath::Max(FMath::Abs(Layout.Lowest), FMath::Abs(Layout.Highest));
+        const float UnitsPerPoint = bSkullHunt ? FMath::Clamp(32.f / FMath::Max(1, Largest), 1.f, 12.f) : 1.f;
+        const float Diameter = FMath::Max(465.f, 2.f * (210.f + Largest * UnitsPerPoint));
         Layout.Scale = FMath::Max(.01f, FMath::Min((float(Size.X) - 210.f) / Diameter,
             (float(Size.Y) - 28.f) / Diameter));
         const FVector2f Origin = FVector2f(Size) * .5f;
@@ -257,9 +254,9 @@ private:
             const FVector2f Outward(FMath::Cos(Angle), -FMath::Sin(Angle));
             FNode Node;
             Node.Center = Origin + Outward * (200.f * Layout.Scale);
-            Node.Radius = float(FMath::Abs(Player.Balance())) * Layout.Scale;
+            Node.Radius = float(FMath::Abs(Player.Balance)) * UnitsPerPoint * Layout.Scale;
             const FString Name = Player.Name.Len() > 16 ? Player.Name.Left(15) + TEXT("…") : Player.Name;
-            Node.Text = FString::Printf(TEXT("%s: %d"), *Name, Player.Balance());
+            Node.Text = FString::Printf(TEXT("%s: %d"), *Name, Player.Balance);
             Node.LabelSize = FVector2f(Measure->Measure(Node.Text, Font));
             const FVector2f Anchor = Node.Center + Outward * (Node.Radius + 10.f * Layout.Scale);
             Node.LabelOrigin = Anchor - FVector2f(Outward.X < 0 ? Node.LabelSize.X : 0.f, Node.LabelSize.Y * .5f);
@@ -294,6 +291,7 @@ private:
     TArray<FEdge> Edges;
     int32 Highlight = INDEX_NONE;
     int32 Pinned = INDEX_NONE;
+    bool bSkullHunt = false;
 };
 
 class SMatchGraph : public SCompoundWidget
@@ -469,9 +467,7 @@ private:
             if (Row.GetBoolField(TEXT("bot"))) Player.Name += TEXT(" · BOT");
             Player.Team = Row.GetStringField(TEXT("team"));
             Player.Color = Player.Team == TEXT("alpha") ? MatchGraphAlphaTeamColor : Player.Team == TEXT("omega") ? MatchGraphOmegaTeamColor : Muted;
-            Player.Kills = Row.GetIntegerField(TEXT("kills"));
-            Player.Deaths = Row.GetIntegerField(TEXT("deaths"));
-            Player.TeamKills = Row.GetIntegerField(TEXT("team_kills"));
+            Player.Balance = Row.GetIntegerField(TEXT("balance"));
         }
         for (const auto& Value : ArrayField(*Json, TEXT("edges")))
         {
@@ -481,9 +477,17 @@ private:
                 Row.GetIntegerField(TEXT("hits")), Row.GetIntegerField(TEXT("kills"))});
         }
         DayCombo->RefreshOptions();
-        Graph->SetData(Players, Edges);
         UpdateDayScores();
-        Status = Matches.IsEmpty() ? TEXT("No completed matches with combat events.") : FString();
+        Status = TEXT("Radius  ·  Kills minus deaths");
+        FString Metric;
+        Json->TryGetStringField(TEXT("metric"), Metric);
+        Graph->SetData(Players, Edges, Metric == TEXT("skull_hunt"));
+        if (Matches.IsEmpty()) Status = TEXT("No completed matches with combat events.");
+        else if (Metric == TEXT("skull_hunt")) Status = TEXT("Radius  ·  Enemy skulls taken minus skulls lost to opponents");
+        else if (Metric == TEXT("mixed")) Status = TEXT("Radius  ·  Net skulls in Skull Hunt plus kills minus deaths in Team Deathmatch");
+        bool bMissingPickups = false;
+        if (Json->TryGetBoolField(TEXT("missing_pickups"), bMissingPickups) && bMissingPickups)
+            Status += TEXT("  ·  Older games lack skull data and contribute zero.");
 #if !UE_BUILD_SHIPPING
         if (FParse::Param(FCommandLine::Get(), TEXT("ERMatchGraphProbe")))
         {

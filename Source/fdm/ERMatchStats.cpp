@@ -117,9 +117,16 @@ int32 FERMatchStats::Participant(const AERPlayerState* State)
     return Index;
 }
 
-int32 FERMatchStats::RememberAttacker(const AERPlayerState* State)
+int32 FERMatchStats::RememberParticipant(const AERPlayerState* State)
 {
     return MatchId.IsValid() ? Participant(State) : INDEX_NONE;
+}
+
+void FERMatchStats::RecordSkull(const AERPlayerState& Collector, int32 DroppedBy)
+{
+    if (!MatchId.IsValid() || !Participants.IsValidIndex(DroppedBy)) return;
+    Events.Add({FDateTime::UtcNow(), Participant(&Collector), DroppedBy, NAME_None, NAME_None,
+        FVector3f::ZeroVector, 0.f, 0.f, ECause::SkullPickup, false, false, false});
 }
 
 void FERMatchStats::Record(const AERCharacter& Victim, const AController* Attacker,
@@ -225,7 +232,7 @@ void FERMatchStats::Write(const FString& Directory) const
     FString Json;
     const auto Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json);
     Writer->WriteObjectStart();
-    Writer->WriteValue(TEXT("schema_version"), 1);
+    Writer->WriteValue(TEXT("schema_version"), 2);
     Writer->WriteValue(TEXT("match_id"), Id);
     Writer->WriteValue(TEXT("match_date"), Day);
     Writer->WriteValue(TEXT("match_started_at"), Started.ToIso8601());
@@ -238,7 +245,7 @@ void FERMatchStats::Write(const FString& Directory) const
     Writer->WriteValue(TEXT("winner"), TeamName(Winner));
     Writer->WriteArrayStart(TEXT("events"));
     const TCHAR* Causes[] = {TEXT("other"), TEXT("bullet"), TEXT("melee"), TEXT("projectile"),
-        TEXT("explosion"), TEXT("fall"), TEXT("drowning"), TEXT("out_of_world")};
+        TEXT("explosion"), TEXT("fall"), TEXT("drowning"), TEXT("out_of_world"), TEXT("skull_pickup")};
     for (int32 Index = 0; Index < Events.Num(); ++Index)
     {
         const FEvent& Event = Events[Index];

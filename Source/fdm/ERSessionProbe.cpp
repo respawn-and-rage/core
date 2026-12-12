@@ -31,9 +31,23 @@ void AERSessionProbe::Tick(float DeltaTime)
         static FString PreviousLevel;
         static int32 Rounds = 0;
         static TSet<FString> Cycle;
+        if (Phase == 1)
+        {
+            auto* Scores = GetWorld()->GetGameState<AERGameState>();
+            if (!Scores->IsVoting()) return;
+            Check(Scores->MapOptions.Num() == 3 && Scores->FinalStandings.Num() == 2, TEXT("rotation_ballot_and_standings"));
+            Check(Scores->RestartServerTime - Scores->GetServerWorldTimeSeconds() > 29, TEXT("rotation_full_ballot_window"));
+            // Fast-forward only this two-cycle probe, after verifying the real deadline.
+            Scores->RestartServerTime = Scores->GetServerWorldTimeSeconds() + 1;
+            Phase = 2;
+            return;
+        }
         if (Phase || Now < 3 || Mode->GetNumPlayers() != 2) return;
         for(FConstPlayerControllerIterator It=GetWorld()->GetPlayerControllerIterator();It;++It)
-            if(!It->Get()->GetPawn() || CastChecked<AERPlayerController>(It->Get())->IsBlockMapLoading())return;
+        {
+            const auto* Pawn = Cast<AERCharacter>(It->Get()->GetPawn());
+            if (!Pawn || !Pawn->bNetworkReady || CastChecked<AERPlayerController>(It->Get())->IsBlockMapLoading()) return;
+        }
         Phase = 1;
         const FString Level = UGameplayStatics::GetCurrentLevelName(this, true);
         const int32 Count=ERMaps::Rotation().Num();

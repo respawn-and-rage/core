@@ -1,6 +1,5 @@
 #include "ERMapCatalog.h"
 #include "ERServerSettings.h"
-#include "ERLobbyRules.h"
 
 namespace ERMaps
 {
@@ -49,15 +48,14 @@ TArray<FName> NextRoundMaps(FName CurrentPackage,TConstArrayView<FName> Played,c
     Result.Remove(CurrentPackage);
     return Result;
 }
-TArray<int32> LobbyLeaders(TConstArrayView<int32> Votes,const FERServerRules* Rules)
+TArray<int32> BallotPool(FName CurrentPackage, TConstArrayView<FName> Played, const FERServerRules* Rules)
 {
-    TArray<int32> Eligible;
-    for (int32 I=0; I<All().Num(); ++I) if (Enabled(I,Rules)) Eligible.Add(I);
-    TArray<int32> MappedVotes;
-    for (int32 Vote : Votes) MappedVotes.Add(Eligible.IndexOfByKey(Vote));
+    auto Choices = NextRoundMaps(CurrentPackage, Played, Rules);
+    // A server configured with a single template still votes on new layouts.
+    if (Choices.IsEmpty() && Rotation(Rules) == TArray<FName>{CurrentPackage}) Choices.Add(CurrentPackage);
     TArray<int32> Result;
-    for (int32 Leader : ERLobby::LeadingMaps(MappedVotes,Eligible.Num())) Result.Add(Eligible[Leader]);
+    for (int32 I = 0; I < All().Num(); ++I)
+        if (Choices.Contains(FName(At(I).Package))) Result.Add(I);
     return Result;
 }
-
 }

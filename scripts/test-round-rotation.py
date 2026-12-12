@@ -38,8 +38,12 @@ with host_log.open('w') as host_out, (logs / 'round-rotation-client.log').open('
         pattern = r'ER_BLOCK_GENERATED template=(\S+) rev=\d+ seed=(-?\d+) theme=(\w+)'
         host_themes = set(re.findall(pattern, output))
         client_themes = set(re.findall(pattern, client_text))
-        assert len(client_themes) >= len(pool), (host_themes, client_themes)
-        assert client_themes <= host_themes, (host_themes, client_themes)
+        assert len(client_themes) >= len(pool) and client_themes == host_themes, (host_themes, client_themes)
+        winners = re.findall(r'ER_BALLOT_WINNER slot=\d+ map=\d+ seed=(-?\d+)', output)
+        loaded = [seed for _, seed, _ in re.findall(pattern, output)]
+        assert winners == loaded[1:] and len(winners) == len(rounds) - 1, (winners, loaded)
+        assert output.count('ER_BALLOT_OPEN lobby=0 options=3 duration=30') == len(winners)
+        print('PASS: each ballot offers three layouts and loads the winning seed')
         assert 'ER_BLOCK_NET_INCOMPATIBLE' not in client_text, str(logs/'round-rotation-client.log')
         print('PASS: shared themes match on host/client across the rotation pool: ' + str(sorted(client_themes)))
         print('PASS: two full cycles, no repeated templates within a cycle; teams/capacity retained: ' + ' -> '.join(rounds))

@@ -751,7 +751,9 @@ bool AERBlockRoom::OnRepCellDescriptor()
     // the regenerated cell world still validates occupied/storage budgets.
     const bool SkinnedVillage=Template && Template->Archetype==EERMapArchetype::Village && (Template->Village.BridgeStructure || Template->Village.StorageStructure);
     const bool RockyStone=Template && Template->Archetype==EERMapArchetype::Rocky;
-    if (Network.Protocol != ERCellProtocol::Version || !Network.Cells || Network.BlockCount <= 0 || Network.BlockCount > (Architecture || SkinnedVillage || RockyStone ? 96000000:8000000) || Network.Procedural != (Map != nullptr))
+    // BuildTownConstruction converts the closed shells and roofs to skinned panels.
+    const bool SkinnedTown=Template && Template->Archetype==EERMapArchetype::UrbanTown;
+    if (Network.Protocol != ERCellProtocol::Version || !Network.Cells || Network.BlockCount <= 0 || Network.BlockCount > (Architecture || SkinnedVillage || SkinnedTown || RockyStone ? 96000000:8000000) || Network.Procedural != (Map != nullptr))
     { FailCellSynchronization(TEXT("ER_BLOCK_NET_INCOMPATIBLE descriptor")); return false; }
     MaterialRules=Network.Rules; Config = Network.Blocks; CellSettings = Network.CellSettings;
     if (Map) { Map->LayoutConfig = Network.Layout; Map->bCeilings = Network.Ceilings; }

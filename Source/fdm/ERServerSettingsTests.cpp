@@ -46,7 +46,7 @@ bool FERServerRulesTest::RunTest(const FString&)
     TestEqual(TEXT("Pellet count is integral"),R.Get("Weapon.Shotgun.Pellets"),9.f);
     TestTrue(TEXT("Vault remains above automatic step"),R.Get("Move.Vault")>=R.Get("Move.Step"));
     TestEqual(TEXT("Cannot disable every production map"),ERMaps::Rotation(&R).Num(),1);
-    TestEqual(TEXT("Single-map pool keeps that map available to lobby"),ERMaps::LobbyLeaders(TArray<int32>{2,5},&R),TArray<int32>{0});
+    TestEqual(TEXT("Single-map pool keeps that map available to lobby"),ERMaps::BallotPool(NAME_None,{},&R),TArray<int32>{0});
     TestFalse(TEXT("Depot never enters the server pool"),ERMaps::Enabled(1,&R));
     {
         FERServerRules TownOnly;

@@ -62,7 +62,7 @@ def archive_lock(root):
 
 def read_match(path):
     data = json.loads(path.read_text(encoding="utf-8"))
-    if data["schema_version"] != 1 or str(UUID(data["match_id"])) != path.stem:
+    if data["schema_version"] not in (1, 2) or str(UUID(data["match_id"])) != path.stem:
         raise ValueError(f"Unsupported match file: {path}")
     events = data.pop("events")
     data["match_date"] = date.fromisoformat(data["match_date"])
@@ -157,7 +157,7 @@ def graph_archive(root, day, match_id):
     if day not in days:
         raise ValueError("No archived matches for this date.")
 
-    meta = ["match_id", "map", "mode", "match_ended_at", "alpha_score", "omega_score"]
+    meta = ["match_id", "map", "mode", "schema_version", "match_ended_at", "alpha_score", "omega_score"]
     matches = {}
     if day in files:
         archive = pq.ParquetFile(files[day])
@@ -199,6 +199,8 @@ def graph_archive(root, day, match_id):
         graph_ids = {}
         latest_player_events = {}
         edges = {}
+        modes = set()
+        missing_pickups = False
         for row in selected_events():
             event_players = {}
             for role in ("attacker", "victim"):
@@ -213,14 +215,28 @@ def graph_archive(root, day, match_id):
                     player_id = graph_ids.setdefault(key, len(graph_ids))
                 event_players[role] = player_id
                 player = players.setdefault(player_id, {"id": player_id, "kills": 0, "deaths": 0,
-                                                          "team_kills": 0, "environment": {}})
+                                                          "team_kills": 0, "environment": {}, "balance": 0})
                 if match_id or player_id not in latest_player_events or row["event_at"] >= latest_player_events[player_id]:
                     player.update(name=name, team=row[f"{role}_team"], bot=bot)
                     latest_player_events[player_id] = row["event_at"]
             attacker, victim = event_players.get("attacker"), event_players.get("victim")
+            match = matches[row["match_id"]]
+            skull_hunt = match["mode"] == "skull_hunt"
+            modes.add(match["mode"])
+            missing_pickups |= skull_hunt and match["schema_version"] < 2
+            if row["cause"] == "skull_pickup":
+                # A confirmed capture transfers one point, without adding a hit or death.
+                if skull_hunt and attacker is not None and victim is not None:
+                    players[attacker]["balance"] += 1
+                    players[victim]["balance"] -= 1
+                continue
             suicide = row.get("attacker_id") == row.get("victim_id")
             if row["is_death"] and victim is not None:
                 players[victim]["deaths"] += 1
+                if not skull_hunt:
+                    players[victim]["balance"] -= 1
+                    if attacker is not None and not suicide:
+                        players[attacker]["balance"] += 1
                 if attacker is None or suicide:
                     cause = row["cause"]
                     counts = players[victim]["environment"]
@@ -241,7 +257,8 @@ def graph_archive(root, day, match_id):
             edge["hp"] = round(edge["hp"], 2)
             edge["armor"] = round(edge["armor"], 2)
         return {"days": days, "day": day, "matches": recent, "selected": match_id,
-                "players": list(players.values()), "edges": list(edges.values())}
+                "metric": "mixed" if len(modes) > 1 else next(iter(modes), ""),
+                "missing_pickups": missing_pickups, "players": list(players.values()), "edges": list(edges.values())}
     finally:
         if archive:
             archive.close()

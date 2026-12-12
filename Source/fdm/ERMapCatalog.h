@@ -22,5 +22,5 @@ namespace ERMaps
     // Record only actual arrivals: failed travel must not consume a template.
     void RecordRoundMap(FName CurrentPackage,TArray<FName>& Played,const FERServerRules* Rules=nullptr);
     TArray<FName> NextRoundMaps(FName CurrentPackage,TConstArrayView<FName> Played,const FERServerRules* Rules=nullptr);
-    TArray<int32> LobbyLeaders(TConstArrayView<int32> Votes,const FERServerRules* Rules=nullptr);
+    TArray<int32> BallotPool(FName CurrentPackage, TConstArrayView<FName> Played, const FERServerRules* Rules=nullptr);
 }

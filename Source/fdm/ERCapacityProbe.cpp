@@ -62,8 +62,14 @@ void AERCapacityProbe::Tick(float DeltaTime)
         {
             Check(GS->ServerMaxPlayers == Limit, TEXT("capacity_replicated_in_lobby"));
             PC->ServerLobbyTeam(0); // all humans on one team exercises crowded bases
-            PC->ServerLobbyVote(Map);
             Phase = 1;
+        }
+        if (GS->IsVoting() && Phase != 4)
+        {
+            const int32 Slot = GS->MapOptions.IndexOfByPredicate([Map](const FERMapOption& Option) { return Option.MapIndex == Map; });
+            Check(Slot != INDEX_NONE, TEXT("capacity_map_on_ballot"));
+            PC->ServerMapVote(GS->BallotId, Slot);
+            Phase = 4;
         }
         if (GS->PlayerArray.Num() != Limit || !GS->CanReadyInLobby()) return;
         AERPlayerState* HostState = nullptr;
@@ -80,12 +86,12 @@ void AERCapacityProbe::Tick(float DeltaTime)
         {
             Check(!GS->bLobbyStarting, TEXT("below_dynamic_quorum_waits"));
             Check(!GetWorld()->GetAuthGameMode<AERGameMode>()->HasOpenPlayerSlot(), TEXT("full_lobby_uses_configured_limit"));
-            PC->ServerLobbyVote(-1); // release the last quorum voter after observing the boundary
+            PC->ServerLobbyMatchModeVote(int32(EERMatchMode::TeamDeathmatch)); // release the last quorum voter after observing the boundary
             Phase = 3;
         }
         if (!Host && Phase == 1 && HostState && HostState->bLobbyReady)
         {
-            if (Client < Needed - 1 || (Client == Needed - 1 && HostState->MapVote == -1))
+            if (Client < Needed - 1 || (Client == Needed - 1 && HostState->MatchModeVote == int32(EERMatchMode::TeamDeathmatch)))
             { PC->ServerLobbyReady(true); Phase = 2; }
         }
         return;
