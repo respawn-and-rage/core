@@ -118,7 +118,19 @@ void PlanVillageGeography(FERProceduralLayout& L,int32 Seed,int32 ForcedProfile)
     const FVector2D Basin(FMath::Min(Island.X+760,Half.X-620),FMath::Min(Island.Y+1000,Half.Y-1250));
     Island.X=FMath::Min(Island.X,Basin.X-540);
     Island.Y=FMath::Min(Island.Y,Basin.Y-540);
-    auto Cut=[&](FVector2D P)
+    // A lake may sit on the high central terrace, with lower, dry ground
+    // behind it. Find its lowest bank only inside the catchment, including
+    // the dry vertices needed to clip the shoreline on the terrain grid.
+    const double Reach=Profile==1 ? 480+Bend:Profile==2 ? Basin.Y:
+        Profile==3 ? ChannelLength:FloodCenter.Y+FloodY;
+    const double Limit=Reach+Cell*2;
+    double Datum=TNumericLimits<double>::Max();
+    for(int32 Y=0;Y<NY;++Y)
+        if(FMath::Abs(Point(0,Y).Y)<=Limit)
+            Datum=FMath::Min(Datum,double(VillageGroundHeight(L,Point(0,Y))));
+    Datum=FMath::FloorToDouble(Datum);
+    const double Surface=Datum-SurfaceInset;
+    auto Cut=[&](FVector2D P,double Grade)
     {
         double Bank=0,Depth=DeepBedDrop;
         switch(Profile)
@@ -145,7 +157,9 @@ void PlanVillageGeography(FERProceduralLayout& L,int32 Seed,int32 ForcedProfile)
                 Ellipse(P,Mate(FloodCenter),{FloodX-370,FloodY}));
             break;
         }
-        return FMath::Clamp(Bank*BankGrade,0.,Depth);
+        // Cut down to a fixed bed, subject to the same walkable banks
+        // and foundation clearances as the unmodified ground.
+        return FMath::Clamp(Bank*BankGrade,0.,FMath::Max(0.,Grade-Datum+Depth));
     };
 
     TArray<int16> Heights;
@@ -157,10 +171,11 @@ void PlanVillageGeography(FERProceduralLayout& L,int32 Seed,int32 ForcedProfile)
         // Keep the palisade on grade. Wet banks stop just inside the original
         // boundary instead of changing supports or opening an exit.
         const double Rim=FMath::Min(Half.X-FMath::Abs(P.X),Half.Y-FMath::Abs(P.Y));
-        const double Drop=FMath::Max(0.,FMath::Min3(Cut(P),double(Reserve[Y*NX+X])*BankGrade,(Rim-50)*BankGrade));
         const double Grade=VillageGroundHeight(L,P);
-        Heights[Y*NX+X]=int16(FMath::RoundToInt32(Grade-Drop));
-        Wet+=Drop>SurfaceInset+1 ? 1:0;
+        const double Drop=FMath::Max(0.,FMath::Min3(Cut(P,Grade),double(Reserve[Y*NX+X])*BankGrade,(Rim-50)*BankGrade));
+        const int16 Height=int16(FMath::RoundToInt32(Grade-Drop));
+        Heights[Y*NX+X]=Height;
+        if(FMath::Abs(P.Y)<=Limit && Height<Surface)++Wet;
     }
     if(Wet<100)return;
     L.PoolWater.Reset();
@@ -175,24 +190,24 @@ void PlanVillageGeography(FERProceduralLayout& L,int32 Seed,int32 ForcedProfile)
     L.TerrainOrigin=Origin;L.TerrainCell=Cell;L.TerrainColumns=NX;
     L.TerrainHeights=MoveTemp(Heights);
     L.VillageGeography=Profile;
+    L.VillageWaterHalfLength=Limit;
     L.FeatureNames.Add(TEXT("VillageGeography"));
     // Reserve submerged ground in shared construction passes. Consecutive
     // samples on a row share one reservation rather than spawning components.
     for(int32 Y=0;Y<NY;++Y)
     {
+        if(FMath::Abs(Point(0,Y).Y)>Limit)continue;
         int32 Start=INDEX_NONE;
         for(int32 X=0;X<=NX;++X)
         {
-            const FVector2D P=Point(X,Y);
-            const double Grade=VillageGroundHeight(L,P);
-            if(X<NX && Grade-L.TerrainHeights[Y*NX+X]>SurfaceInset)
+            if(X<NX && L.TerrainHeights[Y*NX+X]<Surface)
             {
                 if(Start==INDEX_NONE)Start=X;
             }
             else if(Start!=INDEX_NONE)
             {
-                L.PoolWater.Emplace(FVector(Point(Start,Y)-FVector2D(Cell*.5),Grade-DeepBedDrop),
-                    FVector(Point(X-1,Y)+FVector2D(Cell*.5),Grade-SurfaceInset));
+                L.PoolWater.Emplace(FVector(Point(Start,Y)-FVector2D(Cell*.5),Datum-DeepBedDrop),
+                    FVector(Point(X-1,Y)+FVector2D(Cell*.5),Surface));
                 Start=INDEX_NONE;
             }
         }
@@ -345,6 +360,7 @@ void PlanVillageGeography(FERProceduralLayout& L,int32 Seed,int32 ForcedProfile)
 
 double VillageGeographyWaterDepth(const FERProceduralLayout& L,FVector2D P)
 {
-    return VillageGroundHeight(L,P)-SurfaceInset-TerrainFieldHeight(L,P);
+    if(FMath::Abs(P.Y)>L.VillageWaterHalfLength || L.PoolWater.IsEmpty())return 0;
+    return L.PoolWater[0].Max.Z-TerrainFieldHeight(L,P);
 }
 }

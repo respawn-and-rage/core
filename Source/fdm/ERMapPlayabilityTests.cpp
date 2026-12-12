@@ -1,5 +1,6 @@
 #include "ERMapPlayability.h"
 #include "ERProceduralMap.h"
+#include "ERMapTestTemplates.h"
 #include "Components/BoxComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
@@ -45,8 +46,6 @@ TArray<int32> IntegerList(const TCHAR* Key,const TCHAR* Default)
     TArray<int32> Out;for(const auto& W:Words)Out.Add(FCString::Atoi(*W));
     return Out;
 }
-const TCHAR* const PlayabilityTemplates[]={TEXT("CentralBuilding"),TEXT("MiddleEasternAlleys"),TEXT("FireTraining"),TEXT("Village"),TEXT("Town"),TEXT("Ruins"),
-        TEXT("City"),TEXT("LittleTown"),TEXT("Ramelle"),TEXT("Turnpike")};
 UERMapTemplate* LoadTemplate(const TCHAR* Id)
 {
     return LoadObject<UERMapTemplate>(nullptr,*(FString(TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_"))+Id));
@@ -421,8 +420,9 @@ bool FERPlayabilityReportTest::RunTest(const FString&)
     const auto Seeds=IntegerList(TEXT("ERPlayabilitySeeds="),TEXT("42,73,7919"));
     const bool Keep=FParse::Param(FCommandLine::Get(),TEXT("ERPlayabilityReports"));
     FString Csv=CsvHeader;
-    for(const TCHAR* Id:PlayabilityTemplates)
+    for(const FString& Template:ERMapTestTemplates())
     {
+        const TCHAR* Id=*Template;
         auto* T=LoadTemplate(Id);if(!TestNotNull(Id,T))return false;
         const bool Concrete=T->Archetype==EERMapArchetype::FireTraining;
         for(int32 Team:Teams)for(int32 Seed:Seeds)
@@ -478,8 +478,9 @@ bool FERPlayabilityPhysicsTest::RunTest(const FString&)
     const auto Seeds=IntegerList(TEXT("ERPlayabilitySeeds="),TEXT("42,73,7919"));
     const bool Keep=FParse::Param(FCommandLine::Get(),TEXT("ERPlayabilityReports"));
     FString Csv=CsvHeader;
-    for(const TCHAR* Id:PlayabilityTemplates)
+    for(const FString& Template:ERMapTestTemplates())
     {
+        const TCHAR* Id=*Template;
         auto* T=LoadTemplate(Id);if(!TestNotNull(Id,T))return false;
         for(int32 Team:Teams)
         {

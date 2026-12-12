@@ -9,7 +9,7 @@ import re
 import subprocess
 
 p = argparse.ArgumentParser(description=__doc__)
-p.add_argument('--batch', action='store_true', help='20 seeds per template and size: up to 300 layout builds, without the physical stage')
+p.add_argument('--batch', action='store_true', help='20 seeds per template and size without the physical stage')
 p.add_argument('--teams', default='2,4,8', help='Expected team sizes')
 p.add_argument('--seeds', default='42,73,7919', help='Seeds, ignored by --batch')
 p.add_argument('--reports', action='store_true', help='Keep one JSON report per plan')

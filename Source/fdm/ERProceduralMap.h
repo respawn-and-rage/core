@@ -205,6 +205,7 @@ struct FERProceduralLayout
     FQuat WaterFrame=FQuat::Identity; // Water volumes are expressed in this frame.
 
     int32 VillageGeography=0;
+    double VillageWaterHalfLength=0;
     TArray<TArray<FVector>> VillageWaterCrossings;
     TArray<FVector> VillageFord;
     TArray<FVector2D> VillageRingInner,VillageRingOuter;
@@ -375,7 +376,7 @@ namespace ERProcedural
     inline constexpr float AlleyUnderpassRoofTop=-5.f;
     float AlleyRampHeight(const FERAlleyRamp& Ramp,FVector2D Position);
     float VillageGroundHeight(const FERProceduralLayout& Layout,FVector2D Position);
-    void PlanVillageTerrain(FERProceduralLayout& Layout,int32 Seed,float Envelope,const TArray<float>& WallYs);
+    void PlanVillageTerrain(FERProceduralLayout& Layout,int32 Seed,float Envelope,const TArray<float>& WallYs,bool LongCanal);
     void ApplyVillageTerrain(FERProceduralLayout& Layout);
     inline int32 VillageProfile(int32 Seed){return (int32(uint32(Seed)%5)+2)%5;}
     void PlanVillageGeography(FERProceduralLayout& Layout,int32 Seed,int32 ForcedProfile=0);
@@ -385,7 +386,7 @@ namespace ERProcedural
     const FERVillageStream* VillageStreamAt(const FERProceduralLayout& Layout,FVector2D Point);
     bool VillageRingContains(const FERProceduralLayout& Layout,FVector2D Point,bool IncludeDryInterior=false);
     void BuildVillageWaterwayTerrain(class UDynamicMeshComponent* Component,const FERProceduralLayout& Layout);
-    void BuildVillageWaterwaySurface(class UDynamicMeshComponent* Component,const FERProceduralLayout& Layout);
+    void BuildWaterSurface(class UDynamicMeshComponent* Component,const FERProceduralLayout& Layout);
     void BuildVillageTerrain(class UDynamicMeshComponent* Component,const FERProceduralLayout& Layout);
     float AlleyGroundHeight(const FERProceduralLayout& Layout,FVector2D Position);
     float AlleyDistrictBaseHeight(const FERProceduralLayout& L,FVector2D P);

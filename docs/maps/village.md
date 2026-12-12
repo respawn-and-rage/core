@@ -19,9 +19,15 @@ have flat sheet-metal roofs.
 - The transverse river reserves its corridor before buildings and spawn pockets
   are placed. It uses one block per bank, two timber bridges and a central ford.
   A candidate missing a crossing is rejected. Other wet profiles fit a pair of
-  timber crossings where landings and decks are clear. The same height field
-  drives water depth, terrain collision and route draping. Main basins reach
-  1m below the water surface. Fords retain a 33cm bed and banks slope up to grade. Narrow channels and
+  timber crossings where landings and decks are clear. Each wet layout has one
+  horizontal waterline 10cm below the lowest bank in its catchment. Ground
+  beyond the catchment remains dry even below that level. Only the longitudinal
+  canal limits the rise between the bases and the central terrace to 40cm,
+  keeping water between the huts without cutting into their foundations.
+  The same terrain triangles control shoreline clipping, depth, collision
+  and route draping.
+  The bed reaches 1m below the surface with 33cm fords where bank clearance
+  permits. Narrow channels and
   rings are available only to unsized editor studies.
 - Ground blocks enclose three timber bays around two dogleg passages; bays are breachable.
   Passages are 3m wide with a 4m diagonal bend; one straight line across a block stays blocked.

@@ -493,7 +493,8 @@ bool BuildVillage(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERPr
     L.Routes.Add(Exit);for(auto& P:Exit)P=HalfTurn.TransformPosition(P);L.Routes.Add(Exit);L.Routes.Add(L.CrossingRoutes[0]);L.Routes.Add(L.CrossingRoutes[1]);L.Routes.Add(L.LowerRoute);
     for(const auto& Passage:L.VillagePassages)L.Routes.Add(Passage);
     L.Spawn=L.AlphaSpawns[0].GetLocation();
-    PlanVillageTerrain(L,C.Seed,Envelope,WallYs);
+    const bool Canal=T->SizingTeamSize>0 && R.Watercourses && VillageProfile(T->CompositionSeed)==3;
+    PlanVillageTerrain(L,C.Seed,Envelope,WallYs,Canal);
     L.FeatureNames={TEXT("Jungle"),TEXT("VariableSymmetricBlocks"),TEXT("OneToThreeStoreys"),TEXT("VariableSpawnBases"),TEXT("RearSpawnGalleries"),TEXT("CornerLookouts"),TEXT("SideShacks"),TEXT("GrayCoverPockets"),TEXT("AdaptiveStandingSideWalls"),TEXT("LogPalisade"),TEXT("SealedPerimeter"),TEXT("OnlyHatchedGroundPassages")};
     if(River)L.FeatureNames.Add(TEXT("VillageRiverCorridor"));
     if(C.ExpectedTeamSize==0 && !T->ReflectionBuild && R.Watercourses)PlanVillageWatercourses(L,C.Seed,false);

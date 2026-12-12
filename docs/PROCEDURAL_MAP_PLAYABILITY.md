@@ -75,6 +75,8 @@ scoring applies; the rule does not make cover indestructible.
 | Central Building | `routes` | Patrol, crossing, stairs | `not_evaluated`: open yard |
 | Village | `routes` | Reserved exits, passages, bypasses, stairs | `not_evaluated`: open field |
 | Town | `routes` | Street ring, shops, galleries, both spawn bypasses | `not_evaluated`: free movement beside the recorded streets |
+| Rocky, Ruins | `routes` | Spawn exits, open crossings, accesses and raised paths | `not_evaluated` on open ground |
+| Wall, Twbb | `routes` | Spawn exits, courtyards, galleries and upper routes | `not_evaluated` in the open courts |
 | City, Little Town, Ramelle, Turnpike | `routes` | Screened starts, through-rooms, streets, stairs, ladders and roofs | `not_evaluated` because players can leave the recorded routes on open ground |
 
 Routes that cross are cut at the crossing. Loose ends and starts join nearby routes when a standing
@@ -260,6 +262,7 @@ circular builder also has a dedicated fresh-support regression test.
 `stress-summary.csv`, `stress-physical.csv` and `fresh-support.csv`. `--stress-teams` picks the team
 sizes of the real stress run.
 `test-spawn-risk.py` runs `EclipseRecoil.Maps.SpawnRisk.*` and timed bot matches.
-`test-map-playability.py` runs `EclipseRecoil.Maps.Playability.*` and proves report-only neutrality:
-identical layout digests, cell panels included, with and without the flag, on the same seeds. `--batch` covers 20 seeds
-per template and size.
+`test-map-playability.py` runs `EclipseRecoil.Maps.Playability.*` on the same
+template list as the sizing tests (`ERMapTestTemplates`). It checks identical
+layout digests, including cell panels, with and without reporting on the same
+seeds. `--batch` covers 20 seeds per template and size.

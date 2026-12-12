@@ -1776,6 +1776,11 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         L.DistrictAccesses=3;
     }
     if(!ERPlayability::InitialSpawnsOccluded(L) || !ERProcedural::ApplyMapTheme(Config,L))return false;
+    // Districts furnish their own courts. Shared additions occupy empty
+    // ranges after the authored layout, including on compact profiles.
+    L.GroundPanelStart=L.InteriorPanelStart=L.Panels.Num();
+    L.GroundFixedStart=L.InteriorFixedStart=L.FixedPieces.Num();
+    L.GroundLadderStart=L.Ladders.Num();
     UE_LOG(LogTemp,Display,TEXT("ER_ALLEY_DISTRICTS seed=%d team=%d area=%d halls=%d ramps=%d galleries=%d"),Config.Seed,Team,Area,Plan.Halls.Num(),Plan.Ramps.Num(),int32(Config.bAlleyGalleries));
     Out=MoveTemp(L);
     return true;

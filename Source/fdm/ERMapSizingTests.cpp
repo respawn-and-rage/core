@@ -7,6 +7,8 @@
 #include "EngineUtils.h"
 #include "ERProceduralMap.h"
 #include "ERServerSettings.h"
+#include "Components/DynamicMeshComponent.h"
+#include "DynamicMesh/DynamicMesh3.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "Misc/AutomationTest.h"
@@ -737,6 +739,24 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
         if(TestTrue(*(Id+TEXT(" physical generation")),Map->Regenerate()))
         {
             const auto& L=Map->GetLayout();TestTrue(TEXT("valid calibrated cells"),Map->ValidateCells());
+            if(!L.PoolWater.IsEmpty() && !L.VillageGeography && !L.FeatureNames.Contains(TEXT("VillaWaterfront")))
+            {
+                auto* Water=NewObject<UDynamicMeshComponent>(Map);
+                ERProcedural::BuildWaterSurface(Water,L);
+                const auto& SurfaceMesh=*Water->GetMesh();
+                if(TestEqual(TEXT("one two-triangle plane per reach"),SurfaceMesh.TriangleCount(),2*L.PoolWater.Num()))
+                    for(int32 I=0;I<L.PoolWater.Num();++I)
+                    {
+                        const FBox& Bounds=L.PoolWater[I];
+                        for(int32 J=0;J<4;++J)
+                            TestTrue(TEXT("rendered waterline matches volume top"),
+                                FMath::IsNearlyEqual(SurfaceMesh.GetVertex(I*4+J).Z,Bounds.Max.Z,.01));
+                        FVector Sample=L.WaterFrame.RotateVector(Bounds.GetCenter()),Splash;
+                        Sample.Z=Bounds.Max.Z-2;
+                        TestTrue(TEXT("water queries agree with surface"),Map->WaterSurfaceAt(Sample,Splash) &&
+                            FMath::IsNearlyEqual(Splash.Z,Bounds.Max.Z,.01) && FMath::IsNearlyEqual(Map->WaterDepthAt(Sample),2.f,.01f));
+                    }
+            }
             TestTrue(TEXT("all spawn zones and their exits pass real collision"),ERProcedural::SpawnZonesClearInWorld(World,Map->GetActorTransform(),L));
             FCollisionQueryParams Q(SCENE_QUERY_STAT(ERMapSizingPhysics),false);FHitResult Hit;const auto Capsule=FCollisionShape::MakeCapsule(34,92.5);
             if(Id==TEXT("Ruins"))

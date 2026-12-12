@@ -416,9 +416,12 @@ void BuildRoutesGraph(const FERProceduralLayout& L,EERMapArchetype Archetype,con
     G.bExitsBounded=Fire || Alleys;
     G.Note=G.bExitsBounded ? TEXT("Validated routes between walls"):TEXT("Validated routes across open ground: free movement exists beside them");
     FRouteGraph Builder(G,L,P,Fire || Village);
-    // The street routes are open polylines. Closing the patrol would cut through
-    // walls. Their two screened exits are the only paths from the primary starts.
-    if(IsUrbanDistrict(Archetype))Builder.AddAll(L.SpawnExitRoutes,TEXT("exit"));
+    // These builders put a single open span in Routes[1], already included
+    // in the ground or crossing set. Closing it invents a shortcut through
+    // walls or terrain. Start instead with all of their actual exit paths.
+    if(IsUrbanDistrict(Archetype) || Archetype==EERMapArchetype::Rocky ||
+       Archetype==EERMapArchetype::Ruins || Archetype==EERMapArchetype::Twbb || Archetype==EERMapArchetype::Wall)
+        Builder.AddAll(L.SpawnExitRoutes,TEXT("exit"));
     else if(!Village && L.Routes.IsValidIndex(1))Builder.Add(L.Routes[1],TEXT("patrol"),EERTacticalMove::Walk,true,true);
     // Village starts may stand on a gallery: its reserved exits lead down the flights.
     if(Village)for(int32 I=0;I<FMath::Min(L.Routes.Num(),2);++I)Builder.Add(L.Routes[I],FString::Printf(TEXT("exit%d"),I));

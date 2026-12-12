@@ -180,11 +180,11 @@ def card(d, plan, x, y, w, h, scale):
                 if x0>=x1 or (plan.get('circular') and ((x0+x1)/tw)**2+((y0+y1)/th)**2>1):
                     continue
                 k=j*cols+i
-                height=(heights[k]+heights[k+1]+heights[k+cols]+heights[k+cols+1])/4
-                t=max(0,min(1,height/top))
-                color=rocky_elevation_color(height-datum) if rocky else '#%02x%02x%02x'%(round(235-45*t),round(234-26*t),round(220-44*t))
+                elevation_m=(heights[k]+heights[k+1]+heights[k+cols]+heights[k+cols+1])/4
+                t=max(0,min(1,elevation_m/top))
+                color=rocky_elevation_color(elevation_m-datum) if rocky else '#%02x%02x%02x'%(round(235-45*t),round(234-26*t),round(220-44*t))
                 if plan.get("alley_family"):
-                    color=("#adcbda" if height<-.2 else "#f4efdc" if height<.6 else "#e9cd94" if height<1.4 else "#d1aa6e")
+                    color=("#adcbda" if elevation_m<-.2 else "#f4efdc" if elevation_m<.6 else "#e9cd94" if elevation_m<1.4 else "#d1aa6e")
                 d.polygon([p((x0,y0)),p((x1,y0)),p((x1,y1)),p((x0,y1))],color)
     profile=plan.get('village_terrain_profile',[])
     if profile:
@@ -367,8 +367,8 @@ def card(d, plan, x, y, w, h, scale):
         upper = [r['points'] for r in plan['routes'] if r['kind']=='upper' and r['points']]
         if upper and ident=='Ramelle':
             # Route coordinates are one metre above the standing surface.
-            height = max(point[2] for path in upper for point in path) - 1
-            note += f' · celle campanarie a +{height:.1f} m'.replace('.', ',')
+            tower_height = max(point[2] for path in upper for point in path) - 1
+            note += f' · celle campanarie a +{tower_height:.1f} m'.replace('.', ',')
         elif upper:
             distance = max(sum(math.dist(a, b) for a,b in zip(path, path[1:])) for path in upper)
             note += f' · percorso in quota di {distance:.1f} m'.replace('.', ',')
@@ -1352,6 +1352,10 @@ def main():
     if not args.reuse:
         editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
         command=[str(editor),str(ROOT/'RespawnAndRage.uproject'),'/Engine/Maps/Entry','-nullrhi','-nosound','-unattended','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput','-ExecCmds=Automation RunTests EclipseRecoil.Maps.TeamSizing','-TestExit=Automation Test Queue Empty',f'-ERMapPlanTeamSize={args.team_size}','-ERMapPlanSeeds='+','.join(map(str,args.seeds)),f'-ERMapPlanVerifySeeds={args.verify_seeds}']
+        # Headless capsule tests have no character meshes. Replaying a
+        # warning for every missing socket can time out the export after
+        # automation completes. Keep errors and all map diagnostics.
+        command.append('-LogCmds=LogSkinnedMeshComp Error')
         if templates:
             command.append('-ERMapPlanTemplates='+','.join(templates))
         verify_physics=(args.team_size==3 and templates==['Town']) or templates in (['Ruins'], ['Twbb'], ['MiddleEasternAlleys'])

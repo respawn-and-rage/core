@@ -17,7 +17,7 @@ float VillageGroundHeight(const FERProceduralLayout& L,FVector2D Position)
     }
     return Profile.Last().Y;
 }
-void PlanVillageTerrain(FERProceduralLayout& L,int32 Seed,float Envelope,const TArray<float>& WallYs)
+void PlanVillageTerrain(FERProceduralLayout& L,int32 Seed,float Envelope,const TArray<float>& WallYs,bool LongCanal)
 {
     // A second geometry stream preserves the building choices. Both teams see
     // the same profile, and every east/west cross-section has one elevation.
@@ -25,7 +25,10 @@ void PlanVillageTerrain(FERProceduralLayout& L,int32 Seed,float Envelope,const T
     const int32 Variant=uint32(Seed)%3;
     const float Half=L.ArenaSize.Y*.5f,Inner=Envelope+550,Outer=Half-1300,Gap=Outer-Inner;
     if(Variant==0 || Gap<400)return;
-    const float Rise=FMath::Min(float(Shape.RandRange(4,9)*20),FMath::FloorToFloat((Gap-280)*.25f/10)*10);
+    // The longitudinal channel crosses both ramps. A full-height terrace
+    // would leave only two ponds where the banks meet the hut foundations.
+    const float Rise=FMath::Min3(float(Shape.RandRange(4,9)*20),
+        FMath::FloorToFloat((Gap-280)*.25f/10)*10,LongCanal ? 40.f:180.f);
     if(Rise<20)return;
     const float Core=Variant==1 ? Rise:0,Base=Variant==2 ? Rise:0;
     auto At=[&](float Y){return FMath::Lerp(Core,Base,FMath::Clamp((FMath::Abs(Y)-Inner)/Gap,0.f,1.f));};

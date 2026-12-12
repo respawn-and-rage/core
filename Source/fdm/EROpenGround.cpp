@@ -18,7 +18,7 @@ struct FFeature
     const TCHAR* Name=TEXT("");
     FVector2D Half=FVector2D::ZeroVector;
     TArray<FPart> Parts;
-    TArray<FVector> Entry,Doors;
+    TArray<FVector> Entry,LadderApproach,Doors;
     bool bLadder=false,bRoom=false,bLookout=false;
     float Slope=20; // Ground height difference the footprint tolerates, in centimetres.
     FVector LadderFoot=FVector::ZeroVector;float Deck=0,Floor=0;
@@ -28,15 +28,17 @@ struct FFeature
 using M=EERBlockMaterial;
 
 // A one-room house. The only way to its parapeted roof is the ladder inside, through a hatch.
-FFeature Lookout(M Material,bool Boarded,float Sink,float Board)
+FFeature Lookout(M Material,bool Boarded,bool Passage,float Sink,float Board)
 {
     FFeature F;F.Name=Boarded ? TEXT("Ground.BoardedLookout"):TEXT("Ground.Lookout");F.Half={250,200};F.bLookout=true;F.Slope=90;
     const bool Timber=Material==M::Wood;const float Roof=300,Top=Roof+(Timber ? Board:20.f),DoorX=-120;
     auto Wall=[&](FVector Min,FVector Max,TArray<FBox> Holes={}){F.Parts.Add({FBox(Min,Max),Material,0,MoveTemp(Holes)});};
     Wall({-250,-200,-Sink},{250,-180,Roof},{FBox(FVector(DoorX-60,-200,0),FVector(DoorX+60,-180,220))});
     Wall({-250,180,-Sink},{250,200,Roof},{FBox(FVector(-90,180,125),FVector(90,200,165))});
-    for(float Side:{-1.f,1.f})
-        Wall({Side>0 ? 230.f:-250.f,-180,-Sink},{Side>0 ? 250.f:-230.f,180,Roof},{FBox(FVector(Side>0 ? 230.f:-250.f,-60,125),FVector(Side>0 ? 250.f:-230.f,60,165))});
+    Wall({-250,-180,-Sink},{-230,180,Roof},{FBox(FVector(-250,-60,125),FVector(-230,60,165))});
+    const FBox SideOpening=Passage ? FBox(FVector(230,-125,0),FVector(250,-5,220)):
+        FBox(FVector(230,-60,125),FVector(250,60,165));
+    Wall({230,-180,-Sink},{250,180,Roof},{SideOpening});
     if(Sink>0)F.Parts.Add({FBox(FVector(-230,-180,-Sink),FVector(230,180,3)),M::Concrete,2,{}});
     // The roof leaves a hatch over the ladder and the standing climber.
     for(const FBox& Slab:{FBox(FVector(-250,-200,Roof),FVector(52,200,Top)),FBox(FVector(165,-200,Roof),FVector(250,200,Top)),
@@ -50,14 +52,27 @@ FFeature Lookout(M Material,bool Boarded,float Sink,float Board)
     for(float Z=Floor+25;Z<Top;Z+=25)F.Parts.Add({FBox(FVector(57,65,Z-3),FVector(63,135,Z+3)),M::Metal,2,{}});
     F.bLadder=true;F.LadderFoot={60,100,Floor};F.Deck=Top-Floor;F.Floor=Floor;
     if(Boarded)F.Parts.Add({FBox(FVector(DoorX-70,-204,0),FVector(DoorX+70,-204+Board,225)),M::Wood,0,{}});
-    else F.Entry={{DoorX,-330,100},{DoorX,-90,100}};
+    // Approach the ladder from in front. A diagonal straight from the
+    // doorway clips the near rail, and furniture must leave the turn clear.
+    else
+    {
+        const double TurnY=Passage ? -65.:-90.;
+        F.Entry={{DoorX,Passage ? -290.:-330.,100},{DoorX,TurnY,100},{150,TurnY,100}};
+        F.LadderApproach={F.Entry.Last(),F.LadderFoot+FVector(90,0,100)};
+    }
     F.bRoom=true;F.Kind=EERInteriorKind::BackRoom;F.RoomHalf={226,176};
     F.Doors={{DoorX,-190,0},{115,100,0},{60,100,0}};
+    if(Passage)
+    {
+        F.Name=TEXT("Ground.CornerLookout");
+        F.Entry.Add({340,-65,100});
+        F.Doors.Add({240,-65,0});
+    }
     return F;
 }
 
 // Head-high walls around a yard: an open gate, a boarded gap on the far side and a firing step.
-FFeature Compound(M Material,float Sink,float Board)
+FFeature Compound(M Material,bool Passage,float Sink,float Board)
 {
     FFeature F;F.Name=TEXT("Ground.Compound");F.Half={350,300};
     auto Wall=[&](FVector Min,FVector Max,TArray<FBox> Holes={}){F.Parts.Add({FBox(Min,Max),Material,0,MoveTemp(Holes)});};
@@ -66,12 +81,20 @@ FFeature Compound(M Material,float Sink,float Board)
     Wall({-350,-280,-Sink},{-330,280,200});Wall({330,-280,-Sink},{350,280,200});
     // On sloping ground the yard is a level slab, so what stands in it does not float.
     if(Sink>0){F.Parts.Add({FBox(FVector(-330,-280,-Sink),FVector(330,280,3)),M::Concrete,2,{}});F.Floor=3;}
-    F.Parts.Add({FBox(FVector(105,304,-Sink),FVector(255,304+Board,200)),M::Wood,0,{}});
+    if(Passage)
+    {
+        // A short return inside the yard keeps the two open gates out
+        // of line. Leave room to go around either end and past the step.
+        Wall({-95,-40,0},{95,-20,200});
+        F.Name=TEXT("Ground.SplitCourt");
+    }
+    else F.Parts.Add({FBox(FVector(105,304,-Sink),FVector(255,304+Board,200)),M::Wood,0,{}});
     // Three 20cm rises to a 60cm platform: standing on it clears the wall.
     F.Parts.Add({FBox(FVector(-150,130,-Sink),FVector(-50,160,20)),M::Concrete,0,{}});
     F.Parts.Add({FBox(FVector(-150,160,-Sink),FVector(-50,190,40)),M::Concrete,0,{}});
     F.Parts.Add({FBox(FVector(-150,190,-Sink),FVector(-50,280,60)),M::Concrete,0,{}});
-    F.Entry={{-180,-430,100},{-180,-150,100}};
+    if(Passage)F.Entry={{-180,-390,100},{-180,55,100},{180,55,100},{180,390,100}};
+    else F.Entry={{-180,-430,100},{-180,-150,100}};
     F.bRoom=true;F.Kind=EERInteriorKind::Court;F.RoomHalf={326,276};
     F.Doors={{-180,-290,0},{180,290,0},{-100,115,0}};
     return F;
@@ -363,7 +386,11 @@ void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
             L.Boulders.Add(Rock);
         }
         if(F.bLadder)L.Ladders.Add({FTransform(Frame.GetRotation(),Point(F.LadderFoot)),F.Deck+5,F.Deck});
-        if(!F.Entry.IsEmpty()){TArray<FVector> Path;for(const auto& P:F.Entry)Path.Add(Point(P));L.RoomAccessRoutes.Add(MoveTemp(Path));}
+        for(const auto* Walk:{&F.Entry,&F.LadderApproach})if(!Walk->IsEmpty())
+        {
+            auto& Path=L.RoomAccessRoutes.AddDefaulted_GetRef();
+            for(const auto& P:*Walk)Path.Add(Point(P));
+        }
     };
     const int32 Budget=FMath::Clamp(FMath::RoundToInt32(Arena.X*Arena.Y/10000/700),2,10);
     // The largest pair is about 0.3M cells: stop while one more still fits the layout's storage.
@@ -421,13 +448,36 @@ void EnrichOpenGround(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
             double Base=0,Low=0,MateBase=0,MateLow=0;
             if(Graded){Level(P,Half,Base,Low);Level(MateP,Half,MateBase,MateLow);}
             const float Sink=Graded ? float(FMath::Max(Base-Low,MateBase-MateLow))+40:0.f;
-            const FFeature F=Kinds[K]==0 ? Lookout(Style,(Pick&1u)!=0,Sink,Cells.WoodDepth):Kinds[K]==1 ? Compound(Style,Sink,Cells.WoodDepth):Kinds[K]==3 ? Terrace(Style,Sink):Kinds[K]==4 ? Outcrop(Pick):Cluster(Style,(Pick&2u)!=0,Sink);
+            // Keep at least the first pair of hatches reachable intact.
+            // A second pair can stay boarded. Pick the courtyard variant
+            // independently without advancing the layout stream.
+            const bool Boarded=Lookouts>0 && (Pick&1u)!=0;
+            const bool Passage=(Kinds[K]==0 && !Boarded && (Pick&4u)!=0) ||
+                               (Kinds[K]==1 && (Pick&8u)!=0);
+            const FFeature F=Kinds[K]==0 ? Lookout(Style,Boarded,Passage,Sink,Cells.WoodDepth):
+                Kinds[K]==1 ? Compound(Style,Passage,Sink,Cells.WoodDepth):
+                Kinds[K]==3 ? Terrace(Style,Sink):Kinds[K]==4 ? Outcrop(Pick):Cluster(Style,(Pick&2u)!=0,Sink);
             if(Sink-40>F.Slope){++Steep;continue;}
             const FTransform Frame(FRotator(0,Q*90.,0),FVector(P,Base));
             const FTransform MateFrame(FRotator(0,Mirror ? -Q*90.:Q*90.+180,0),FVector(MateP,MateBase));
             // The doorway opens on the uphill side, where the ground meets the floor.
             if(Graded && !F.Entry.IsEmpty() && Ground(L,FVector2D(Frame.TransformPositionNoScale(F.Entry[0])))<Base-25)continue;
             if(Graded && F.bLookout && F.Entry.IsEmpty() && Ground(L,FVector2D(Frame.TransformPositionNoScale(FVector(-120,-300,0))))<Base-25)continue;
+            if(Graded && Passage)
+            {
+                auto LevelApproaches=[&](const FTransform& Placement,bool Flip)
+                {
+                    for(FVector End:{F.Entry[0],F.Entry.Last()})
+                    {
+                        if(Flip)End.Y=-End.Y;
+                        const FVector World=Placement.TransformPositionNoScale(End);
+                        const double Rise=Ground(L,FVector2D(World))-Placement.GetLocation().Z;
+                        if(Rise < -25 || Rise>5)return false;
+                    }
+                    return true;
+                };
+                if(!LevelApproaches(Frame,false) || !LevelApproaches(MateFrame,Mirror))continue;
+            }
             Commit(F,Frame,false);Commit(F,MateFrame,Mirror);
             if(F.bRoom)
             {

@@ -9,6 +9,8 @@
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "ERMapTestTemplates.h"
+#include "Components/DynamicMeshComponent.h"
+#include "DynamicMesh/DynamicMesh3.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERVillageLayoutTest,"EclipseRecoil.Destruction.VillageLayout",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -169,7 +171,7 @@ bool FERVillageLayoutTest::RunTest(const FString& Parameters)
         FERProceduralConfig Gameplay=C;
         Gameplay.TemplateAsset=Saved;
         Gameplay.ExpectedTeamSize=3;
-        for(int32 Team:{1,2,3,4,8,16})for(int32 Seed:{44,45,46,47,48})
+        for(int32 Team:{1,2,3,4,8,16})for(int32 Seed:{1,4,44,45,46,47,48,-17})
         {
             Gameplay.ExpectedTeamSize=Team;
             Gameplay.Seed=Seed;
@@ -180,6 +182,13 @@ bool FERVillageLayoutTest::RunTest(const FString& Parameters)
             TestEqual(TEXT("dry seed has no water"),!Sized.PoolWater.IsEmpty(),ERProcedural::VillageProfile(Seed)!=0);
             if(Sized.VillageGeography)
             {
+                if(!TestFalse(TEXT("wet layout reserves water"),Sized.PoolWater.IsEmpty()))continue;
+                const double Level=Sized.PoolWater[0].Max.Z;
+                if(Team==4 && Seed==1)
+                    TestTrue(TEXT("level canal keeps reaches between the huts"),Sized.PoolWater.ContainsByPredicate(
+                        [](const FBox& Row){return FMath::Abs(Row.GetCenter().Y)<1100 && Row.GetSize().X>=200;}));
+                TestFalse(TEXT("all wet rows share one waterline"),Sized.PoolWater.ContainsByPredicate(
+                    [Level](const FBox& Row){return Row.Max.Z!=Level;}));
                 double Deepest=0;
                 for(int32 I=0;I<Sized.TerrainHeights.Num();++I)
                 {
@@ -188,7 +197,7 @@ bool FERVillageLayoutTest::RunTest(const FString& Parameters)
                     Deepest=FMath::Max(Deepest,ERProcedural::VillageGeographyWaterDepth(Sized,P));
                 }
                 AddInfo(FString::Printf(TEXT("ER_VILLAGE_DEPTH team=%d seed=%d max_cm=%.1f"),Team,Seed,Deepest));
-                TestTrue(TEXT("main basin reaches a metre below the surface"),Deepest>=99);
+                TestTrue(TEXT("main basin reaches a metre below the surface"),Deepest>=99 && Deepest<=100.01);
             }
         }
     }
@@ -384,6 +393,30 @@ bool FERVillagePhysicsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("3v3 seed 44 builds a ford"),!L.VillageFord.IsEmpty());
         const double Bed=ERProcedural::TerrainFieldHeight(L,{0,0});
         TestTrue(TEXT("the central ford has shallow water"),Map->WaterDepthAt({0,0,Bed})>=25);
+    }
+    Map->LayoutConfig.ExpectedTeamSize=4;
+    for(int32 Seed:{1,4,45,47})
+    {
+        Map->LayoutConfig.Seed=Seed;
+        if(!TestTrue(TEXT("wet Village generates in world"),Map->Regenerate()))continue;
+        const auto& L=Map->GetLayout();
+        if(!TestFalse(TEXT("water reservations exist"),L.PoolWater.IsEmpty()))continue;
+        const double Level=L.PoolWater[0].Max.Z;
+        auto* Water=NewObject<UDynamicMeshComponent>(Map);
+        ERProcedural::BuildWaterSurface(Water,L);
+        const auto& Geometry=*Water->GetMesh();
+        bool Flat=Geometry.TriangleCount()>0;
+        for(int32 Index:Geometry.VertexIndicesItr())
+            Flat&=FMath::IsNearlyEqual(Geometry.GetVertex(Index).Z,Level,.001);
+        TestTrue(TEXT("clipped mesh stays level across the full basin"),Flat);
+        for(const auto& Row:L.PoolWater)
+        {
+            const FVector2D XY(Row.Min.X+L.TerrainCell*.5,Row.GetCenter().Y);
+            const FVector Feet(XY,ERProcedural::TerrainFieldHeight(L,XY));
+            FVector HitSurface;
+            TestTrue(TEXT("wet cell agrees with rendered level"),Map->WaterSurfaceAt(Feet,HitSurface) &&
+                HitSurface.Z==Level && FMath::IsNearlyEqual(double(Map->WaterDepthAt(Feet)),Level-Feet.Z,.01));
+        }
     }
     World->DestroyWorld(false);
     GEngine->DestroyWorldContext(World);

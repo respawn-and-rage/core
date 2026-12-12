@@ -1046,32 +1046,15 @@ void AERProceduralMap::ConfigureTemplateFloors()
     FlushMetal();
     if(!Layout.PoolWater.IsEmpty() && PoolWaterSurface && GetNetMode()!=NM_DedicatedServer)
     {
-        if(Layout.VillageGeography || !Layout.VillageWaterwayTerrainFaces.IsEmpty() || Layout.FeatureNames.Contains(TEXT("VillaWaterfront")))
-        {
-            auto* Water=NewObject<UDynamicMeshComponent>(this);
-            AddInstanceComponent(Water);Water->SetupAttachment(RootComponent);
-            Water->SetCollisionProfileName(TEXT("NoCollision"));
-            Water->SetCanEverAffectNavigation(false);Water->SetCastShadow(false);
-            Water->SetMaterial(0,PoolWaterSurface);
-            Water->ComponentTags.Add(TEXT("ERTemplateVisual"));
-            if(Layout.VillageGeography || !Layout.VillageWaterwayTerrainFaces.IsEmpty())ERProcedural::BuildVillageWaterwaySurface(Water,Layout);
-            else ERProcedural::BuildWaterfrontSurface(Water,Layout);
-            Water->RegisterComponent();PoolSurfaces.Add(Water);
-        }
-        else for(const auto& Bounds:Layout.PoolWater)
-        {
-            auto* Water=NewObject<UStaticMeshComponent>(this);
-            AddInstanceComponent(Water);Water->SetupAttachment(RootComponent);
-            Water->SetMobility(EComponentMobility::Movable);
-            Water->SetStaticMesh(BlockMesh);Water->SetMaterial(0,PoolWaterSurface);
-            Water->SetCollisionProfileName(TEXT("NoCollision"));
-            Water->ComponentTags.Add(TEXT("ERTemplateVisual"));
-            Water->SetCanEverAffectNavigation(false);Water->SetCastShadow(false);
-            const double WaterZ=(!Layout.FlatGroundQuads.IsEmpty() || Layout.FeatureNames.Contains(TEXT("VillaPoolSingle"))) ? Bounds.Max.Z:Bounds.GetCenter().Z;
-            Water->SetRelativeLocationAndRotation(Layout.WaterFrame.RotateVector(FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,WaterZ-.5)),Layout.WaterFrame);
-            Water->SetRelativeScale3D(FVector(Bounds.GetSize().X,Bounds.GetSize().Y,1)/100);
-            Water->RegisterComponent();PoolSurfaces.Add(Water);
-        }
+        auto* Water=NewObject<UDynamicMeshComponent>(this);
+        AddInstanceComponent(Water);Water->SetupAttachment(RootComponent);
+        Water->SetCollisionProfileName(TEXT("NoCollision"));
+        Water->SetCanEverAffectNavigation(false);Water->SetCastShadow(false);
+        Water->SetMaterial(0,PoolWaterSurface);
+        Water->ComponentTags.Add(TEXT("ERTemplateVisual"));
+        if(Layout.FeatureNames.Contains(TEXT("VillaWaterfront")))ERProcedural::BuildWaterfrontSurface(Water,Layout);
+        else ERProcedural::BuildWaterSurface(Water,Layout);
+        Water->RegisterComponent();PoolSurfaces.Add(Water);
     }
     if (FireTraining && !OutdoorSky && GetNetMode() != NM_DedicatedServer &&
         GetWorld()->IsGameWorld() && CVarERInteriorLights.GetValueOnGameThread() != 0)
@@ -1268,7 +1251,7 @@ float AERProceduralMap::WaterDepthAt(const FVector& WorldFeet) const
     {
         const FVector2D XY(P);
         if(ERProcedural::VillageGeographyWaterDepth(Layout,XY)<=0)return 0.f;
-        const double Depth=ERProcedural::VillageGroundHeight(Layout,XY)-10-P.Z;
+        const double Depth=Layout.PoolWater[0].Max.Z-P.Z;
         return Depth>=0 && Depth<=105 ? float(Depth):0.f;
     }
     if(!Layout.VillageStreams.IsEmpty())
@@ -1313,7 +1296,7 @@ bool AERProceduralMap::WaterSurfaceAt(const FVector& WorldPosition,FVector& OutS
     if(Layout.VillageGeography)
     {
         const FVector2D XY(P);
-        const double Z=ERProcedural::VillageGroundHeight(Layout,XY)-10;
+        const double Z=Layout.PoolWater[0].Max.Z;
         if(ERProcedural::VillageGeographyWaterDepth(Layout,XY)<=0 || P.Z>Z-1 || P.Z<Z-105)return false;
         OutSurface=GetActorTransform().TransformPosition(FVector(XY,Z));
         return true;

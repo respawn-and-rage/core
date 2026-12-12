@@ -11,6 +11,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERInteriorsTest,"EclipseRecoil.Maps.Interiors"
 bool FERInteriorsTest::RunTest(const FString&)
 {
     FERBlockRoomConfig B;
+    bool SawCornerLookout=false,SawSplitCourt=false;
     for(const FString& Template:ERMapTestTemplates())
     {
         const TCHAR* Id=*Template;
@@ -26,6 +27,11 @@ bool FERInteriorsTest::RunTest(const FString&)
             if(!TestTrue(*(Case+TEXT(": builds")),ERProcedural::Build(C,B,L)))return false;
             ++Layouts;Furnished+=L.InteriorPieces>0 ? 1:0;Pieces+=L.InteriorPieces;
             Structures+=L.GroundFeatures;
+            const bool OpenCorner=L.FeatureNames.Contains(TEXT("Ground.CornerLookout"));
+            SawCornerLookout|=OpenCorner;
+            SawSplitCourt|=L.FeatureNames.Contains(TEXT("Ground.SplitCourt"));
+            TestTrue(*(Case+TEXT(": boarded lookouts always have an open alternative")),
+                !L.FeatureNames.Contains(TEXT("Ground.BoardedLookout")) || OpenCorner || L.FeatureNames.Contains(TEXT("Ground.Lookout")));
             for(const FName& Feature:L.FeatureNames)
             {
                 if(Feature.ToString().StartsWith(TEXT("Interior.")))Programs.Add(Feature);
@@ -134,6 +140,8 @@ bool FERInteriorsTest::RunTest(const FString&)
         }
         AddInfo(FString::Printf(TEXT("ER_INTERIORS template=%s layouts=%d furnished=%d pieces=%d programs=%d structures=%d kinds=%d"),Id,Layouts,Furnished,Pieces,Programs.Num(),Structures,Ground.Num()));
     }
+    if(!FString(FCommandLine::Get()).Contains(TEXT("ERMapPlanTemplates=")))
+        TestTrue(TEXT("open-ground sample exercises both through routes"),SawCornerLookout && SawSplitCourt);
     return true;
 }
 #endif

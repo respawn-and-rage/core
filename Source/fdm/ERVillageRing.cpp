@@ -142,7 +142,7 @@ void SetWaterwayMesh(UDynamicMeshComponent* Component,const TArray<FVector>& Ver
 }
 }
 
-void BuildVillageWaterwaySurface(UDynamicMeshComponent* Component,const FERProceduralLayout& L)
+void BuildWaterSurface(UDynamicMeshComponent* Component,const FERProceduralLayout& L)
 {
     TArray<FVector> Vertices;
     TArray<FIntVector> Faces;
@@ -152,7 +152,7 @@ void BuildVillageWaterwaySurface(UDynamicMeshComponent* Component,const FERProce
         auto At=[&](int32 X,int32 Y)
         {
             const FVector2D P=L.TerrainOrigin+FVector2D(X,Y)*L.TerrainCell;
-            return FVector(P,VillageGroundHeight(L,P)-10);
+            return FVector(P,L.PoolWater[0].Max.Z);
         };
         auto Clip=[&](FIntVector Indices,const FVector& A,const FVector& B,const FVector& C)
         {
@@ -171,6 +171,11 @@ void BuildVillageWaterwaySurface(UDynamicMeshComponent* Component,const FERProce
         for(int32 Y=0;Y+1<NY;++Y)for(int32 X=0;X+1<NX;++X)
         {
             const int32 A=Y*NX+X,B=A+1,C=A+NX,D=C+1;
+            const double Row=L.TerrainOrigin.Y+Y*L.TerrainCell;
+            if(Row < -L.VillageWaterHalfLength || Row+L.TerrainCell>L.VillageWaterHalfLength)continue;
+            const double Z=L.PoolWater[0].Max.Z;
+            if(L.TerrainHeights[A]>=Z && L.TerrainHeights[B]>=Z &&
+                L.TerrainHeights[C]>=Z && L.TerrainHeights[D]>=Z)continue;
             const FVector PA=At(X,Y),PB=At(X+1,Y),PC=At(X,Y+1),PD=At(X+1,Y+1);
             if(L.LayoutSymmetry==EERTemplateSymmetry::Mirror && PA.Y>=0)
             {
@@ -182,6 +187,24 @@ void BuildVillageWaterwaySurface(UDynamicMeshComponent* Component,const FERProce
                 Clip({A,C,B},PA,PC,PB);
                 Clip({B,C,D},PB,PC,PD);
             }
+        }
+        SetWaterwayMesh(Component,Vertices,Faces);
+        return;
+    }
+    if(L.VillageStreams.IsEmpty() && L.VillageRingInner.IsEmpty())
+    {
+        // Batch all reaches in one two-sided sheet. A thin box would shade
+        // both sides twice and expose a second waterline from below.
+        for(const FBox& Bounds:L.PoolWater)
+        {
+            const FVector A=Bounds.Min,B=Bounds.Max;
+            const int32 First=Vertices.Num();
+            Vertices.Add(L.WaterFrame.RotateVector({A.X,A.Y,B.Z}));
+            Vertices.Add(L.WaterFrame.RotateVector({A.X,B.Y,B.Z}));
+            Vertices.Add(L.WaterFrame.RotateVector(B));
+            Vertices.Add(L.WaterFrame.RotateVector({B.X,A.Y,B.Z}));
+            Faces.Emplace(First,First+1,First+2);
+            Faces.Emplace(First,First+2,First+3);
         }
         SetWaterwayMesh(Component,Vertices,Faces);
         return;

@@ -116,10 +116,14 @@ geometry. Source maps, scripts and textures stay outside the project.
   along recorded routes (170cm), starts and pockets (7m), cover entries and ladders, and measures
   how far each open cell is from the nearest solid. While a cell on the sampled half is at least
   4m clear, it builds there and at the mate position, facing the middle of the arena: a
-  **lookout** (one-room house whose parapeted roof is reached only by the ladder inside, through a
-  roof hatch; at least 18m from every start; the door is boarded with timber in half of them), a
-  **compound** (2m walls around a yard, one open gate, one boarded gap, three 20cm rises to a
-  firing step that clears the wall), a **terrace** (fixed 140cm platform, at least 12m from every
+  **lookout** (one-room house with an internal ladder through a roof hatch,
+  at least 18m from every start). The first pair is open. Later pairs may have
+  boarded doors. Some open lookouts have a side exit around a corner.
+  A **compound** has 2m walls around a yard with either a boarded rear gate or
+  two open gates separated by a short wall. Three 20cm rises lead to a raised step.
+  Both types of through passage reserve the full walk for the furniture pass
+  and require suitable ground at both ends on each half. Other options include
+  a **terrace** (fixed 140cm platform, at least 12m from every
   start: seven 20cm rises at the back, a 90cm parapet with a gap in front, and two timber crates
   of 45 and 95cm on the flank that can be jumped, or shot away), **boulders**, or a **cover
   group**. At most two pairs of each large kind, three of boulders, the one built least going
@@ -282,8 +286,8 @@ Fire Training cargo uses matte ribbed `AluminiumSiding02`. Other cargo uses `Lig
 in the shared catalog for oxidized and ribbed finishes.
 Village has no exterior trees. Fire Training uses an owned unlit white
 emissive finish on square 60cm ceiling panels. The outdoor backdrop, light panels
-and the water used by Central Building’s pools and Village’s streams are exceptions to the shared
-finish catalog. Characters, weapons and combat effects are separate systems.
+and water surfaces are exceptions to the shared finish catalog. Characters,
+weapons and combat effects are separate systems.
 
 Both recipes and theme libraries require the shared catalog. Missing catalog references,
 foreign palette finishes and legacy cargo preservation reject generation before publishing
@@ -309,6 +313,20 @@ and removes their unused packages. Capture `EclipseRecoil.Maps.AssetUsage+Eclips
 under `Saved/Testing/legacy-map-finishes-{before,after-detach,after-prune}.log`.
 Run `RR_LEGACY_FINISH_MODE=detach`, capture after detach, then run `verify` and `prune` in
 fresh Unreal Python sessions. Capture after pruning and run `verify` again.
+
+### Water
+
+`setup_pool_water.py` builds the shared two-sided, translucent, unlit
+`M_PoolWater`. Two scrolling samples of the same engine water normal use
+world coordinates so ripples continue across mesh seams. View angle controls
+the sky tint and highlights. Opaque scene depth softens intersections and
+varies the tint and opacity. The material uses no scene colour, reflection
+capture, refraction or vertex displacement. There is no simulation tick.
+
+Each wet layout draws one collision-free mesh on rendering clients. Rectangular
+reaches use two triangles each at the top of the local water volume, including
+rotated canals. Village clips the surface against the bed and Lake against the
+fence and shore. Immersion and splash queries use the same local waterline.
 
 ## Add a map
 
