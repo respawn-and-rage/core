@@ -723,8 +723,11 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
     }
     auto LevelCrossing=[&](float CenterX)
     {
+        // Both annex ladders face +X. Keep the standing capsule on level
+        // ground while it moves inward to engage the first rung.
+        const float Approach=RailingDivision ? 120.f:0.f;
         L.TerrainPads.Emplace(FVector(CenterX-AnnexHalfWidth-50,-AnnexHalfDepth-90,FlankGround),
-                              FVector(CenterX+AnnexHalfWidth+50,AnnexHalfDepth+90,FlankGround));
+                              FVector(CenterX+AnnexHalfWidth+50+Approach,AnnexHalfDepth+90,FlankGround));
     };
     if(WallDivision)LevelCrossing(FlankX);
     for(float CenterX:AnnexCenters)
@@ -894,7 +897,19 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
         if(!Clear)continue;
         PlacedCover.Add(P);++CoverPairs;
         const float H=CentralGroundHeight(L,P);
-        for(float PairSign:{-1.f,1.f})L.TerrainPads.Add(FBox(FVector(P.X,PairSign*P.Y,H)-FVector(PadHalf,PadHalf,0),FVector(P.X,PairSign*P.Y,H)+FVector(PadHalf,PadHalf,0)));
+        // On the hill a wide level pad can turn the approach into a steep
+        // bank. Keep the cover footprint and its steps level, but leave the
+        // original hillside beside the path for the terrain blend.
+        float Foundation=PadHalf;
+        if(L.CentralHill && H>0 && H<L.HillHeight)
+        {
+            const FBox Blend=CoverBounds.ExpandBy(PadHalf-400+235);
+            for(int32 I=1;I<ClearApproach.Num();++I)
+                if(FMath::LineBoxIntersection(Blend,FVector(ClearApproach[I-1],100),FVector(ClearApproach[I],100),FVector(ClearApproach[I]-ClearApproach[I-1],0)))
+                    Foundation=400;
+        }
+        const FVector Extent(Foundation,Foundation,0);
+        for(float PairSign:{-1.f,1.f})L.TerrainPads.Add(FBox(FVector(P.X,PairSign*P.Y,H)-Extent,FVector(P.X,PairSign*P.Y,H)+Extent));
         const int32 Kind=int32(HashCombineFast(uint32(Choice),uint32(BandIndex*2+(Sign>0 ? 1:0))+0x434f5645u)%5);
         const float Yaw=Geometry.RandRange(0,1)!=0 ? 90.f:0.f;
         const FTransform Group(FRotator(0,Yaw,0),FVector(P,H));

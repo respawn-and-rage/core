@@ -291,16 +291,18 @@ private:
             for(;Cut<R.Cuts.Num() && R.Cuts[Cut].Segment==S;++Cut)Line.Add(R.Cuts[Cut].Point);
         }
         if(R.bClosed)Line.Add(R.Points[0]);
-        int32 Previous=Node(Line[0],R.Source);FVector From=Line[0];
+        int32 Previous=Node(Line[0],R.Source),Begin=0;
         for(int32 I=1;I<Line.Num();++I)
         {
             const int32 Next=Node(Line[I],R.Source);if(Next==Previous)continue;
+            const FVector& From=Line[Begin];
             const float Slope=FMath::Abs(Line[I].Z-From.Z)/FMath::Max(1.,FVector::Dist2D(From,Line[I]));
             const auto Move=R.Move!=EERTacticalMove::Walk ? R.Move:Slope>.6f ? EERTacticalMove::Stairs:Slope>.02f ? EERTacticalMove::Ramp:R.Move;
             // A straight sweep cannot climb treads or rungs: each template's pawn probes prove them.
             const int32 Edge=Connect(Previous,Next,Move,R.Source,R.bConfirmed || Move==EERTacticalMove::Stairs || Move==EERTacticalMove::Ladder);
-            if(Edge!=INDEX_NONE)G.SetPath(Edge,{From,Line[I]});
-            Previous=Next;From=Line[I];
+            // A merged node can still be a corner around a wall or a stair landing.
+            if(Edge!=INDEX_NONE)G.SetPath(Edge,TArray<FVector>(&Line[Begin],I-Begin+1));
+            Previous=Next;Begin=I;
         }
     }
 };
@@ -1374,6 +1376,173 @@ FERPlayabilityReport ERPlayability::Analyze(const FERProceduralLayout& L,const F
         {return !Solids.Solids.ContainsByPredicate([&](const FLayoutSolids::FSolid& S){return S.bPawn && Solids.Crosses(S,A,B,FVector(PawnRadius,PawnRadius,HalfHeight));});});Lap(TEXT("cover_access"));
     return R;
 }
+namespace
+{
+constexpr const TCHAR* SurfaceLink=TEXT("surface.link");
+
+// The route graph omits open space. A free horizontal sweep alone would also
+// accept air between two roofs. Trace the floor, settle a standing character
+// capsule, then sweep to the next supported point, including on graded terrain.
+struct FSurfaceProbe
+{
+    UWorld& World;
+    const FTransform& Frame;
+    const FCollisionQueryParams& Query;
+    const FCollisionShape Body=FCollisionShape::MakeCapsule(SweepRadius,92.5f);
+    int32 Budget=16000;
+
+    bool Stand(FVector Point,FVector& Center)
+    {
+        if(Budget<=0)return false;
+        --Budget;
+        const FVector Start=Frame.TransformPosition(Point);
+        FHitResult Floor;
+        if(!World.LineTraceSingleByChannel(Floor,Start,Start-FVector(0,0,135),ECC_Pawn,Query)
+            || Floor.ImpactNormal.Z<.72 || FMath::Abs(Floor.Distance-100)>30)return false;
+        FHitResult Hit;
+        if(!World.SweepSingleByChannel(Hit,Floor.ImpactPoint+FVector(0,0,122),Floor.ImpactPoint+FVector(0,0,85),
+            FQuat::Identity,ECC_Pawn,Body,Query) || Hit.bStartPenetrating || Hit.ImpactNormal.Z<.72)return false;
+        Center=Frame.InverseTransformPosition(Hit.Location+FVector(0,0,2.1));
+        return true;
+    }
+
+    bool Walk(FVector A,FVector B,TArray<FVector>& Path)
+    {
+        Path.Reset();
+        const int32 Steps=FMath::Max(1,FMath::CeilToInt32(FVector::Dist2D(A,B)/20));
+        FVector Prev=A;
+        for(int32 I=1;I<=Steps;++I)
+        {
+            FVector Next;
+            // Follow local relief between the two recorded landing heights.
+            FVector Sample=FMath::Lerp(A,B,double(I)/Steps);
+            if(I<Steps)Sample.Z=Prev.Z;
+            if(!Stand(Sample,Next) || FMath::Abs(Next.Z-Prev.Z)>30 ||
+                World.SweepTestByChannel(Frame.TransformPosition(Prev),Frame.TransformPosition(Next),FQuat::Identity,ECC_Pawn,Body,Query))return false;
+            Path.Add(Next);Prev=Next;
+        }
+        return true;
+    }
+};
+
+struct FSurfacePair {int32 From,To;double Distance;};
+
+// Try straight walks first. Only open layouts may also walk around corners.
+// Stop at the first demonstrated connection, never enumerate alternate exits.
+void JoinSurface(FERTacticalGraph& G,FSurfaceProbe& Probe,const TArray<FSurfacePair>& Pairs)
+{
+    struct FStep {FVector Point,Mid;int32 From,Parent;double Cost;};
+    struct FVisit {int32 Index;double Score;bool operator<(const FVisit& Other) const{return Score<Other.Score;}};
+    TArray<FStep> Steps;TArray<FVisit> Open;TSet<FIntVector> Seen;
+    TArray<FVector> Leg;
+    constexpr int32 Cell=40;
+    auto Key=[](FVector V){return FIntVector(FMath::RoundToInt32(V.X/Cell),FMath::RoundToInt32(V.Y/Cell),FMath::RoundToInt32(V.Z/60));};
+    auto Queue=[&](FStep S)
+    {
+        if(Seen.Contains(Key(S.Point)))return;
+        double Near=DBL_MAX;
+        for(const auto& Pair:Pairs)if(Pair.From==S.From)Near=FMath::Min(Near,FVector::Dist(S.Point,G.Nodes[Pair.To].Position));
+        if(S.Cost+Near>3600)return;
+        Seen.Add(Key(S.Point));Open.HeapPush(FVisit{Steps.Add(S),S.Cost+1.5*Near});
+    };
+    for(const auto& Pair:Pairs)
+    {
+        FVector A;
+        if(!Probe.Stand(G.Nodes[Pair.From].Position,A))continue;
+        if(Probe.Walk(A,G.Nodes[Pair.To].Position,Leg))
+        {
+            Leg.Insert(A,0);
+            G.SetPath(G.AddEdge(Pair.From,Pair.To,EERTacticalMove::Walk,SurfaceLink,true),MoveTemp(Leg));
+            return;
+        }
+        // Long open crossings only get the straight test. Reserve the local
+        // search for nearby corners and for courtyards reached in later passes.
+        if(!G.bExitsBounded && Pair.Distance<=1800)Queue({A,A,Pair.From,INDEX_NONE,0});
+    }
+    for(int32 Visit=0;Visit<512 && !Open.IsEmpty() && Probe.Budget>0;++Visit)
+    {
+        FVisit Next;Open.HeapPop(Next,EAllowShrinking::No);
+        const FStep S=Steps[Next.Index];
+        for(const auto& Pair:Pairs)if(Pair.From==S.From)
+        {
+            const FVector Goal=G.Nodes[Pair.To].Position;
+            if(FVector::Dist(S.Point,Goal)>160 || !Probe.Walk(S.Point,Goal,Leg))continue;
+            TArray<FVector> Path;
+            for(int32 I=Next.Index;I!=INDEX_NONE;I=Steps[I].Parent)
+            {
+                Path.Add(Steps[I].Point);
+                if(Steps[I].Parent!=INDEX_NONE)Path.Add(Steps[I].Mid);
+            }
+            Algo::Reverse(Path);Path.Append(Leg);
+            G.SetPath(G.AddEdge(S.From,Pair.To,EERTacticalMove::Walk,SurfaceLink,true),MoveTemp(Path));
+            return;
+        }
+        for(const FVector Delta:{FVector(Cell,0,0),FVector(-Cell,0,0),FVector(0,Cell,0),FVector(0,-Cell,0)})
+        {
+            const FVector End=S.Point+Delta;
+            if(!Seen.Contains(Key(End)) && Probe.Walk(S.Point,End,Leg))Queue({Leg.Last(),Leg[0],S.From,Next.Index,S.Cost+Cell});
+        }
+    }
+}
+
+void ConnectSurfaces(FERPlayabilityReport& R,const FERProceduralLayout& L,const FERPlayabilityPolicy& P,FSurfaceProbe& Probe)
+{
+    auto& G=R.Graph;
+    if(G.Coverage!=EERGraphCoverage::Routes || (G.bExitsBounded && R.Archetype!=EERMapArchetype::FireTraining))return;
+    TArray<int32> Spawns[2],Bases[2];NodeSets(G,Spawns,Bases);
+    if(Spawns[0].IsEmpty() || Spawns[1].IsEmpty())return;
+    const auto Ids=ERPlayability::Components(G);
+    const int32 Main=Ids[Spawns[0][0]];
+    if(Main!=Ids[Spawns[1][0]])return;
+
+    TArray<FBox> Courts;
+    if(G.bExitsBounded)
+    {
+        Courts=SpawnZones(L,0,P);Courts.Append(SpawnZones(L,1,P));
+    }
+    // A courtyard can provide access to the next ladder in either metadata
+    // order. Only try new targets on subsequent passes, within the same budget.
+    TArray<int32> Targets,Parts;
+    for(int32 I=0;I<Ids.Num();++I)
+    {
+        if(Ids[I]==Main)Targets.Add(I);
+        else Parts.AddUnique(Ids[I]);
+    }
+    while(!Targets.IsEmpty() && !Parts.IsEmpty() && Probe.Budget>0)
+    {
+        TArray<int32> Reached,Remaining;
+        for(int32 Id:Parts)
+        {
+            if(Probe.Budget<=0)return;
+            TArray<FSurfacePair> Pairs;
+            for(int32 A=0;A<Ids.Num();++A)if(Ids[A]==Id)
+            for(int32 B:Targets)
+            {
+                const auto& U=G.Nodes[A];const auto& V=G.Nodes[B];
+                const FVector X=U.Position,Y=V.Position;
+                const double Distance=FVector::Dist(X,Y);
+                if(Distance>3200 || FMath::Abs(X.Z-Y.Z)>(L.GradedTerrain ? 200:60))continue;
+                if(G.bExitsBounded)
+                {
+                    // Cargo landings on one deck only, entirely outside the courts.
+                    if(Distance>600 || X.Z<200 || FMath::Abs(X.Z-Y.Z)>1 || U.bBase || V.bBase ||
+                        !U.Source.StartsWith(TEXT("ladder")) || !V.Source.StartsWith(TEXT("ladder")))continue;
+                    if(Courts.ContainsByPredicate([&](const FBox& Box){return FMath::LineBoxIntersection(Box,X,Y,Y-X);}))continue;
+                }
+                Pairs.Add({A,B,Distance});
+            }
+            Pairs.StableSort([](const FSurfacePair& A,const FSurfacePair& B){return A.Distance<B.Distance;});
+            if(Pairs.Num()>16)Pairs.SetNum(16);
+            const int32 Before=G.Edges.Num();
+            JoinSurface(G,Probe,Pairs);
+            if(G.Edges.Num()==Before)Remaining.Add(Id);
+            else for(int32 I=0;I<Ids.Num();++I)if(Ids[I]==Id)Reached.Add(I);
+        }
+        Targets=MoveTemp(Reached);Parts=MoveTemp(Remaining);
+    }
+}
+}
+
 void ERPlayability::ConfirmInWorld(FERPlayabilityReport& R,UWorld* World,const FTransform& Frame,const FERProceduralLayout& L,const FERPlayabilityPolicy& P)
 {
     if(!World)return;
@@ -1383,6 +1552,8 @@ void ERPlayability::ConfirmInWorld(FERPlayabilityReport& R,UWorld* World,const F
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ERPlayability),false);
     for(TActorIterator<APawn> Pawn(World);Pawn;++Pawn)Query.AddIgnoredActor(*Pawn);
     const auto Capsule=FCollisionShape::MakeCapsule(SweepRadius,SweepHalfHeight);
+    // A repeat assessment (e.g. after damage) needs fresh floor support.
+    R.Graph.Edges.RemoveAll([](const FERTacticalEdge& Edge){return Edge.Source==SurfaceLink;});
     TArray<int32> Stopped;TArray<FString> Stoppers;
     for(int32 I=0;I<R.Graph.Edges.Num();++I)
     {
@@ -1401,10 +1572,16 @@ void ERPlayability::ConfirmInWorld(FERPlayabilityReport& R,UWorld* World,const F
         }
     }
     Lap(TEXT("physical_edges"));
+    const int32 Authored=R.Graph.Edges.Num();
+    FSurfaceProbe Probe{*World,Frame,Query};
+    ConnectSurfaces(R,L,P,Probe);
+    Lap(TEXT("physical_links"));
     EvaluateGraph(R,P);
     if(auto* C=R.Find(Connected))
     {
         Note(*C,TEXT("edges_stopped_by_collision"),Stopped.Num());
+        Note(*C,TEXT("surface_links"),R.Graph.Edges.Num()-Authored);
+        Note(*C,TEXT("surface_budget_exhausted"),Probe.Budget==0 ? 1:0);
         for(int32 I=0;I<FMath::Min(Stopped.Num(),16);++I)
         {
             const auto& E=R.Graph.Edges[Stopped[I]];auto& V=C->Violations.AddDefaulted_GetRef();

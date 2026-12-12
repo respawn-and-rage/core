@@ -384,6 +384,38 @@ bool FERPlayabilitySamplingTest::RunTest(const FString&)
         World->DestroyWorld(false);
     }
     {
+        // Clearance without continuous support must not join two platforms.
+        auto G=MakeGraph(3,{{0,1}});SetBases(G,0,1);
+        G.Coverage=EERGraphCoverage::Routes;G.bExitsBounded=false;
+        G.Nodes[0].Position={-400,0,100};G.Nodes[1].Position={400,0,100};G.Nodes[2].Position={0,900,100};
+        UWorld::InitializationValues Values;Values.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
+        auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&Values);
+        if(!TestNotNull(TEXT("surface collision world"),World))return false;
+        auto Platform=[&](FVector Point,FVector Extent)
+        {
+            auto* Body=World->SpawnActor<AActor>();auto* Box=NewObject<UBoxComponent>(Body);
+            Body->SetRootComponent(Box);Body->AddInstanceComponent(Box);
+            Box->SetBoxExtent(Extent);Box->SetCollisionProfileName(TEXT("BlockAll"));Box->RegisterComponent();
+            Box->SetWorldLocation(Point);return Body;
+        };
+        Platform({0,0,-50},{500,200,50});Platform({0,900,-50},{500,200,50});
+        const FERProceduralLayout L;const FERPlayabilityPolicy P;
+        auto R=Evaluate(G);
+        auto Check=[&](const TCHAR* Label,int32 ComponentsExpected)
+        {
+            ConfirmInWorld(R,World,FTransform::Identity,L,P);
+            TestEqual(Label,R.Find(TEXT("CONNECTED_ZONES"))->Value(TEXT("components")),double(ComponentsExpected));
+        };
+        Check(TEXT("no walk across air"),2);
+        auto* Bridge=Platform({0,450,-50},{500,250,50});
+        Check(TEXT("walk across continuous floor"),1);
+        auto* Divider=Platform({0,450,125},{500,15,125});
+        Check(TEXT("no walk through a closed barrier"),2);
+        Divider->Destroy();Check(TEXT("opened route rechecked"),1);
+        Bridge->Destroy();Check(TEXT("no stale link after floor removal"),2);
+        World->DestroyWorld(false);
+    }
+    {
         // The metric includes node-to-polyline connectors. An obstacle only
         // on either connector must block that same path in the physical stage.
         auto G=MakeGraph(2,{{0,1}});G.Nodes[0].Position.Z=G.Nodes[1].Position.Z=100;SetBases(G,0,1);
@@ -504,6 +536,24 @@ bool FERPlayabilityPhysicsTest::RunTest(const FString&)
                 // Layout solids are real collision: they can miss cover, never invent it.
                 TestTrue(*(Case+TEXT(": layout sight is not stricter than collision")),Sight->Value(TEXT("visible_pairs"))<=LayoutVisible);
                 TestEqual(*(Case+TEXT(": no walking edge is left unconfirmed")),Report.Find(TEXT("CONNECTED_ZONES"))->Value(TEXT("edges_unconfirmed")),0.);
+                if(Seed==42 && (Team==2 || Team==4 || Team==8))
+                {
+                    const bool Boarded=T->Archetype==EERMapArchetype::CentralBuilding && Team==8;
+                    const auto* Connectivity=Report.Find(TEXT("CONNECTED_ZONES"));
+                    TestEqual(*(Case+TEXT(": supported routes join the main component")),Connectivity->Value(TEXT("components")),Boarded ? 3.:1.);
+                    TestEqual(*(Case+TEXT(": no isolated starts or landings")),Connectivity->Value(TEXT("isolated_nodes")),Boarded ? 4.:0.);
+                    if(Boarded)
+                    {
+                        TestTrue(TEXT("boarded lookouts present"),Plan.FeatureNames.Contains(TEXT("Ground.BoardedLookout")));
+                        TestEqual(TEXT("no shortcut through the landing glass"),Connectivity->Value(TEXT("edges_blocked")),0.);
+                        const auto Parts=ERPlayability::Components(Report.Graph);
+                        for(int32 I=0;I<Parts.Num();++I)if(Parts[I]!=Parts[0])
+                        {
+                            const FString& Source=Report.Graph.Nodes[I].Source;
+                            TestTrue(TEXT("only the two boarded lookout ladders remain apart"),Source.StartsWith(TEXT("ladder4.")) || Source.StartsWith(TEXT("ladder5.")));
+                        }
+                    }
+                }
                 if(T->Archetype==EERMapArchetype::FireTraining)
                 {
                     const auto Components=ERPlayability::Components(Report.Graph);TSet<int32> BaseComponents;

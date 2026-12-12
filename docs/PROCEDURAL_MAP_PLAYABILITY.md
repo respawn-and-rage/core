@@ -79,7 +79,9 @@ scoring applies; the rule does not make cover indestructible.
 | Wall, Twbb | `routes` | Spawn exits, courtyards, galleries and upper routes | `not_evaluated` in the open courts |
 | City, Little Town, Ramelle, Turnpike | `routes` | Screened starts, through-rooms, streets, stairs, ladders and roofs | `not_evaluated` because players can leave the recorded routes on open ground |
 
-Routes that cross are cut at the crossing. Loose ends and starts join nearby routes when a standing
+Routes that cross are cut at the crossing. Merging nearby nodes keeps the original
+turns in each edge polyline, including the corners of stair landings.
+Loose ends and starts join nearby routes when a standing
 pawn fits against known solids. Those joins are unconfirmed until swept, and a join may never cross
 a bounded base zone: bases are left through validated routes only. Stairs and ladders are not swept:
 each template's pawn probes prove them.
@@ -94,9 +96,19 @@ This extension does not create walks between elevated landings or underpasses. O
 and every join that only the extension allows must stay on it all the way.
 Duplicate recorded routes share the same search budget. Unknown mesh collision still needs the physical stage.
 
-Missing metadata reads `not_evaluated` with a reason, never `pass`. An `exact` graph that loses a
-zone fails; a `routes` graph only warns, because open ground may join what metadata cannot. Fire
-Training's isolated nodes are ladders onto cargo tops, dead ends far from any recorded route.
+Once both starts are connected in a `routes` graph, the physical stage can attach a
+detached group to the main component with a single `surface.link`. It checks floor
+support and sweeps a standing capsule along straight walks and short detours.
+Fire Training only allows a straight link between elevated ladder landings on the
+same level outside the base courts. Alleys and exact graphs skip this search.
+Long crossings use a straight test. The detour search is limited to nearby pairs.
+`CONNECTED_ZONES` records the number of confirmed surface links and whether the
+report exhausted its floor probe budget. `physical_links` records the elapsed time.
+Rechecking after damage discards previous surface links and tests the current collision.
+
+Missing metadata reads `not_evaluated` with a reason. An `exact` graph that loses a
+zone fails. A `routes` graph warns if a group remains detached. This can indicate a
+sealed entrance, a missing route or a walk beyond the search budget.
 
 ## Metrics
 

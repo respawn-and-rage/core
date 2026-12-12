@@ -61,8 +61,9 @@ Open central-hill layouts without a courtyard pool can have a compact roof pool 
 Lateral-hill layouts include 2–4 enterable secondary Brick, Concrete or Wood buildings, with seeded plain, parapet or entrance-canopy profiles. Each has
 an open doorway, destructible roof and a level terrain foundation. Fixed ladders on
 the side away from the villa reach the roofs, with clear gaps in any parapets.
-Timber buildings use timber ladders. The railing annex has mirrored roof ladders. Flank routes
-pass beside them. The shared 1–3 spawn-zone generator retains screened, paired
+Timber buildings use timber ladders. Both mirrored ladders on the railing annex face
+the same side. The level foundation extends an extra 1.2m on that side to keep
+the approach flat as the character moves onto the rungs. Flank routes pass beside them. The shared 1–3 spawn-zone generator retains screened, paired
 starts; every opposing start pair is occluded on the intact map.
 
 In 3v3 the match seed also chooses a flank approach. On some central-hill layouts the
@@ -79,7 +80,9 @@ orientations, Brick/Concrete/Wood materials and placement. Groups within one gen
 paired geometry, a level foundation, a clear rear approach and a checked hiding site.
 From 4v4 onward, additional groups are sampled on a 16m grid through the larger approaches, with
 a bounded area-based count. Their physical dimensions stay unchanged. Foundations keep separation,
-and placement reserves the spawn-to-villa and flank routes. Rejected sites can leave larger gaps;
+and placement reserves the spawn-to-villa and flank routes. On central slopes next to the
+entrance path, the level pad stays within the cover clearance so its bank does not
+steepen the approach. Rejected sites can leave larger gaps;
 route exposure and cover-access reports measure the result rather than assuming a uniform density.
 Some straight, L and U covers have mirrored rear firing steps: two 30cm treads and
 a 90cm landing with three 20cm rises, reaching a 60cm firing platform. Ground hiding
@@ -102,6 +105,8 @@ fixed fence crossed through elevated routes. `MapCrossing` can force the three r
 ## Verify
 
 Native: `EclipseRecoil.Maps.VillaGroundWindow` breaks all ground-floor panes and sweeps a crouched capsule against the exposed concrete frame.
+`EclipseRecoil.Maps.CentralAnnexAccess` walks and climbs from frontal and offset
+starts on both sides of the divider in generated 2v2 and 8v8 maps.
 `EclipseRecoil.Maps.CircularCentralBuilding`, `EclipseRecoil.Maps.TemplateMirror`,
 `EclipseRecoil.Destruction.CentralBuilding*` (rectangular studies).
 `preview-map-sizing.py --verify-seeds 512` exports measured plans.

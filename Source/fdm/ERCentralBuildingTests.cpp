@@ -3,6 +3,8 @@
 #include "Algo/Count.h"
 #include "Misc/AutomationTest.h"
 #include "Engine/World.h"
+#include "Engine/Engine.h"
+#include "Misc/ScopeExit.h"
 #include "Engine/StaticMesh.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "ERCharacter.h"
@@ -15,6 +17,75 @@
 #include "PCGDataAsset.h"
 #include "Materials/Material.h"
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCentralAnnexAccessTest,"EclipseRecoil.Maps.CentralAnnexAccess",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERCentralAnnexAccessTest::RunTest(const FString& Parameters)
+{
+    auto* T=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_CentralBuilding"));
+    if(!TestNotNull(TEXT("Central Building template"),T))return false;
+    UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
+    int32 Attempts=0,Reached=0;
+    for(int32 Team:{2,8})
+    {
+        for(int32 Seed:{42,49,56})
+        {
+            FERProceduralConfig Config;Config.TemplateAsset=T;Config.Seed=Seed;Config.ExpectedTeamSize=Team;
+            auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);
+            if(!World)return false;
+            GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+            ON_SCOPE_EXIT {World->DestroyWorld(false);GEngine->DestroyWorldContext(World);};
+            auto* Map=World->SpawnActor<AERProceduralMap>();Map->LayoutConfig=Config;Map->bCeilings=false;
+            if(!Map->Regenerate())return false;
+            TestTrue(TEXT("Railing annex present"),Map->GetLayout().FeatureNames.Contains(TEXT("RailingCrossingAnnex")));
+            int32 Ladders=0;
+            for(const auto& R:Map->GetLayout().Ladders)
+            {
+                if(FMath::Abs(FMath::Abs(R.Frame.GetLocation().Y)-180)>.1 || R.DeckHeight!=320)continue;
+                ++Ladders;
+                const auto Aim=-R.Frame.GetRotation().GetForwardVector();
+                const auto End=R.Frame.TransformPosition(FVector(-100,0,R.DeckHeight+95.5));
+                auto Climb=[&](int32 Distance,int32 Side)
+                {
+                    // The longest run-up can begin on the hillside beyond the pad.
+                    FVector Start=R.Frame.TransformPosition(FVector(Distance,Side,0));
+                    Start.Z=ERProcedural::CentralGroundHeight(Map->GetLayout(),FVector2D(Start));
+                    FHitResult Floor;
+                    if(!World->SweepSingleByChannel(Floor,Start+FVector(0,0,145),Start+FVector(0,0,85),
+                        FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(34,92.5)) || Floor.bStartPenetrating)
+                    {
+                        AddError(FString::Printf(TEXT("No standing room at %s (%s)"),*Start.ToString(),*GetNameSafe(Floor.GetComponent())));
+                        return false;
+                    }
+                    auto* Walker=World->SpawnActor<AERCharacter>(Floor.Location+FVector(0,0,2.1),Aim.Rotation());
+                    if(!Walker)return false;
+                    ON_SCOPE_EXIT {Walker->Destroy();};
+                    auto* Move=CastChecked<UERMovement>(Walker->GetCharacterMovement());
+                    Move->bRunPhysicsWithNoController=true;Move->SetMovementMode(MOVE_Walking);
+                    bool Climbing=false;
+                    for(int32 Tick=0;Tick<540;++Tick)
+                    {
+                        Move->MoveAutonomous(0,1.f/60,0,Aim*Move->GetMaxAcceleration());
+                        Climbing|=Move->IsOnLadder();
+                        if(Climbing && !Move->IsTraversing() && FVector::Dist(Walker->GetActorLocation(),End)<35)return true;
+                    }
+                    AddError(FString::Printf(TEXT("Climb from %s stopped at %s (engaged=%d)"),*Start.ToString(),*Walker->GetActorLocation().ToString(),Climbing ? 1:0));
+                    return false;
+                };
+                for(int32 D:{50,55,60,65,75,85,90,105,110,135,180,240})
+                for(int32 Side:{-45,-20,0,20,45})
+                {
+                    if(Side!=0 && D!=90)continue;
+                    ++Attempts;
+                    if(Climb(D,Side))++Reached;
+                    else AddError(FString::Printf(TEXT("Annex roof unreachable team=%d seed=%d ladder=%d distance=%d offset=%d"),Team,Seed,Ladders,D,Side));
+                }
+            }
+            TestEqual(TEXT("Both mirrored approaches exercised"),Ladders,2);
+            AddInfo(FString::Printf(TEXT("Annex team=%d seed=%d cumulative climbs=%d/%d"),Team,Seed,Reached,Attempts));
+        }
+    }
+    return Reached==Attempts;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCentralBuildingLayoutTest,"EclipseRecoil.Destruction.CentralBuildingLayout",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERCentralBuildingLayoutTest::RunTest(const FString& Parameters)
 {

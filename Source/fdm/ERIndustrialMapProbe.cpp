@@ -320,6 +320,9 @@ void AERIndustrialMapProbe::Tick(float Delta)
             const FVector Goal=WallAccess ? Path.Last()+Direction*700:Path.Last();
             if(!Walking)
             {
+                // Teleporting the pawn alone leaves the camera facing the previous
+                // flight. Approach each stair head-on, as on the spiral turns.
+                PC->SetControlRotation(Direction.Rotation());
                 C->TeleportTo(Path[0],Direction.Rotation());C->GetCharacterMovement()->StopMovementImmediately();
                 C->GetCharacterMovement()->SetMovementMode(MOVE_Walking);WalkStarted=Elapsed;WalkPeakZ=0;Walking=true;StairPoint=1;
             }
@@ -352,8 +355,9 @@ void AERIndustrialMapProbe::Tick(float Delta)
             if(Walking && Elapsed-WalkStarted>(Spiral ? 10:WallAccess ? 6:4))
             {
                 FHitResult StairHit;FCollisionQueryParams StairQuery(SCENE_QUERY_STAT(ERStairTimeout),false,C);
-                const FVector TestFrom=Spiral ? C->GetActorLocation():Path[0];
-                const FVector TestTo=Spiral && Path.IsValidIndex(StairPoint) ? Path[StairPoint]:Path[1];
+                // Diagnose the obstruction at the stalled pawn, even on a straight flight.
+                const FVector TestFrom=C->GetActorLocation();
+                const FVector TestTo=Spiral && Path.IsValidIndex(StairPoint) ? Path[StairPoint]:Goal;
                 const bool Blocked=GetWorld()->SweepSingleByChannel(StairHit,TestFrom,TestTo,FQuat::Identity,
                     ECC_Pawn,FCollisionShape::MakeCapsule(34,92.5),StairQuery);
                 UE_LOG(LogTemp,Warning,TEXT("ER_INDUSTRIAL_STAIR_TIMEOUT flight=%d position=%s goal=%s start=%s next=%s blocked=%d hit=%s component=%s"),

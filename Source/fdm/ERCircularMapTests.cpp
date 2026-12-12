@@ -470,9 +470,16 @@ bool FERTemplateMirrorTest::RunTest(const FString& Parameters)
         {
             C.Seed=Seed;FERProceduralLayout L;
             if(!TestTrue(*FString::Printf(TEXT("%s mirror seed=%d"),*Name,Seed),ERProcedural::Build(C,FERBlockRoomConfig(),L)))continue;
-            TestEqual(TEXT("reflection mode retained"),L.LayoutSymmetry,EERTemplateSymmetry::Mirror);
-            for(int32 I=0;I<L.AlphaSpawns.Num();++I)
-            {const auto A=L.AlphaSpawns[I].GetLocation();TestTrue(TEXT("teams reflect across Y=0"),L.OmegaSpawns[I].GetLocation().Equals({A.X,-A.Y,A.Z},.001));}
+            // Classic Alleys owns its paired districts even with an authored mirror override.
+            const bool Classic=T->Archetype==EERMapArchetype::MiddleEasternAlleys;
+            const FString Case=FString::Printf(TEXT("%s seed=%d"),*Name,Seed);
+            TestEqual(*(Case+TEXT(" pairing mode")),L.LayoutSymmetry,Classic ? EERTemplateSymmetry::HalfTurn:EERTemplateSymmetry::Mirror);
+            TestEqual(*(Case+TEXT(" paired team sizes")),L.OmegaSpawns.Num(),L.AlphaSpawns.Num());
+            for(int32 I=0;I<L.AlphaSpawns.Num() && I<L.OmegaSpawns.Num();++I)
+            {
+                const auto A=L.AlphaSpawns[I].GetLocation();
+                TestTrue(*(Case+TEXT(" paired starts")),L.OmegaSpawns[I].GetLocation().Equals({Classic ? -A.X:A.X,-A.Y,A.Z},.001));
+            }
         }
     }
     return true;
