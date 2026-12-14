@@ -27,6 +27,11 @@ server, and the HUD projects the same envelope.
 The server applies global firearm dispersion and recoil scales. The pistol has additional
 scales in its own settings category, both set to 0.5 in Standard.
 
+The Shotgun distributes its 12 pellets across three equal-area bands in a cone with a
+3.8° half-angle at standard spread scale. The server rotates each band and jitters each
+pellet within it for every shell. Worksheet inaccuracy shifts the cone axis, and the
+reticle includes both the cone and that axis uncertainty.
+
 ## Recoil
 
 `bUseWorksheetRecoil` with `HipRecoil` and `ScopedRecoil`:

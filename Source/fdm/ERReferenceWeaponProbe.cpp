@@ -384,7 +384,7 @@ void AERReferenceWeaponProbe::Tick(float DeltaTime)
     case 23:
         {
             auto* Gun=H->Weapon.Get();
-            Check(Gun->Data->Pellets==8 && Gun->Data->Damage==22 && Gun->Data->ArmorRatio==1.6f &&
+            Check(Gun->Data->Pellets==12 && FMath::IsNearlyEqual(Gun->Data->PelletSpreadDegrees,3.8f) && Gun->Data->Damage==20 && Gun->Data->ArmorRatio==1.6f &&
                 Gun->Data->RangeModifier==.7f && Gun->Data->bUseBodyHitZones,TEXT("xm1014_saved_data_matches_requested_profile"));
             Host->SetControlRotation((C->GetMesh()->GetSocketLocation(TEXT("spine_03"))-H->Camera->GetComponentLocation()).Rotation());
             Gun->StartFire();Gun->StopFire();
@@ -394,11 +394,11 @@ void AERReferenceWeaponProbe::Tick(float DeltaTime)
                 {
                     ++BodyHits;
                     const auto Zone=ERWeaponBallistics::ZoneForBone(Hit.BoneName);
-                    const float Damage=ERWeaponBallistics::AtRange(22*ERWeaponBallistics::ZoneMultiplier(Zone),.7f,FVector::Distance(Gun->LastShotTraceStart,Hit.ImpactPoint));
+                    const float Damage=ERWeaponBallistics::AtRange(20*ERWeaponBallistics::ZoneMultiplier(Zone),.7f,FVector::Distance(Gun->LastShotTraceStart,Hit.ImpactPoint));
                     Expected+=ERWeaponBallistics::AbsorbArmor(Damage,Zone==ERWeaponBallistics::EHitZone::Legs ? 2.f : 1.6f,Armor);
                     UE_LOG(LogTemp,Display,TEXT("ER_XM_PELLET bone=%s damage=%.3f"),*Hit.BoneName.ToString(),Damage);
                 }
-            Check(BodyHits>0 && Gun->LastShotTraceCount==8 && Gun->MagazineAmmo==6,TEXT("xm1014_real_eight_traces_one_shell"));
+            Check(BodyHits>0 && Gun->LastShotTraceCount==12 && Gun->MagazineAmmo==6,TEXT("xm1014_real_twelve_traces_one_shell"));
             Check(C->Health->bDead==(Expected>=100) && FMath::IsNearlyEqual(C->Health->Health,FMath::Max(0.f,100-Expected),.05f) &&
                 FMath::IsNearlyEqual(C->Health->Armor,Armor,.05f),TEXT("xm1014_real_armored_chest_matches_accepted_pellets"));
             // A world collider must stop the refined anatomical query too.

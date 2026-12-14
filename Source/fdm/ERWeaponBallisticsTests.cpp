@@ -50,16 +50,23 @@ bool FERWeaponBallisticsTest::RunTest(const FString&)
     TestEqual(TEXT("Leg pellet base"),20*ERWeaponBallistics::ZoneMultiplier(ERWeaponBallistics::EHitZone::Legs),15.f);
     TestTrue(TEXT("XM 12.7m retains 70 percent"),FMath::IsNearlyEqual(ERWeaponBallistics::AtRange(20,.7f,1270),14.f));
     FRandomStream Pattern(1701),Repeat(1701),Other(1702);
-    bool Identical=true,Changed=false,Bounded=true;
-    for(int32 I=0;I<6;++I)
+    FVector Rays[12],RepeatedRays[12],OtherRays[12];
+    ERWeaponBallistics::PelletDirections(FVector::ForwardVector,3.8f,Pattern,MakeArrayView(Rays));
+    ERWeaponBallistics::PelletDirections(FVector::ForwardVector,3.8f,Repeat,MakeArrayView(RepeatedRays));
+    ERWeaponBallistics::PelletDirections(FVector::ForwardVector,3.8f,Other,MakeArrayView(OtherRays));
+    bool Identical=true,Changed=false,InBand=true;
+    const double ConeTangent=FMath::Tan(FMath::DegreesToRadians(3.8));
+    for (int32 Index=0;Index<UE_ARRAY_COUNT(Rays);++Index)
     {
-        const FVector Ray=ERWeaponBallistics::PelletDirection(FVector::ForwardVector,I,6,3.2f,Pattern);
-        Identical &= Ray.Equals(ERWeaponBallistics::PelletDirection(FVector::ForwardVector,I,6,3.2f,Repeat));
-        Changed |= !Ray.Equals(ERWeaponBallistics::PelletDirection(FVector::ForwardVector,I,6,3.2f,Other));
-        const float Angle=FMath::RadiansToDegrees(FMath::Acos(Ray.X));
-        Bounded &= Angle>1.5f && Angle<3.2f;
+        const FVector& Ray=Rays[Index];
+        Identical &= Ray.Equals(RepeatedRays[Index]);
+        Changed |= !Ray.Equals(OtherRays[Index]);
+        const double RadiusSquared=(FMath::Square(Ray.Y)+FMath::Square(Ray.Z))/FMath::Square(Ray.X*ConeTangent);
+        const int32 Band=Index/4;
+        InBand &= RadiusSquared>=Band/3.0 && RadiusSquared<=(Band+1)/3.0;
     }
-    TestTrue(TEXT("Server pattern is reproducible, jittered and bounded with no centre pellet"),Identical && Changed && Bounded);
+    TestTrue(TEXT("Server pellet pattern is reproducible and jittered"),Identical && Changed);
+    TestTrue(TEXT("Four pellets land in each equal-area band of the cone"),InBand);
     return true;
 }
 #endif

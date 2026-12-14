@@ -35,16 +35,27 @@ inline float MeleeRearBonus(FName Bone, const FVector& VictimForward, const FVec
     const bool Eligible=ZoneForBone(Bone)==EHitZone::Head || Torso;
     return Eligible && FVector::DotProduct(VictimForward.GetSafeNormal2D(),ToAttacker.GetSafeNormal2D())<-.5f ? 20.f : 0.f;
 }
-inline FVector PelletDirection(const FVector& Aim,int32 Index,int32 Count,float Spread,FRandomStream& Random)
+inline void PelletDirections(const FVector& Aim,float Spread,FRandomStream& Random,TArrayView<FVector> Directions)
 {
-    // Six stable radial slots, plus a small independent disk jitter. No guaranteed centre pellet.
-    const float Angle=2*PI*Index/FMath::Max(1,Count);
-    const float Radius=(Index%2 ? .85f : .65f);
-    const float JitterAngle=Random.FRandRange(0,2*PI),JitterRadius=.12f*FMath::Sqrt(Random.FRand());
-    const float X=Radius*FMath::Cos(Angle)+JitterRadius*FMath::Cos(JitterAngle);
-    const float Y=Radius*FMath::Sin(Angle)+JitterRadius*FMath::Sin(JitterAngle);
-    const auto Basis=FRotationMatrix::MakeFromX(Aim);
-    return (Aim+FMath::Tan(FMath::DegreesToRadians(Spread))*(Basis.GetScaledAxis(EAxis::Y)*X+Basis.GetScaledAxis(EAxis::Z)*Y)).GetSafeNormal();
+    const int32 Count = Directions.Num();
+    const int32 BandCount = FMath::Min(3,Count);
+    const auto Basis = FRotationMatrix::MakeFromX(Aim);
+    const double Tangent = FMath::Tan(FMath::DegreesToRadians(Spread));
+    for (int32 Band = 0; Band < BandCount; ++Band)
+    {
+        const int32 First = Band * Count / BandCount;
+        const int32 End = (Band + 1) * Count / BandCount;
+        const double Phase = Random.FRand() * 2 * PI;
+        for (int32 Index = First; Index < End; ++Index)
+        {
+            // Give each pellet an equal share of the projected disk and jitter its azimuth.
+            const double Sector = (Index - First + Random.FRandRange(-.35f,.35f)) / (End - First);
+            const double Angle = Phase + Sector * 2 * PI;
+            const double Radius = Tangent * FMath::Sqrt((First + Random.FRand() * (End - First)) / Count);
+            Directions[Index] = (Aim + Radius * (Basis.GetScaledAxis(EAxis::Y) * FMath::Cos(Angle)
+                + Basis.GetScaledAxis(EAxis::Z) * FMath::Sin(Angle))).GetSafeNormal();
+        }
+    }
 }
 // Gameplay fragmentation envelope: full close damage and a smooth tail to zero.
 inline float GrenadeDamage(float Peak, float DistanceCm, float InnerCm, float OuterCm)

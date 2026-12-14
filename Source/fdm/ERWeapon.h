@@ -57,7 +57,7 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Pellets = 1;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ballistics") bool bUseBodyHitZones = false;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ballistics", meta=(ClampMin="0")) float HeadshotMultiplier = 4.f;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ballistics") float PelletSpreadDegrees = 3.2f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ballistics") float PelletSpreadDegrees = 3.8f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) EERPayload Payload = EERPayload::Bullet;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) float ExplosionRadius = 300;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) float ExplosionInnerRadius = 200;

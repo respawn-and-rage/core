@@ -261,7 +261,11 @@ float AERWeapon::GetSpreadDegrees() const
     const auto* Character = Cast<AERCharacter>(GetOwner());
     if (!Data || !Character) return 0;
     if(Tuned()->bUseWorksheetAccuracy)
+        {
+        if (Tuned()->Payload == EERPayload::Bullet && Tuned()->bUseBodyHitZones && Tuned()->Pellets > 1)
+            return Tuned()->PelletSpreadDegrees + ERWeaponAccuracy::Degrees(GetWorksheetInaccuracy());
         return ERWeaponAccuracy::Degrees(GetAccuracyMode().Spread+GetWorksheetInaccuracy());
+    }
     const float Speed = Character->GetVelocity().Size2D();
     const float Run=ERServer::Get(GetWorld(),"Move.Run")/.036f,SprintSpeed=ERServer::Get(GetWorld(),"Move.Sprint")/.036f;
     const float SpeedFraction = FMath::Clamp(Speed / Run, 0.f, 1.f);
@@ -522,9 +526,10 @@ void AERWeapon::TryFire()
     }
     LastShotAimDirection = (Target - IntendedMuzzle).GetSafeNormal();
     LastShotSpreadDegrees = GetSpreadDegrees();
+    const bool bPelletPattern = Tuned()->Payload == EERPayload::Bullet && Tuned()->bUseBodyHitZones && Tuned()->Pellets > 1;
     const float ShotInaccuracy=Tuned()->bUseWorksheetAccuracy ? GetWorksheetInaccuracy() : 0.f;
     LastShotDirection = Tuned()->bUseWorksheetAccuracy ?
-        ERWeaponAccuracy::Sample(LastShotAimDirection,GetAccuracyMode().Spread,ShotInaccuracy,ShotRandom) :
+        ERWeaponAccuracy::Sample(LastShotAimDirection,bPelletPattern ? 0.f : GetAccuracyMode().Spread,ShotInaccuracy,ShotRandom) :
         ShotRandom.VRandCone(LastShotAimDirection, FMath::DegreesToRadians(LastShotSpreadDegrees));
     FHitResult MuzzleHit;
     const bool bBlocked = !bScopeAxis && GetWorld()->SweepSingleByChannel(MuzzleHit, Eye, IntendedMuzzle, FQuat::Identity, ECC_GameTraceChannel1, FCollisionShape::MakeSphere(3), Params);
@@ -577,6 +582,10 @@ void AERWeapon::TryFire()
     else if (Tuned()->Payload == EERPayload::Bullet)
     {
         const int32 PelletCount = FMath::Clamp(Tuned()->Pellets, 1, 16);
+        FVector PatternDirections[16];
+        if (bPelletPattern)
+            ERWeaponBallistics::PelletDirections(LastShotDirection,Tuned()->PelletSpreadDegrees,ShotRandom,
+                MakeArrayView(PatternDirections,PelletCount));
         FVector FeedbackEnd = IntendedMuzzle;
         TArray<FVector_NetQuantize> PelletEnds;
         PelletEnds.Reserve(PelletCount);
@@ -587,10 +596,11 @@ void AERWeapon::TryFire()
         const bool PelletBlocked=bBlocked && !ContactPawn;
         for (int32 Pellet = 0; Pellet < PelletCount; ++Pellet)
         {
-            const FVector Direction = Tuned()->bUseWorksheetAccuracy ? (Pellet==0 ? LastShotDirection :
-                ERWeaponAccuracy::Sample(LastShotAimDirection,GetAccuracyMode().Spread,ShotInaccuracy,ShotRandom)) : Tuned()->bUseBodyHitZones && PelletCount > 1 ?
-                ERWeaponBallistics::PelletDirection(LastShotDirection,Pellet,PelletCount,Tuned()->PelletSpreadDegrees,ShotRandom) :
-                (Pellet == 0 ? LastShotDirection : ShotRandom.VRandCone(LastShotAimDirection, FMath::DegreesToRadians(LastShotSpreadDegrees)));
+            FVector Direction = bPelletPattern ? PatternDirections[Pellet] : LastShotDirection;
+            if (!bPelletPattern && Pellet > 0)
+                Direction = Tuned()->bUseWorksheetAccuracy
+                    ? ERWeaponAccuracy::Sample(LastShotAimDirection,GetAccuracyMode().Spread,ShotInaccuracy,ShotRandom)
+                    : ShotRandom.VRandCone(LastShotAimDirection,FMath::DegreesToRadians(LastShotSpreadDegrees));
             FHitResult Hit = MuzzleHit;
             const FVector TraceEnd = PelletStart + Direction * FMath::Max(1.f, Tuned()->HitscanRange);
             const bool bHit = PelletBlocked || (Tuned()->bUseBodyHitZones ? ERShotTrace::Pellet(GetWorld(),Hit,PelletStart,TraceEnd,Params,ShotTime,Context) :

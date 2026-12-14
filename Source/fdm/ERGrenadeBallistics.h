@@ -5,8 +5,8 @@ namespace ERGrenadeBallistics
 {
 inline FVector Throw(FRotator Aim,float Speed,float Range,FVector Movement,bool bOverhead=true)
 {
-    // Keep the original overarm arc and horizontal range tuning at level aim.
-    const float EffectiveSpeed=Speed*(bOverhead?1.f:.5f);
+    // Standard hand grenades use 11 m/s overarm and 6 m/s underhand before trajectory modifiers.
+    const float EffectiveSpeed=Speed*(bOverhead ? 11.f/12.f : .5f);
     FVector Velocity=(Aim.Vector()+FVector(0,0,.35f)).GetSafeNormal()*EffectiveSpeed;
     const float HorizontalRange=FMath::Clamp(Range,1.f,2.f);
     Velocity.X*=HorizontalRange;Velocity.Y*=HorizontalRange;
