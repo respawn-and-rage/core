@@ -9,11 +9,60 @@
 #if WITH_EDITOR
 #include "EdGraph/EdGraphNode.h"
 #endif
+#include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWave.h"
 #include "Sound/SoundNodeModulator.h"
 #include "Sound/SoundNodeRandom.h"
 #include "Sound/SoundNodeSwitch.h"
 #include "Sound/SoundNodeWavePlayer.h"
+
+float ERAudio::FlybyGain(const FVector& Ear, const FVector& Start, TConstArrayView<FVector_NetQuantize> Ends, FVector& Pass)
+{
+    constexpr double Radius = 150.;
+    double Best = Radius;
+    for (const auto& End : Ends)
+    {
+        const FVector Path = End - Start;
+        const double Length = Path.Size();
+        if (Length <= 50.) continue;
+        const FVector Direction = Path / Length;
+        const double Along = FVector::DotProduct(Ear - Start, Direction);
+        // Require travel past the listener. A nearby muzzle or a stopped shot is not a pass.
+        if (Along <= 20. || Along >= Length - 30.) continue;
+        const FVector Point = Start + Direction * Along;
+        const double Distance = FVector::Dist(Point, Ear);
+        if (Distance < Best)
+        {
+            Pass = Point;
+            Best = Distance;
+        }
+    }
+    return float(1. - FMath::SmoothStep(25., Radius, Best));
+}
+
+void ERAudio::PlayFlyby(AActor* Listener, USoundBase* Sample, const FVector& Pass, float Gain)
+{
+    UWorld* World = Listener->GetWorld();
+    if (!Sample || !World || !World->bAllowAudioPlayback || !World->GetAudioDeviceRaw()) return;
+
+    auto* Voice = NewObject<UAudioComponent>(Listener);
+    Voice->SetAutoActivate(false);
+    Voice->bAutoDestroy = true;
+    Voice->bStopWhenOwnerDestroyed = true;
+    Voice->SetSound(Sample);
+    FSoundAttenuationSettings Spatial;
+    Spatial.bAttenuate = false; // Distance gain is already computed at closest approach.
+    Spatial.bSpatialize = true;
+    Voice->AdjustAttenuation(Spatial);
+    Voice->SetVolumeMultiplier(.8f * Gain);
+    Voice->RegisterComponentWithWorld(World);
+    Voice->SetWorldLocation(Pass);
+    Voice->Play();
+#if !UE_BUILD_SHIPPING
+    if (FParse::Param(FCommandLine::Get(), TEXT("ERAudioAudit")))
+        UE_LOG(LogTemp, Display, TEXT("ER_FLYBY gain=%.3f started=%d sample=%s"), Gain, Voice->IsPlaying(), *Sample->GetName());
+#endif
+}
 
 int32 FERAudioShuffle::Choose(int32 Count)
 {

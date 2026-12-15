@@ -116,5 +116,5 @@ exec(compile((project/'scripts/setup_marksman_audio.py').read_text(), 'setup_mar
 # Keep the approved empty-magazine click on all current firearms.
 exec(compile((project/'scripts/setup_empty_trigger_audio.py').read_text(), 'setup_empty_trigger_audio.py', 'exec'))
 
-# Preserve the user-approved Shotgun replacement.
-exec(compile((project/'scripts/setup_shotgun_audio.py').read_text(), 'setup_shotgun_audio.py', 'exec'))
+# Reapply mixed shots and the seven reload tracks after the base palettes.
+exec(compile((project/'scripts/setup_weapon_sfx.py').read_text(), 'setup_weapon_sfx.py', 'exec'), {})

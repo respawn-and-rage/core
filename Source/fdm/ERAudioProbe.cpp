@@ -97,6 +97,13 @@ void AERAudioProbe::Tick(float DeltaTime)
     if(Phase==1)
     {
         if(AckedToken!=SelectionToken)return;
+        // Send the opening pistol rounds past the other listener on both peers.
+        if (Gun == 1 && (Shot == 0 || Shot == 3))
+        {
+            const FRotator Aim = Shot == 0 ? FRotator(2, Side == 0 ? 12 : 168, 0) : FRotator(65, 0, 0);
+            C->Controller->SetControlRotation(Aim);
+            Cast<APlayerController>(C->Controller)->ClientSetRotation(Aim);
+        }
         W->MagazineAmmo=FMath::Max(W->MagazineAmmo,2);
         const auto Count=W->AuthorizedShotCount,Feedback=C->ShotFeedbackCount;
         C->ServerStartFire();C->ServerStopFire();
@@ -106,7 +113,17 @@ void AERAudioProbe::Tick(float DeltaTime)
         if(++Shot==20)Phase=2;
         Deadline=Now+W->Data->ShotInterval+.025;return;
     }
-    if(Phase==2)
+    if (Phase == 2)
+    {
+        W->MagazineAmmo = 0;
+        W->ReserveAmmo = W->Tuned()->MagazineSize;
+        C->ServerReload();
+        Check(W->bReloading && W->Data->ReloadSound != nullptr, TEXT("reload_with_audio"));
+        Phase = 6;
+        Deadline = Now + W->Tuned()->ReloadDuration + .2;
+        return;
+    }
+    if (Phase == 6)
     {
         const auto Count=W->AuthorizedShotCount,Feedback=C->ShotFeedbackCount;
         const auto EmptyBefore=W->AuthorizedEmptyTriggerCount;

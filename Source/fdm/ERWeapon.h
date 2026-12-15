@@ -53,6 +53,7 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Presentation") float SoundPitch = 1;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Presentation|Audio") TObjectPtr<class UEROneShotAudio> ShotAudio;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Presentation|Audio") TObjectPtr<class USoundBase> EmptyTriggerSound;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Presentation|Audio") TObjectPtr<class USoundBase> ReloadSound;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bAutomatic = true;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Pellets = 1;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Ballistics") bool bUseBodyHitZones = false;

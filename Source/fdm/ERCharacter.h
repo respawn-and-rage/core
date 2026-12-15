@@ -279,6 +279,7 @@ private:
     bool bProtectionVisualsApplied = false;
     bool bProtectionMaterialsDirty = true;
     UPROPERTY() TObjectPtr<class UERWeaponData> AppliedWeaponData;
+    TWeakObjectPtr<UAudioComponent> ReloadVoice;
     bool bAppliedReloading = false;
     FVector FirstPersonBodyBaseLocation = FVector::ZeroVector;
     FRotator FirstPersonBodyBaseRotation = FRotator::ZeroRotator;
@@ -315,6 +316,9 @@ private:
     double LocalGrenadeCookDeadline = 0;
     float StepPhase = 0;
     FVector StepOffset = FVector::ZeroVector;
+    UPROPERTY() TArray<TObjectPtr<USoundBase>> FlybySounds;
+    FERAudioShuffle FlybyShuffle;
+    double NextFlybyTime = 0;
     TMap<const UEROneShotAudio*, FERAudioShuffle> ShotShuffles;
     float CameraKick = 0;
     double MuzzleFlashUntil = 0;

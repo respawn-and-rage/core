@@ -320,7 +320,7 @@ empty-gun-failure-to-fire-trigger-pull.wav by CosmicEmbers -- https://freesound.
 https://creativecommons.org/licenses/by/3.0/
 Used for empty-magazine trigger feedback. Original audio unchanged.
 
-Shotgun audio
-Shotgun Fire by hyperix6 -- https://freesound.org/s/660299/ -- License: Creative Commons 0
-https://creativecommons.org/publicdomain/zero/1.0/
-Used for Shotgun. Modified: stereo float32 to mono PCM16; full recording retained.
+Weapon sound effects
+Free Weapon Sound Effects by yann — GameDev Market Pro Licence
+https://www.gamedevmarket.net/asset/free-weapon-sound-effects
+Mixed for pistol, shotgun and assault rifle shots and reloads, plus SMG, marksman rifle, sniper rifle and grenade launcher reloads.

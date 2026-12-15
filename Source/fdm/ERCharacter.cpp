@@ -45,7 +45,10 @@
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundWave.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/SkeletalMeshSocket.h"
 #if WITH_EDITOR
@@ -323,6 +326,10 @@ AERCharacter::AERCharacter(const FObjectInitializer& ObjectInitializer)
 {
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> GrayBase(TEXT("/Engine/EngineDebugMaterials/LevelColorationLitMaterial.LevelColorationLitMaterial"));
     ProtectionBaseMaterial = GrayBase.Object;
+    static ConstructorHelpers::FObjectFinder<USoundWave> PassOne(TEXT("/Game/EclipseRecoil/Audio/Flyby/S_ER_Flyby_1"));
+    static ConstructorHelpers::FObjectFinder<USoundWave> PassTwo(TEXT("/Game/EclipseRecoil/Audio/Flyby/S_ER_Flyby_2"));
+    if (PassOne.Object) FlybySounds.Add(PassOne.Object);
+    if (PassTwo.Object) FlybySounds.Add(PassTwo.Object);
     bReplicates = true;
     PrimaryActorTick.bCanEverTick = true;
     GetCapsuleComponent()->InitCapsuleSize(34, 92.5f);
@@ -1737,6 +1744,11 @@ void AERCharacter::UpdateWeaponLight(bool bStowed)
 void AERCharacter::UpdateWeaponPresentation()
 {
     auto* Data = Weapon ? Weapon->Data.Get() : nullptr;
+    if (ReloadVoice.IsValid() && (!Data || Data != AppliedWeaponData || !Weapon->bReloading || Health->bDead))
+    {
+        ReloadVoice->FadeOut(.025f, 0.f);
+        ReloadVoice.Reset();
+    }
     if (!Data || !Data->Mesh)
     {
         // Keep the hidden meshes attached: their muzzle sockets still anchor
@@ -1774,6 +1786,34 @@ void AERCharacter::UpdateWeaponPresentation()
         if (bAppliedReloading != Weapon->bReloading)
         {
             bAppliedReloading = Weapon->bReloading;
+            if (bAppliedReloading && Data->ReloadSound && !Health->bDead && GetNetMode() != NM_DedicatedServer &&
+                GetWorld()->bAllowAudioPlayback && GetWorld()->GetAudioDeviceRaw())
+            {
+                const bool Local = IsLocallyControlled() && Controller && Controller->IsPlayerController();
+                auto* Voice = NewObject<UAudioComponent>(this);
+                Voice->SetAutoActivate(false);
+                Voice->bAutoDestroy = true;
+                Voice->bStopWhenOwnerDestroyed = true;
+                Voice->SetSound(Data->ReloadSound);
+                Voice->bAllowSpatialization = !Local;
+                Voice->SetVolumeMultiplier(Local ? .32f : .22f);
+                if (!Local)
+                {
+                    Voice->SetupAttachment(GetRootComponent());
+                    FSoundAttenuationSettings Spatial;
+                    Spatial.AttenuationShapeExtents = FVector(100, 0, 0);
+                    Spatial.FalloffDistance = 1100.f;
+                    Voice->AdjustAttenuation(Spatial);
+                }
+                Voice->RegisterComponentWithWorld(GetWorld());
+                Voice->Play();
+                ReloadVoice = Voice;
+#if !UE_BUILD_SHIPPING
+                if (FParse::Param(FCommandLine::Get(), TEXT("ERAudioAudit")))
+                    UE_LOG(LogTemp, Display, TEXT("ER_RELOAD_AUDIO sample=%s local=%d started=%d"),
+                        *Data->ReloadSound->GetName(), Local, Voice->IsPlaying());
+#endif
+            }
             for (auto* Component : {FirstPersonRifle.Get(), WorldRifle.Get()})
             {
                 UAnimSequence* Clip = bAppliedReloading ? Data->WeaponReloadAnimation.Get() : Data->WeaponIdleAnimation.Get();
@@ -1849,6 +1889,31 @@ void AERCharacter::MulticastConfirmedShot_Implementation(FVector_NetQuantize Sta
         for(TActorIterator<AERSmokeCloud> It(GetWorld());It;++It)It->AddShot(Start,End);
     if(GetNetMode()==NM_DedicatedServer || Health->bDead || !bNetworkReady || IsWeaponStowed() || Cast<UERMovement>(GetCharacterMovement())->bHighClimb)return;
     const bool bFirstPerson=IsLocallyControlled() && Controller && Controller->IsPlayerController();
+    if (!bFirstPerson && Data && Data->Payload == EERPayload::Bullet && !PelletEnds.IsEmpty())
+    {
+        auto* PC = UGameplayStatics::GetPlayerController(this, 0);
+        auto* Listener = PC ? Cast<AERCharacter>(PC->GetPawn()) : nullptr;
+        const double Now = GetWorld()->GetTimeSeconds();
+        if (Listener && Listener != this && !Listener->Health->bDead && PC->GetViewTarget() == Listener &&
+            PC->PlayerCameraManager && Now >= Listener->NextFlybyTime)
+        {
+            FVector Pass;
+            const float Gain = ERAudio::FlybyGain(PC->PlayerCameraManager->GetCameraLocation(), Start, PelletEnds, Pass);
+            if (Gain > 0.f && !Listener->FlybySounds.IsEmpty())
+            {
+                // A pause starts a new random pair. Rapid passes never repeat a take.
+                auto& Bag = Listener->FlybyShuffle;
+                if (Now > Listener->NextFlybyTime + .5)
+                {
+                    Bag.Remaining.Reset();
+                    Bag.Last = INDEX_NONE;
+                }
+                const int32 Take = Bag.Choose(Listener->FlybySounds.Num());
+                Listener->NextFlybyTime = Now + .09;
+                ERAudio::PlayFlyby(Listener, Listener->FlybySounds[Take], Pass, Gain);
+            }
+        }
+    }
     if(bTracer && Data && Data->Payload==EERPayload::Bullet)
     {
         const uint32 ShotKey = FERShotPresentationWindow::Key(Sequence, Ordinal);

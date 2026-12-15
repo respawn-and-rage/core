@@ -5,6 +5,7 @@
 #include "ERSmokeCloud.h"
 #include "ERWeapon.h"
 #include "Sound/SoundCue.h"
+#include "Sound/SoundWave.h"
 #include "Sound/SoundNodeModulator.h"
 #include "Sound/SoundNodeSwitch.h"
 #include "Sound/SoundNodeRandom.h"
@@ -18,6 +19,38 @@
 #include "Components/AudioComponent.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERFlybyTest,"EclipseRecoil.Audio.Flyby",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERFlybyTest::RunTest(const FString&)
+{
+    for (int32 Take : {1, 2})
+    {
+        const FString Path = FString::Printf(TEXT("/Game/EclipseRecoil/Audio/Flyby/S_ER_Flyby_%d.S_ER_Flyby_%d"), Take, Take);
+        const auto* Wave = LoadObject<USoundWave>(nullptr, *Path);
+        if (TestNotNull(*Path, Wave))
+        {
+            TestTrue(TEXT("Mono pass"), Wave->NumChannels == 1);
+            TestTrue(TEXT("Single trimmed pass"), !Wave->bLooping && FMath::IsNearlyEqual(Wave->GetDuration(), .36f, .001f));
+        }
+    }
+    FVector Pass;
+    const FVector Start(-500, 0, 0);
+    TArray<FVector_NetQuantize> Ends;
+    const auto Gain = [&](double Y) { return ERAudio::FlybyGain(FVector(0, Y, 0), Start, Ends, Pass); };
+    TestEqual(TEXT("No bullet paths"), Gain(0), 0.f);
+    Ends.Add(FVector_NetQuantize(Start));
+    Ends.Add(FVector_NetQuantize(FVector(-10, 0, 0)));
+    Ends.Add(FVector_NetQuantize(FVector(15, 0, 0)));
+    TestEqual(TEXT("Blocked or ending at listener"), Gain(30), 0.f);
+    Ends.Add(FVector_NetQuantize(FVector(500, 0, 0)));
+    TestEqual(TEXT("Outside radius"), Gain(151), 0.f);
+    const float Far = Gain(100);
+    TestTrue(TEXT("Closer pass is louder"), Far > 0.f && Gain(40) > Far);
+    Ends.Add(FVector_NetQuantize(FVector(500, 100, 0)));
+    TestTrue(TEXT("Closest pellet wins"), Gain(70) > .98f);
+    TestTrue(TEXT("Spatial source on closest path"), Pass.Y > 49 && Pass.Y < 51);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERAudioShuffleTest,"EclipseRecoil.Audio.NoRepeat",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERAudioShuffleTest::RunTest(const FString&)
 {
@@ -66,6 +99,15 @@ bool FERAudioAssetsTest::RunTest(const FString&)
         auto* Audio=Data->ShotAudio.Get();if(!TestNotNull(Key,Audio))continue;
         TestFalse(TEXT("Separate palette per weapon"),Distinct.Contains(Audio));Distinct.Add(Audio);
         TestTrue(TEXT("Actual variants"),Audio->Variants.Num()>0);
+        const FString Slot(Key);
+        const bool Mixed = Slot == TEXT("Pistol") || Slot == TEXT("Shotgun") || Slot == TEXT("Assault");
+        if (Mixed) TestEqual(TEXT("Three mixed shots"), Audio->Variants.Num(), 3);
+        if (TestNotNull(TEXT("Reload track"), Data->ReloadSound.Get()))
+        {
+            TestEqual(TEXT("Slot-specific reload mix"), Data->ReloadSound->GetName(), FString(TEXT("S_ER_Reload_")) + Slot);
+            TestTrue(TEXT("Reload matches animation duration"),
+                FMath::IsNearlyEqual(Data->ReloadSound->GetDuration(), Data->ReloadDuration, .002f));
+        }
         auto* Cue=Audio->Cue.Get();if(!TestNotNull(TEXT("Saved SoundCue"),Cue))continue;
         auto* Mod=Cast<USoundNodeModulator>(Cue->FirstNode);
         if(!TestNotNull(TEXT("Small modulator"),Mod))continue;

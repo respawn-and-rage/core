@@ -21,7 +21,7 @@ if not (a.network or a.render):
     text=log.read_text(errors='replace')
     for line in text.splitlines():
         if 'Test Completed.' in line or 'LogAutomationController: Error:' in line:print(line)
-    raise SystemExit(0 if run.returncode==0 and all('Result={Success} Name={'+name+'}' in text for name in ['NoRepeat','Cadence','SavedAssets','SurfaceQueries','NoDeviceCleanup']) else 1)
+    raise SystemExit(0 if run.returncode==0 and all('Result={Success} Name={'+name+'}' in text for name in ['Flyby','NoRepeat','Cadence','SavedAssets','SurfaceQueries','NoDeviceCleanup']) else 1)
 processes=[];handles=[];tag='audio-network'+('-render' if a.render else '')
 try:
     flags=['-game','-ERAudioAudit','-ERShotAudit','-ExecCmds=t.MaxFPS 60']
@@ -43,7 +43,7 @@ try:
         last={};counts={};distinct={};valid=True
         for pawn,local,palette,variant,event,pellets in re.findall(r'ER_SHOT_AUDIO pawn=(\S+) local=(\d) palette=(\S+) variant=(-?\d+) event=(\d+) pellets=(\d+)',txt):
             index=int(variant);key=(pawn,palette);last_index=last.get(key)
-            valid &= index>=0 and (palette in ('DA_ER_Shot_Milkor','DA_ER_Shot_Sniper','DA_ER_Shot_Carbine','DA_ER_Shot_Shotgun') or last_index!=index)
+            valid &= index>=0 and (palette in ('DA_ER_Shot_Milkor','DA_ER_Shot_Sniper','DA_ER_Shot_Carbine') or last_index!=index)
             last[key]=index;counts[(palette,local)]=counts.get((palette,local),0)+1;distinct.setdefault(palette,set()).add(index)
         checks[peer+'_no_adjacent_repeat']=valid and bool(counts)
         pellet_counts=[int(n) for n in re.findall(r'ER_PELLET_TRACERS pawn=\S+ weapon=DA_Shotgun count=(\d+)',txt)]
@@ -54,8 +54,14 @@ try:
         for gun in ['Pistol','SMG','Shotgun','Assault','Carbine','Sniper','Milkor']:
             palette='DA_ER_Shot_'+gun
             for perspective in ['0','1']:checks[f'{peer}_{gun}_perspective_{perspective}']=counts.get((palette,perspective),0)>=20
-            checks[f'{peer}_{gun}_variety']=len(distinct.get(palette,set()))>=3 if gun not in ('Milkor','Sniper','Carbine','Shotgun') else len(distinct.get(palette,set()))>=1
+            checks[f'{peer}_{gun}_variety']=len(distinct.get(palette,set()))>=3 if gun not in ('Milkor','Sniper','Carbine') else len(distinct.get(palette,set()))>=1
         if a.render:
+            passes=re.findall(r'ER_FLYBY gain=\S+ started=1 sample=S_ER_Flyby_(\d+)',txt)
+            checks[peer+'_near_miss']=passes in (['1','2','1'],['2','1','2'])
+            for slot in ('Pistol','SMG','Shotgun','Assault','Carbine','Sniper','Launcher'):
+                for local in (0,1):
+                    event=f'ER_RELOAD_AUDIO sample=S_ER_Reload_{slot} local={local} started=1'
+                    checks[f'{peer}_{slot}_reload_{local}']=txt.count(event)==1
             voices=re.findall(r'ER_AUDIO_VOICE palette=(DA_ER_Shot_\S+) sample=\S+ local=\d started=(\d)',txt)
             events=re.findall(r'ER_SHOT_AUDIO pawn=',txt)
             autostarts=re.findall(r'ER_AUDIO_VOICE palette=DA_ER_Shot_[^\n]*autostart=(\d)',txt)

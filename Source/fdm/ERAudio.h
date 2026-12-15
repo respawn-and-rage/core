@@ -50,6 +50,8 @@ struct FDM_API FERAudioShuffle
 class FDM_API ERAudio
 {
 public:
+    static float FlybyGain(const FVector& Ear, const FVector& Start, TConstArrayView<FVector_NetQuantize> Ends, FVector& Pass);
+    static void PlayFlyby(AActor* Listener, class USoundBase* Sample, const FVector& Pass, float Gain);
     static int32 Play(AActor* Owner, const UEROneShotAudio* Palette, FERAudioShuffle& Shuffle,
         const FVector& Position, bool Local, float Volume, class USoundAttenuation* Attenuation);
 };
