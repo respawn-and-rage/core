@@ -220,35 +220,6 @@ void AddRoadFoundation(FERProceduralLayout& Layout,const FVector& A,const FVecto
         {Run.Size2D(),Width},EERBlockMaterial::Stone,FVector2D(Run).GetSafeNormal());
 }
 
-void ConfigureDistrictFracture(FERProceduralLayout& L,const FERCellSettings& Cells,int32 DeckCount)
-{
-    for(int32 Index=0;Index<L.Panels.Num();++Index)
-    {
-        auto& Panel=L.Panels[Index];
-        if(Panel.bIndestructible)continue;
-        Panel.bIrregularFracture=true;
-        if(Index<DeckCount || Panel.bVerticalFractureEdges)
-        {
-            // Two layers across the slab, about one litre per cell.
-            Panel.bVerticalFractureEdges=true;
-            const double Layer=Panel.Size.Z/2.;
-            const double Pitch=FMath::Sqrt(1000./Layer);
-            Panel.Cell={FERCellWorld::FitCell(Panel.Size.X,Pitch),FERCellWorld::FitCell(Panel.Size.Y,Pitch),Layer};
-            Panel.Strength=static_cast<float>(Layer/Cells.CellSize);
-        }
-        else
-        {
-            // Fit wall cells to 10 cm and retain the original thin board depth.
-            // Scale masonry resistance with depth through the wall.
-            for(int32 Axis=0;Axis<3;++Axis)
-                if(Panel.Cell[Axis]<Panel.Size[Axis])
-                    Panel.Cell[Axis]=FERCellWorld::FitCell(Panel.Size[Axis],10.);
-            if(Panel.Material==EERBlockMaterial::Brick)
-                Panel.Strength=static_cast<float>(Panel.Cell.Y/Cells.CellSize);
-        }
-    }
-}
-
 void AddDistrictGate(FERProceduralLayout& Layout,FVector2D Center,FVector2D Forward,double GateTop,
     const FERCellSettings& Cells,double GapHalf=14.)
 {
@@ -844,11 +815,13 @@ struct FPlan
             PlazaCover=Court+FVector2D(-3,-3);
             ShortBend={5.,-Landing+R.Pick(4)};
             Ramps.Append({LongStart,-LongStart});
+            // Long leaves directly from the outer exit. Mid turns off the market exit.
+            Bases[0].X=Bases[1].X=7.;
             Lot(Bases[0],{8,7},Low);
-            Road(Bases[0],{0,0},Low,3.5);
+            Road({0,Far-3.},{0,0},Low,3.5);
             // Long doors open into a covered room before the street turns.
             const FVector2D Approach(Passage-7.,Turn),Corner(LongX,Turn);
-            Road({0,Far-3.},Approach);
+            Road({7,Far-3.},Approach);
             Road(Approach,Corner,Low,3.5);
             Lot(Vestibule,{5,4},Low|Tunnel);
             Lot(Corner,{5,6},Low);
@@ -1133,7 +1106,7 @@ struct FGrid
             Open[Key/4]&=~(Key%4);
             Todo.Add(Key);
         };
-        Visit(Index(0,P.SpawnY)*4+Low);
+        Visit(Index(int32(P.Bases[0].X),P.SpawnY)*4+Low);
         while(!Todo.IsEmpty())
         {
             const int32 Key=Todo.Pop(EAllowShrinking::No);
@@ -1471,7 +1444,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         Stone({Sign*(Edge-10),0},{20,2*Edge},FoundationBase,1150);
         Stone({0,Sign*(Edge-10)},{2*Edge,20},FoundationBase,1150);
     }
-    const int32 DeckCount=L.Panels.Num();
+    for(auto& Deck:L.Panels)Deck.bVerticalFractureEdges=true;
     for(const auto& A:Plan.Ramps)
     {
         const double S=A.X>0 ? 1.:-1.;
@@ -1570,7 +1543,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         L.SpawnExitRoutes.Add(Zone.ExitRoute);
         L.RoomAccessRoutes.Add(Zone.ExitRoute);
         for(const double X:{-680.,680.})
-            Panel(FVector2D(BaseX+X,Y-400)*S,{110,110},0,190,EERBlockMaterial::Wood,true);
+            Panel(FVector2D(BaseX+X,Y+(Plan.Asymmetric ? -400.:520.))*S,{110,110},0,190,EERBlockMaterial::Wood,true);
         for(int32 I=0;I<Plan.Halls.Num();I+=2)
             Panel(Plan.Halls[I+Side]*100.+FVector2D(325,410)*S,{110,110},0,130,EERBlockMaterial::Wood,true);
         // Keep the central strip clear. Place paired cover inside the
@@ -1587,6 +1560,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
             AddDistrictGate(L,{1550.*S,0},{S,0},BrickBottom,Cells);
             continue;
         }
+        Panel(FVector2D(390,Y-545)*S,{420,45},0,275,EERBlockMaterial::Brick,true);
         AddDistrictGate(L,{0,950.*S},{0,-S},BrickBottom,Cells,66.);
         for(double X=600.;X<=Plan.Halls[0].X*100.-500.;X+=620.)
             TunnelArch(L,{X*S,0},BrickBottom);
@@ -1611,12 +1585,9 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         const FVector Market(Hall.X,(Plan.LongEnd.Y-4.)*100.*S,100);
         const FVector Elbow(Hall.X-500.*S,-1200.*S,100);
         const FVector LongEntry=L.DistrictRoutes[Side*3][0];
-        const double ApproachX=FMath::Min(400.,LongEntry.X*S*300./(Y-300.-LongEntry.Y*S));
-        L.CrossingRoutes.Add({FVector(530.*S,(Y-150.)*S,100),FVector(350.*S,(Y-300.)*S,100),
-            FVector(ApproachX*S,(Y-600.)*S,100),LongEntry});
+        L.CrossingRoutes.Add({FVector((BaseX+530)*S,(Y-150.)*S,100),FVector(BaseX*S,(Y-300.)*S,100),LongEntry});
         L.CrossingRoutes.Add({FVector(Corner,100),FVector(Plan.PitMouth*(100.*S),100)});
-        L.CrossingRoutes.Add({FVector(530.*S,(150.-Y)*S,100),FVector(350.*S,(300.-Y)*S,100),
-            FVector(350.*S,(600.-Y)*S,100),Market,Elbow,L.StairRoutes[Side][0]});
+        L.CrossingRoutes.Add({FVector((530.-BaseX)*S,(150.-Y)*S,100),FVector(0,(400.-Y)*S,100),Market,Elbow,L.StairRoutes[Side][0]});
         if(Team>=6)
         {
             const FVector2D Back=Plan.Halls[Side+2]*100.;
@@ -1691,7 +1662,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         Point(Start.X+530,Y-150);Point(Start.X,Y-150);
         if(!Plan.Asymmetric)
         {
-            Point(0,1600);Point(0,0);Point(0,-1600);
+            Point(0,Y-300);Point(0,1600);Point(0,0);Point(0,-1600);Point(0,300-End.Y);
             Point(-End.X,-End.Y+150);Point(530-End.X,-End.Y+150);
             continue;
         }
@@ -1765,7 +1736,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         if(BesideWall)++WallPairs;
         else ++PlazaPairs;
     }
-    ConfigureDistrictFracture(L,Cells,DeckCount);
+    FERCellWorld::ConfigureFracture(L.Panels,Cells);
     L.Spawn=L.AlphaSpawns[0].GetLocation();
     L.FeatureNames.Add(TEXT("Alleys.DistrictGraph"));
     if(Config.bAlleyGalleries)L.FeatureNames.Add(TEXT("Alleys.Galleries"));

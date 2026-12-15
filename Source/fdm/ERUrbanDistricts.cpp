@@ -230,21 +230,33 @@ struct FUrbanPlan
         else Routes.Add(MoveTemp(Points));
     }
 
-    void SpanRoof(double U, double A, double B, M Surface, double Half = 111)
+    void SpanRoof(double U, double A, double B, M Surface, double Half = 111, double Z = 320, int32 JunctionSides = 0)
     {
         if (B<=A) return;
-        Deck({U-Half,A,299},{U+Half,B,320},Surface);
+        Deck({U-Half,A,Z-21},{U+Half,B,Z},Surface);
         for (double Side : {-1.,1.})
         {
+            if(JunctionSides==2 || (JunctionSides==1 && Side>0))continue;
             const double Edge=U+Side*(Half-6);
-            Pair({Edge-5,A,397},{Edge+5,B,407},Surface);
-            Pair({Edge-5,A,357},{Edge+5,B,362},Surface);
+            Pair({Edge-5,A,Z+77},{Edge+5,B,Z+87},Surface);
+            Pair({Edge-5,A,Z+37},{Edge+5,B,Z+42},Surface);
             const int32 Count=FMath::Max(1,FMath::CeilToInt32((B-A)/235.));
             for (int32 J=0;J<=Count;++J)
             {
                 const double V=A+4+(B-A-8)*J/Count;
-                Pair({Edge-5,V-4,320},{Edge+5,V+4,397},Surface);
+                Pair({Edge-5,V-4,Z},{Edge+5,V+4,Z+77},Surface);
             }
+        }
+    }
+
+    void Balcony(double A,double B,double V)
+    {
+        Deck({A,V-110,299},{B,V+110,320},M::Metal);
+        for(double Edge:{V-110,V+100})
+        {
+            Single({A,Edge,397},{B,Edge+10,407},M::Metal);
+            for(double U=A+20;U<B-10;U+=150)
+                Single({U,Edge,320},{U+10,Edge+10,397},M::Metal);
         }
     }
 
@@ -311,7 +323,7 @@ struct FUrbanPlan
                 Pair({A, Back + 20, Z}, {A + 20, CY - Gap, Z + 300}, Finish);
                 Pair({A, CY + Gap, Z}, {A + 20, Front - 20, Z + 300}, Finish);
                 Pair({A, CY - Gap, Z + Head}, {A + 20, CY + Gap, Z + 300}, Finish);
-                if (Sill > 0 || (Linked && Z>0)) Pair({A, CY - Gap, Z}, {A + 20, CY + Gap, Z + 90}, Finish);
+                if (Sill > 0 || (Linked && Z>0 && !(Cross && (A==Left)==(District==Style::Village)))) Pair({A, CY - Gap, Z}, {A + 20, CY + Gap, Z + 90}, Finish);
             }
         };
         const auto Rim = [&](double Z)
@@ -327,7 +339,7 @@ struct FUrbanPlan
             }
             for (double A : {Left, Right-18})
             {
-                if (Cross && (Use==Kind::Shop || A==Left))
+                if (Cross && (A==Left || (District==Style::Village && Use==Kind::Shop && Upper==EUpper::Terrace)) && Z==320)
                 {
                     Pair({A,Back+18,Z},{A+18,CY-110,Z+85},Wall);
                     Pair({A,CY+110,Z},{A+18,Front-18,Z+85},Wall);
@@ -362,7 +374,7 @@ struct FUrbanPlan
         if (Linked)
         {
             Reserve({CX-120,Back,290},{CX+120,Front,520});
-            if (District==Style::Village && Use==Kind::Home)
+            if (District==Style::Village && Use==Kind::Home && Upper==EUpper::Terrace)
             {
                 // A pitched wing with a broad flat ridge walk beside the roof hatch.
                 Gable({Right-129,CY,328},136,2*D,false,M::Brick);
@@ -392,7 +404,8 @@ struct FUrbanPlan
         }
         if (Linked)
         {
-            Breakable({Left+9,CY-125,410},{Left+9+Cells.GlassThickness,CY+125,555},M::Glass);
+            const double Pane=Cross && District==Style::Village ? Right-11 : Left+9;
+            Breakable({Pane,CY-125,410},{Pane+Cells.GlassThickness,CY+125,555},M::Glass);
         }
         else Breakable({CX - 125, Back + 9, 410}, {CX + 125, Back + 9 + Cells.GlassThickness, 555}, M::Glass);
         Room.Frame = FTransform(FVector(CX, CY, 320));
@@ -403,7 +416,18 @@ struct FUrbanPlan
             Room.Doors.Add({CX,Back,320});
             Room.Doors.Add({CX,Front,320});
         }
-        if (Use == Kind::Home)
+        if (Linked && (District==Style::Avenue || District==Style::Village))
+        {
+            // Alternate ends so the second climb has a solid floor below it.
+            const FVector UpperFoot(Left+175,Back+155,320);
+            Hatch(Left,Right,Back,Front,UpperFoot);
+            Rim(640);
+            Room.Doors.Add(UpperFoot);
+            Route(L.RooftopRoutes,{{CX,CY,420},{CX,UpperFoot.Y,420},UpperFoot+FVector(55,0,100)});
+            const FVector Top=UpperFoot+FVector(-100,0,420);
+            Route(L.RooftopRoutes,{Top,{Top.X,CY,740},{CX,CY,740}});
+        }
+        else if (Use == Kind::Home)
         {
             // A pitched timber roof with a closed attic and a chimney.
             Pair({Left, Back, 620}, {Right, Front, 640}, M::Wood);
@@ -462,7 +486,9 @@ void FUrbanPlan::City()
     Twin=false;
     const int32 Rows=2*FMath::Max(1,FMath::RoundToInt32(Hub/1470));
     const double Pitch=2*Hub/Rows, Lane=Random.RandRange(835,885);
-    double Previous=0,First=0,Last=0;
+    double Previous=0,First=0,Last=0,ShopEnd=0;
+    const double Shop=-Lane+Random.RandRange(-48,48);
+    Path Street={{0,-Hub,100}};
     for (int32 I=0;I<Rows;++I)
     {
         const double CY=-Hub+Pitch*(I+.5);
@@ -470,40 +496,93 @@ void FUrbanPlan::City()
         // crossing. Additional rows come in pairs so no hall seals the T.
         const bool Junction=I==Rows/2 || I==Rows/2-1;
         const double D=Pitch*.5-(Junction ? 258 : Random.RandRange(150,210));
-        Building(Lane,CY,395,D,Kind::Hall,EUpper::Terrace,M::Concrete,false,true);
-        if (I>0) SpanRoof(Lane,Previous,CY-D,M::Metal);
+        const bool Cross=I==0 || I==Rows-1 || I==Rows/2;
+        Building(Lane,CY,395,D,Kind::Hall,EUpper::Terrace,M::Concrete,false,true,Cross);
+        const bool AtYard=I==Rows/2;
+        if (I>0) SpanRoof(Lane,Previous,CY-D,M::Metal,111,320,AtYard ? 1:0);
         else First=CY-D+105;
-        Previous=CY+D;
-        Last=Previous-105;
-        const double Shift=Random.RandRange(-95,95);
-        const double Shop=-Lane+Random.RandRange(-48,48);
-        Building(Shop,CY+Shift,385,D-45,Kind::Shop,EUpper::Apartment,I%2==0 ? M::Brick : M::Drywall);
-        Single({Shop+385,CY+Shift-275,256},{Shop+520,CY+Shift+275,275},M::Metal);
-        // Glazed street balconies and projecting steel handrails.
-        Single({Shop+385,CY+Shift-215,320},{Shop+490,CY+Shift+215,337},M::Concrete);
-        Single({Shop+480,CY+Shift-215,395},{Shop+490,CY+Shift+215,407},M::Metal);
-        for (int32 K=-2;K<=2;++K)
-            Single({Shop+482,CY+Shift+K*104-4,337},{Shop+490,CY+Shift+K*104+4,395},M::Metal);
+        Last=CY+D-105;
+        const double ShopD=D-Random.RandRange(10,45);
+        Building(Shop,CY,385,ShopD,Kind::Shop,EUpper::Apartment,I%2==0 ? M::Brick : M::Drywall,false,true,Cross);
+        if(I>0)
+            for(double Z:{320.,640.})SpanRoof(Shop,ShopEnd,CY-ShopD,M::Metal,111,Z);
+        ShopEnd=CY+ShopD;
+        const double East=Cross ? Lane-395 : Shop+520;
+        Balcony(Shop+385,East,CY);
+        if(Cross)L.RooftopRoutes.Add({{Shop,CY,420},{Lane,CY,420}});
+        else Single({East-10,CY-100,320},{East,CY+100,405},M::Metal);
+        Street.Emplace(0,CY,100);
+        if(I+1<Rows && I+1!=Rows/2)
+        {
+            // Offset loading bays across the centre line. Leave both door axes clear.
+            const double V=CY+Pitch*.5;
+            const double Sign=I<Rows/2 ? 1. : -1.;
+            const double U=Sign*((FMath::Min(I,Rows-2-I)%2)==0 ? 1. : -1.);
+            const bool Freight=I==0 || I==Rows-2;
+            const double Reach=Freight ? 90. : 330.;
+            const double A=U>0 ? -95. : -Reach;
+            const double B=U>0 ? Reach : 95.;
+            Single({A,V-65,0},{B,V+65,195},M::Concrete);
+            Single({A-5,V-70,195},{B+5,V+70,210},M::Metal);
+            Reserve({A-45,V-115,0},{B+45,V+115,250});
+            // Close the kerb beside the load and return the rear alleys into
+            // the through-rooms. Keep each doorway clear across its full width.
+            const double Axis=U>0 ? Lane : -Shop;
+            const auto Fence=[&](double From,double To)
+            {
+                if(To<=From)return;
+                const double Left=U>0 ? From : -To;
+                const double Right=U>0 ? To : -From;
+                Single({Left,V-18,0},{Right,V+18,185},M::Brick);
+                Single({Left,V-18,185},{Right,V+18,198},M::Stone);
+            };
+            Fence(330,Axis-350);
+            double Edge=Axis+345;
+            for(double Outer=2030;Outer+590<Main;Outer+=1170)
+            {
+                Fence(Edge,Outer-360);
+                Edge=Outer+360;
+            }
+            Fence(Edge,Main);
+            Street.Emplace(-235*U,V-145,100);
+            Street.Emplace(-235*U,V+145,100);
+        }
         L.GroundRoutes.Add({{0,CY,100},{Lane,CY,100}});
-        L.GroundRoutes.Add({{0,CY+Shift,100},{Shop,CY+Shift,100}});
+        L.GroundRoutes.Add({{0,CY,100},{Shop,CY,100}});
         for (double Side : {-1.,1.})
-            for (double U=2030;U+540<Main;U+=1170)
-                Building(U*Side,CY,435,D,Kind::BackRoom,EUpper::Terrace,M::Brick);
+            for (double U=2030;U+590<Main;U+=1170)
+            {
+                const double Axis=U*Side;
+                Building(Axis,CY,435,D,Kind::BackRoom,EUpper::Terrace,M::Brick,false,true);
+                if(I>0)SpanRoof(Axis,Previous,CY-D,M::Metal,111,320,AtYard && Side>0 ? 2:0);
+                if(I==Rows-1)L.RooftopRoutes.Add({{Axis,First,420},{Axis,Last,420}});
+            }
+        Previous=CY+D;
     }
     L.RooftopRoutes.Add({{Lane,First,420},{Lane,Last,420}});
+    for(double Z:{420.,740.})L.RooftopRoutes.Add({{Shop,First,Z},{Shop,Last,Z}});
     // A transverse service yard, only on the east. A recessed garage at
     // the end faces the crossing. Side buildings frame its forecourt.
     const double Wide=FMath::Clamp((X-Main)*.283,300.,475.);
     const double Yard=X-148-Wide;
-    Building(Yard,Offset,Wide,Arm-145,Kind::Hall,EUpper::Terrace,M::Brick);
+    Building(Yard,Offset,Wide,Arm-145,Kind::Hall,EUpper::Terrace,M::Brick,false,false,true);
+    double Start=Lane+111;
+    for(double U=2030;U+590<Main;U+=1170)
+    {
+        Balcony(Start,U-111,Offset);
+        Start=U+111;
+    }
+    Balcony(Start,Yard-Wide,Offset);
+    L.RooftopRoutes.Add({{Lane,Offset,420},{Yard,Offset,420}});
     for (double Side : {-1.,1.})
         Single({Yard-Wide-22,Offset+Side*230-55,0},{Yard-Wide,Offset+Side*230+55,218},M::Metal);
     L.GroundRoutes.Add({{0,Offset,100},{X-72,Offset,100}});
     for(double U=495;U<Yard-Wide-141;U+=288)
         Single({U,Offset-6,0},{U+131,Offset+6,1},M::Drywall);
     L.CrossingRoutes.Add({{0,-Hub,100},{Lane,-Hub,100},{Lane,Hub,100},{0,Hub,100}});
-    L.CrossingRoutes.Add({{0,-Hub,100},{-Main+85,-Hub,100},{-Main+85,Hub,100},{0,Hub,100}});
-    L.GroundRoutes.Add({{0,-Hub,100},{0,Hub,100}});
+    L.CrossingRoutes.Add({{0,-Hub,100},{Shop,-Hub,100},{Shop,Hub,100},{0,Hub,100}});
+    Street.Emplace(0,Hub,100);
+    L.GroundRoutes.Add(MoveTemp(Street));
     Twin=true;
     Pair({355,-Hub,0},{Lane-395,Hub,4},M::Concrete);
     for(double Along=250; Along<Hub-100; Along+=360)
@@ -511,7 +590,7 @@ void FUrbanPlan::City()
     for(int32 I=0; I<5; ++I)
         Pair({28.+I*65,-100,0},{64.+I*65,100,1},M::Drywall);
     // Freight steps lead to a parked truck. Its cab faces the intersection.
-    const double Truck=Rows==2 ? -Hub*.75 : -Hub+Pitch;
+    const double Truck=-Hub+Pitch;
     Pair({122,Truck-200,0},{313,Truck+305,92},M::Metal);
     Pair({105,Truck-200,92},{330,Truck+305,140},M::Metal);
     Pair({105,Truck+185,140},{330,Truck+305,230},M::Concrete);
@@ -536,13 +615,15 @@ void FUrbanPlan::LittleTown()
     Band(555,Hub-25,Far,X);
     Band(Hub-25,Y,Far,Near);
     const double Lane=Random.RandRange(765,850);
+    const double EastLane=Lane+215;
     // A covered cross-lane links two upper markets. The house roofs to
     // the west follow the lane from the orchard to the opposite gate.
     Twin=false;
     for(double S : {-1.,1.})
     {
-        Building(Lane*S,0,410,395,Kind::Shop,EUpper::Terrace,M::Drywall,false,true,true);
-        const double Edge=Lane-410;
+        const double Axis=S>0 ? EastLane : Lane;
+        Building(Axis*S,0,410,395,Kind::Shop,S>0 ? EUpper::Apartment : EUpper::Terrace,M::Drywall,false,true,true);
+        const double Edge=Axis-410;
         for(int32 I=0;I<10;++I)
             Single({S*Edge-(S>0 ? 168:0),-355.+I*71,255},
                 {S*Edge+(S>0 ? 0:168),-284.+I*71,270},I%2==0 ? M::Brick:M::Drywall);
@@ -550,14 +631,14 @@ void FUrbanPlan::LittleTown()
             Single({S*(Edge-145)-8,Post,0},{S*(Edge-145)+8,Post+16,255},M::Wood);
         Breakable({S*(Edge-58)-40,140,0},{S*(Edge-58)+40,289,90},M::Wood);
     }
-    Deck({410-Lane,-110,298},{Lane-410,110,320},M::Wood);
+    Deck({410-Lane,-110,298},{EastLane-410,110,320},M::Wood);
     for(double V : {-110.,100.})
     {
-        Single({410-Lane,V,398},{Lane-410,V+10,410},M::Wood);
+        Single({410-Lane,V,398},{EastLane-410,V+10,410},M::Wood);
         for(int32 K=-2;K<=2;++K)
             Single({K*146.-6,V,320},{K*146.+6,V+10,398},M::Wood);
     }
-    L.RooftopRoutes.Add({{-Lane,0,420},{Lane,0,420}});
+    L.RooftopRoutes.Add({{-Lane,0,420},{EastLane,0,420}});
     const int32 Rows=FMath::Max(1,FMath::FloorToInt32((Hub-550)/1110));
     const double Pitch=(Hub-550)/Rows;
     for(double Side : {-1.,1.})
@@ -592,10 +673,12 @@ void FUrbanPlan::LittleTown()
             }
             if(Side>0) SpanRoof(-Lane,Prior,CY-D,M::Wood);
             else SpanRoof(-Lane,CY+D,-Prior,M::Wood);
+            for(double Z:{320.,640.})
+                SpanRoof(EastLane,Side>0 ? Prior : CY+D,Side>0 ? CY-D : -Prior,M::Wood,111,Z);
             Prior=FMath::Abs(CY)+D;
-            // Pitched wings over the back lane and irregular courtyards beside them.
-            const double CX=FMath::Min(Far-505.,Lane+Random.RandRange(190,440));
-            Building(CX,CY,400,D,Kind::Home,EUpper::Apartment,M::Drywall);
+            // The eastern upper walk follows the garden houses.
+            const double CX=EastLane;
+            Building(CX,CY,400,D,Kind::Home,EUpper::Apartment,M::Drywall,false,true);
             const double Gate=CX-570;
             const double Front=CY+D,Back=CY-D;
             Single({Gate-225,Back,0},{Gate,Back+18,135},M::Stone);
@@ -607,13 +690,14 @@ void FUrbanPlan::LittleTown()
             Court.Half={145,D-24}; Court.Kind=Kind::Court;
             Court.Doors={{Gate-215,CY,0},{CX-400,CY,0}};
             RoomSpace(MoveTemp(Court));
-            for(double U=2150;U+530<Far;U+=1200)
+            for(double U=2150;U+570<Far;U+=1200)
                 for(double Sign : {-1.,1.})
                     Building(Sign*U,CY,419,D-68,Kind::Home,EUpper::Apartment,M::Drywall);
         }
     }
     const double End=Hub-238;
     L.RooftopRoutes.Add({{-Lane,-End,420},{-Lane,End,420}});
+    for(double Z:{420.,740.})L.RooftopRoutes.Add({{EastLane,-End,Z},{EastLane,End,Z}});
     L.CrossingRoutes.Add({{0,-Hub,100},{-Lane,-Hub,100},{-Lane,Hub,100},{0,Hub,100}});
     L.CrossingRoutes.Add({{0,-Hub,100},{-1400,-Hub,100},{-1400,Hub,100},{0,Hub,100}});
     L.GroundRoutes.Add({{0,-Hub,100},{-74,-570,100},{0,0,100},{-74,570,100},{0,Hub,100}});

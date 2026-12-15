@@ -11,6 +11,15 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERWorksheetAccuracyTest,"EclipseRecoil.Weapons
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERWorksheetAccuracyTest::RunTest(const FString&)
 {
+    uint8 Shots=0;
+    for(float Expected:{.5f,.65f,.85f,1.f,1.f})
+    {
+        const uint8 Index=ERWeaponAccuracy::OpeningIndex(Shots,.15);
+        TestEqual(TEXT("opening spread progression"),ERWeaponAccuracy::OpeningScale(Index),Expected);
+        Shots=Index+1;
+    }
+    TestEqual(TEXT("a short pause keeps sustained spread"),ERWeaponAccuracy::OpeningScale(ERWeaponAccuracy::OpeningIndex(Shots,.54)),1.f);
+    TestEqual(TEXT("rest restores first shot"),ERWeaponAccuracy::OpeningScale(ERWeaponAccuracy::OpeningIndex(Shots,.55)),.5f);
     FString Text;TSharedPtr<FJsonObject> Root;
     if(!FFileHelper::LoadFileToString(Text,*(FPaths::ProjectDir()/TEXT("docs/references/cs2-weapon-ballistics-2026-03-18.json"))) ||
         !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),Root))return false;

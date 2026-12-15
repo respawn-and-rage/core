@@ -697,7 +697,6 @@ void AERGameMode::RecordDeath(AERCharacter* Victim, AController* Killer, const F
         auto& Deaths = SpawnMemory->Deaths[VictimPS->Team == EERTeam::Omega ? 1 : 0];
         SpawnMemory->Add(Deaths, Victim->GetActorLocation(), GetWorld()->GetTimeSeconds());
     }
-    bool bDropSkull = false;
     if (VictimPS && KillerPS && KillerPS != VictimPS)
     {
         const bool bTeamKill = VictimPS->Team == KillerPS->Team;
@@ -708,9 +707,7 @@ void AERGameMode::RecordDeath(AERCharacter* Victim, AController* Killer, const F
             if (KillerPS->Team != EERTeam::None && VictimPS->Team != EERTeam::None && !KillerPS->IsABot())
                 KillerPS->KillStreak.Add(Facts && Facts->Headshot ? 1 : 0);
         }
-        if (MatchMode == EERMatchMode::SkullHunt)
-            bDropSkull = !bTeamKill && KillerPS->Team != EERTeam::None && VictimPS->Team != EERTeam::None;
-        else
+        if (MatchMode != EERMatchMode::SkullHunt)
         {
             const int32 Points = FMath::RoundToInt32(ERServer::Get(GetWorld(), bTeamKill ? FName("Match.TeamKillPoints") : FName("Match.KillPoints")));
             if (KillerPS->Team == EERTeam::Alpha) Scores->AlphaScore += Points;
@@ -728,7 +725,8 @@ void AERGameMode::RecordDeath(AERCharacter* Victim, AController* Killer, const F
         Bot->RespawnAllowedAt = GetWorld()->GetTimeSeconds()+ERServer::Get(GetWorld(),"Health.Respawn");
     }
     GetWorld()->GetSubsystem<UERGameplayMessages>()->ScoresChanged(OldAlpha, OldOmega);
-    if (bDropSkull && IsMatchInProgress()) DropSkull(*Victim, VictimPS->Team);
+    if (MatchMode == EERMatchMode::SkullHunt && IsMatchInProgress() && VictimPS && VictimPS->Team != EERTeam::None)
+        DropSkull(*Victim, VictimPS->Team);
     CheckMatch();
 }
 void AERGameMode::RequestRespawn(AController* Controller)

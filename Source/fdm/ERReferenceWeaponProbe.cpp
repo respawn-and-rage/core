@@ -30,7 +30,7 @@
 
 // Worksheet values are authored; the server applies its global dispersion scale.
 static float SpreadScale(const AActor* Probe){return ERServer::Get(Probe->GetWorld(),"Weapons.Spread");}
-static float ScaledDegrees(const AActor* Probe,float Raw){return ERWeaponAccuracy::Degrees(Raw*SpreadScale(Probe));}
+static float ScaledDegrees(const AActor* Probe,float Raw){return ERWeaponAccuracy::Degrees(.5f*Raw*SpreadScale(Probe));}
 
 AERReferenceWeaponProbe::AERReferenceWeaponProbe()
 {
@@ -375,6 +375,49 @@ void AERReferenceWeaponProbe::Tick(float DeltaTime)
             C->Health->bHelmet=true;
         }
         H->TeleportTo(FVector(-400,0,5000),FRotator::ZeroRotator);
+        H->GetCharacterMovement()->DisableMovement();
+        H->ServerSelectWeapon(0);
+        C->GetCharacterMovement()->DisableMovement();
+        Advance(27,.6f);break;
+    case 27:
+    case 28:
+    case 29:
+    {
+        auto* Movement=CastChecked<UERMovement>(C->GetCharacterMovement());
+        if(Phase==27)
+        {
+            // Keep the normal 2.15 cm floor gap so the prone ground solve runs.
+            auto* Ground=NewObject<UBoxComponent>(this);
+            Ground->SetBoxExtent(FVector(400,300,10));
+            Ground->SetCollisionProfileName(TEXT("BlockAll"));
+            Ground->SetWorldLocation(FVector(-300,0,5000-92.5-2.15-10));
+            Ground->RegisterComponent();
+        }
+        else
+        {
+            const bool Prone=Phase==29;
+            const FVector Eye=H->Camera->GetComponentLocation();
+            const FVector Target=C->GetMesh()->GetSocketLocation(Prone ? TEXT("head"):TEXT("spine_03"));
+            Host->SetControlRotation((Target-Eye).Rotation()-H->GetRecoilRotation());
+            C->Health->ProtectionEndServerTime=0;C->Health->Health=100;C->Health->Armor=0;
+            H->Weapon->StartFire();H->Weapon->StopFire();
+            UE_LOG(LogTemp,Display,TEXT("ER_KNIFE_POSTURE prone=%d blend=%.2f height=%.1f eye=%s target=%s impact=%s health=%.1f"),
+                Prone,Movement->Locomotion.ProneBlend,Movement->Locomotion.HalfHeight,*Eye.ToString(),*Target.ToString(),
+                *H->Weapon->LastShotTraceEnd.ToString(),C->Health->Health);
+            Check(H->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()>90 && Movement->IsProne()==Prone &&
+                Movement->Locomotion.HalfHeight<80 && C->Health->Health<100 && !C->Health->bDead,
+                Prone ? TEXT("standing_knife_hits_prone"):TEXT("standing_knife_hits_crouched"));
+        }
+        const float Height=Phase==27 ? Movement->GetCrouchedHalfHeight():Phase==28 ? 34.f:92.5f;
+        Movement->Locomotion.HalfHeight=Height;
+        Movement->Locomotion.ProneBlend=Phase==28 ? 1.f:0.f;
+        C->GetCapsuleComponent()->SetCapsuleHalfHeight(Height);
+        C->SetActorLocationAndRotation(FVector(Phase==28 ? -250:-300,0,5000-92.5+Height),FRotator(0,180,0));
+        Movement->ApplyPosturePresentation();
+        if(Phase<29){Advance(Phase+1,.7f);break;}
+        FindComponentByClass<UBoxComponent>()->DestroyComponent();
+    }
+        H->TeleportTo(FVector(-400,0,5000),FRotator::ZeroRotator);
         C->TeleportTo(FVector(-320,0,5000),FRotator(0,180,0));
         H->GetCharacterMovement()->DisableMovement();C->GetCharacterMovement()->DisableMovement();
         H->ServerSelectWeapon(3);H->Weapon->MagazineAmmo=7;
@@ -412,8 +455,11 @@ void AERReferenceWeaponProbe::Tick(float DeltaTime)
             FHitResult CoverHit;
             Check(ERShotTrace::Pellet(GetWorld(),CoverHit,Gun->LastShotTraceStart,Bone,Query) && CoverHit.GetActor()==Cover,
                 TEXT("xm1014_anatomical_pellets_respect_world_cover"));
+            C->Health->bDead=false;
+            Check(ERShotTrace::Melee(GetWorld(),CoverHit,Gun->LastShotTraceStart,Bone,Query) && CoverHit.GetActor()==Cover,
+                TEXT("knife_respects_world_cover"));
             Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);Cover->Destroy();
-            C->Health->bDead=false; // Independent point-damage cases after the lethal close shot.
+
             // Exercise point-damage zone/helmet and depleted-armor paths independently of aim jitter.
             const FName Bones[]={TEXT("head"),TEXT("spine_01"),TEXT("spine_03"),TEXT("upperarm_l"),TEXT("calf_r")};
             const float Unarmored[]={80,25,20,20,15},Armored[]={64,20,16,16,15};
@@ -467,6 +513,19 @@ void AERReferenceWeaponProbe::Tick(float DeltaTime)
             const auto* HeadBody=C->GetMesh()->GetBodyInstance(TEXT("head"));
             Check(HeadBody!=nullptr,TEXT("headshot_fixture_has_physical_head_body"));
             const FVector HeadCentre=HeadBody?HeadBody->GetCOMPosition():C->GetMesh()->GetSocketLocation(TEXT("head"));
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(ERKnifeEdge),false,H);
+            FHitResult Direct,Assisted;
+            const FVector Start=HeadCentre-FVector(110,0,0);
+            bool Recovered=false;
+            for(int32 Offset=5;Offset<=30 && !Recovered;++Offset)
+            {
+                const FVector End=Start+FVector(110,0,Offset).GetSafeNormal()*160.;
+                Recovered=!ERShotTrace::Pellet(GetWorld(),Direct,Start,End,Query) &&
+                    ERShotTrace::Melee(GetWorld(),Assisted,Start,End,Query) && Assisted.GetActor()==C;
+            }
+            Check(Recovered,TEXT("knife_recovers_near_reticle_miss"));
+            Check(!ERShotTrace::Melee(GetWorld(),Assisted,Start,Start+FVector(30,0,0),Query),
+                TEXT("knife_assist_cannot_extend_reach"));
             Host->SetControlRotation((HeadCentre-H->Camera->GetComponentLocation()).Rotation()-H->GetRecoilRotation());
             Gun->StartFire();Gun->StopFire();
             UE_LOG(LogTemp,Display,TEXT("ER_HEADSHOT_TRACE target=%s impact=%s bone=%s cone=%.4f recoil=%s"),
@@ -618,9 +677,9 @@ void AERReferenceWeaponProbe::TickScopes()
     Check(W->ScopeLevel==Expected[Phase-100],FString::Printf(TEXT("scope_server_level_%d"),Phase));
     const float AccuracyResidual=W->GetFiringInaccuracy()+(W->AccuracyLandingSpeed>0 ?
         ERWeaponAccuracy::Recover(W->AccuracyLandingImpulse,Now-W->AccuracyLandingServerTime,W->AccuracyLandingRecoveryTime):0.f);
-    if(Phase==103 || Phase==107)Check(FMath::IsNearlyEqual(W->GetSpreadDegrees(),ERWeaponAccuracy::Degrees((Phase==103?26.1f:81.f)*SpreadScale(this)+AccuracyResidual),.001f),TEXT("optical_owner_has_updated_hip_spread"));
+    if(Phase==103 || Phase==107)Check(FMath::IsNearlyEqual(W->GetSpreadDegrees(),ERWeaponAccuracy::Degrees(W->GetOpeningScale()*((Phase==103?26.1f:81.f)*SpreadScale(this)+AccuracyResidual)),.001f),TEXT("optical_owner_has_updated_hip_spread"));
     if(Phase==104 || Phase==108)
-        Check(FMath::IsNearlyEqual(W->GetSpreadDegrees(),ERWeaponAccuracy::Degrees((Phase==104?2.3f:2.2f)*SpreadScale(this)+AccuracyResidual),.001f) && W->GetScopeFOV()==40.f,TEXT("settled_stationary_scope_has_workbook_minimum_fov40"));
+        Check(FMath::IsNearlyEqual(W->GetSpreadDegrees(),ERWeaponAccuracy::Degrees(W->GetOpeningScale()*((Phase==104?2.3f:2.2f)*SpreadScale(this)+AccuracyResidual)),.001f) && W->GetScopeFOV()==40.f,TEXT("settled_stationary_scope_has_workbook_minimum_fov40"));
     if(Phase==105 || Phase==109)Check(W->GetScopeFOV()==10.f,TEXT("second_zoom_fov10"));
     if(Phase==112)Check(W->AuthorizedShotCount>0 && W->ScopeLevel==0,TEXT("marksman_shot_exits_scope"));
     if(Phase==115)Check(W->AuthorizedShotCount>0 && W->ScopeLevel==1,TEXT("sniper_shot_keeps_scope"));

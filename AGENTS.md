@@ -121,8 +121,8 @@ Say which platforms were really compiled. Windows and Linux are only verified by
   Every gameplay layout must block visibility AND direct projectile lines between every opposing
   spawn pair on the intact map, regardless of seed or team size. Validate before readiness;
   no exposed fallback. Destruction may open these lines later.
-- **Destruction:** one path, logical 5 cm cells by default. Alleys uses a displaced
-  grid on bricks and crates (see docs/maps/alleys.md).
+- **Destruction:** all playable maps use the shared displaced grid (nominal 10 cm),
+  with whole panes and depth calibration against the 5 cm reference (see docs/DESTRUCTION.md).
   Server owns HP; clients reconstruct
   from the protocol descriptor and apply complete shard manifests only, failing
   closed. HP values are calibrated to cell size: changing resolution or thickness

@@ -32,7 +32,7 @@ void AERAccuracyProbe::Tick(float DeltaTime)
         auto* Pawn = Cast<AERCharacter>(UGameplayStatics::GetPlayerPawn(GetWorld(),0));
         if (!Pawn || !Pawn->Weapon || !Pawn->Weapon->Data) return;
         auto* Weapon = Pawn->Weapon.Get();
-        if (!SawOwnerBase && FMath::IsNearlyEqual(Weapon->GetSpreadDegrees(),ERWeaponAccuracy::Degrees(7.01f*SpreadScale),.01f))
+        if (!SawOwnerBase && FMath::IsNearlyEqual(Weapon->GetSpreadDegrees(),ERWeaponAccuracy::Degrees(7.01f*.5f*SpreadScale),.01f))
         {
             SawOwnerBase=true; UE_LOG(LogTemp,Display,TEXT("ER_ACCURACY_CLIENT_PASS owner_base_data"));
         }
@@ -42,7 +42,7 @@ void AERAccuracyProbe::Tick(float DeltaTime)
             if (Phase==7) Pawn->ServerStartFire();
             if (Phase==8) Pawn->ServerStopFire();
         }
-        if (!SawOwnerBloom && Phase>=7 && Weapon->GetBloomDegrees()>.2f*SpreadScale && Weapon->MagazineAmmo<30)
+        if (!SawOwnerBloom && Phase>=7 && Weapon->GetBloomDegrees()>.2f*SpreadScale && Weapon->MagazineAmmo<30 && Weapon->OpeningShots>0)
         {
             SawOwnerBloom=true;
             UE_LOG(LogTemp,Display,TEXT("ER_ACCURACY_CLIENT_PASS owner_ammo_bloom_replicated ammo=%d spread=%.3f"),Weapon->MagazineAmmo,Weapon->GetSpreadDegrees());
@@ -90,8 +90,12 @@ void AERAccuracyProbe::Tick(float DeltaTime)
                     for(float Speed:{0.f,138.889f,277.778f,500.f,P.MaxSpeed*2.54f,P.MaxSpeed*2.54f*1.5f})
                     {
                         Move->Velocity=FVector(Speed,0,0);
-                        const float Raw=P.Spread+(Low?P.Crouch:P.Stand)+P.Move*FMath::Clamp(Speed/(P.MaxSpeed*2.54f),0.f,1.f);
-                        Check(FMath::IsNearlyEqual(Weapon->GetSpreadDegrees(),ERWeaponAccuracy::Degrees(Raw),.001f),
+                        const float Error=(Low?P.Crouch:P.Stand)+P.Move*FMath::Clamp(Speed/(P.MaxSpeed*2.54f),0.f,1.f);
+                        const auto* Profile=Weapon->Tuned();
+                        const float Expected=Profile->bUseBodyHitZones && Profile->Pellets>1 ?
+                            Profile->PelletSpreadDegrees+ERWeaponAccuracy::Degrees(.5f*Error) :
+                            ERWeaponAccuracy::Degrees(.5f*(P.Spread+Error));
+                        Check(FMath::IsNearlyEqual(Weapon->GetSpreadDegrees(),Expected,.001f),
                             TEXT("runtime_worksheet_posture_speed_and_scope_cone"));
                     }
                 }
@@ -116,6 +120,8 @@ void AERAccuracyProbe::Tick(float DeltaTime)
     if (Phase==3 || Phase==4) H->AddMovementInput(FVector(1,0,0));
     if (Phase==6 && ConeSamples<10 && Now>=Deadline)
     {
+        const float ExpectedScale=ConeSamples==0 ? .5f : ConeSamples==1 ? .65f : ConeSamples==2 ? .85f : 1.f;
+        Check(H->Weapon->GetOpeningScale()==ExpectedScale,TEXT("rapid_taps_share_opening_progression"));
         H->ServerStartFire(); H->ServerStopFire();
         const auto* Weapon=H->Weapon.Get();
         const float Angle=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Weapon->LastShotAimDirection,Weapon->LastShotDirection),-1.,1.)));
@@ -133,7 +139,7 @@ void AERAccuracyProbe::Tick(float DeltaTime)
     {
     case 1:
         Standing=H->Weapon->GetSpreadDegrees();
-        Check(FMath::IsNearlyEqual(Standing,ERWeaponAccuracy::Degrees(7.01f*SpreadScale),.001f),TEXT("standing_base_cone"));
+        Check(FMath::IsNearlyEqual(Standing,ERWeaponAccuracy::Degrees(7.01f*.5f*SpreadScale),.001f),TEXT("standing_base_cone"));
         H->Crouch(); Advance(2,.5f); break;
     case 2:
         Check(H->bIsCrouched && H->Weapon->GetSpreadDegrees()<Standing,TEXT("crouch_narrows_cone"));

@@ -77,7 +77,9 @@ bool FERExpansionCollisionTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("new material physical hit and identity"),bHit);
         TMap<FERCellId,float> Damage;Damage.Add(Id,1);
         TestTrue(TEXT("new material can take damage"),Map->ApplyCellBatch(Damage).Damaged==1);
-        TestTrue(TEXT("profile health exact"),Cells.GetHealth(Id)==Map->MaterialCatalog->Find(Material)->MaxHealth-1);
+        const float Scale=Material==EERBlockMaterial::Stone ? 2.f : 1.f;
+        TestEqual(TEXT("health reflects the fitted stone layers and unchanged sheets"),
+            Cells.GetHealth(Id),Map->MaterialCatalog->Find(Material)->MaxHealth*Scale-1);
     }
     Map->RequestSupportCheck();int32 Steps=0;while(Map->IsSupportPending() && Steps++<10000)Map->StepSupport();
     TestEqual(TEXT("upper floors have structural footing"),Cells.GetDetachedCount(),int64(0));

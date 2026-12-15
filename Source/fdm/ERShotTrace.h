@@ -25,6 +25,7 @@ struct FContext
 double RewindSeconds(double PingMilliseconds,double ValidatedViewAge);
 // RTT/2 plus only the age of the last server-accepted view, total capped at 200ms.
 double BulletTime(const AERCharacter* Shooter);
-// Current cover always wins. Negative time keeps exact, uncompensated melee semantics.
+bool Melee(UWorld* World,FHitResult& Hit,const FVector& Start,const FVector& End,const FCollisionQueryParams& Query);
+// Negative time queries exact current bodies.
 bool Pellet(UWorld* World,FHitResult& Hit,const FVector& Start,const FVector& End,const FCollisionQueryParams& Query,double ShotTime=-1,FContext* Context=nullptr);
 }

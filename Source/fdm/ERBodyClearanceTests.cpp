@@ -105,20 +105,33 @@ bool FERBodyClearanceTest::RunTest(const FString&)
         const FString Path=FString::Printf(TEXT("/Game/EclipseRecoil/Weapons/Sketchfab/%s/DA_%s"),Key,Key);
         auto* Data=LoadObject<UERWeaponData>(nullptr,*Path);
         if(!TestNotNull(*Path,Data) || !Data->Mesh)continue;
-        Pawn->SetActorLocation(FVector(-250,0,92.5));
+        Pawn->SetActorLocation(FVector(-250,0,94.65));
         Pawn->GetCapsuleComponent()->SetCapsuleHalfHeight(92.5);
         Move->Locomotion.ProneBlend=0;
         Move->Locomotion.HalfHeight=92.5;
         if(!Pawn->Weapon)Pawn->Weapon=World->SpawnActor<AERWeapon>();
         Pawn->Weapon->Data=Data;
         Move->MoveUpdatedComponent(FVector(360,0,0),FQuat::Identity,true,&Hit);
-        TestTrue(*FString::Printf(TEXT("%s approach stops before the character capsule reaches the wall"),Key),
-            Hit.bBlockingHit && Pawn->GetActorLocation().X < 75.-Pawn->GetCapsuleComponent()->GetScaledCapsuleRadius());
+        // UE pulls a swept capsule back by up to 1cm plus .001 of the move.
+        TestTrue(*FString::Printf(TEXT("%s stows at wall and body reaches cover x=%.2f stowed=%d"),Key,
+            Pawn->GetActorLocation().X,Pawn->IsWeaponStowed()),
+            Hit.bBlockingHit && FMath::Abs(Pawn->GetActorLocation().X+Pawn->GetCapsuleComponent()->GetScaledCapsuleRadius()-75.)<1.5
+            && Pawn->IsWeaponStowed() && Pawn->Weapon->Data==Data);
+        Pawn->SetActorRotation(FRotator(0,180,0));
+        TestFalse(TEXT("Turning clear restores weapon"),Pawn->IsWeaponStowed());
+        Pawn->SetActorRotation(FRotator::ZeroRotator);
+        TestTrue(TEXT("Facing the same wall stows it again"),Pawn->IsWeaponStowed());
+        Move->MoveUpdatedComponent(FVector(-220,0,0),FQuat::Identity,true,&Hit);
+        TestTrue(TEXT("Backing away restores selection"),!Pawn->IsWeaponStowed() && Pawn->Weapon->Data==Data);
 
     }
     // Approach a stationary player's projecting weapon from the muzzle end.
     Pawn->SetActorLocation(FVector(-400,400,120));
     auto* Other=World->SpawnActor<AERCharacter>(FVector(-100,400,120),FRotator(0,180,0));
+    Move->MoveUpdatedComponent(FVector(300,0,0),FQuat::Identity,true,&Hit);
+    TestTrue(TEXT("Armed approach keeps weapon drawn and reserves distance to peer"),
+        Hit.GetActor()==Other && Pawn->GetActorLocation().X<-170 && !Pawn->IsWeaponStowed());
+    Pawn->SetActorLocation(FVector(-400,400,120));
     auto* GunBox=Other->HeldWeaponClearance.Get();
     GunBox->SetWorldTransform(FTransform(FQuat::Identity,FVector(-185,400,110)));
     GunBox->SetBoxExtent(FVector(40,8,8));

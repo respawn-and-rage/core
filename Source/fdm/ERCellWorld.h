@@ -31,8 +31,8 @@ struct FERCellPanelDesc
     FVector Cell = FVector::ZeroVector;
     // Reinforcement of this construction; base cell calibration stays unchanged.
     float Strength = 1;
+    float HealthScale = 1; // layer depth relative to the calibrated construction
     bool bIrregularFracture = false;
-    bool bVoronoi = false;
     bool bVerticalFractureEdges = false; // align a walkable slab’s exposed lips through its depth
     // Owned by the template palette; affects rendering/identity, never cell physics.
     class UMaterialInterface* Surface = nullptr;
@@ -122,6 +122,7 @@ public:
     static void AddConstruction(int32 WallId, EERBlockMaterial Material, const FTransform& Slot, const FVector& SlotSize,
         const FERCellSettings& Settings, TArray<FERCellPanelDesc>& Out);
     // Cell edge that divides Length into round(Length / CellSize) equal cells (at least one).
+    static void ConfigureFracture(TArray<FERCellPanelDesc>& Panels, const FERCellSettings& Settings);
     static double FitCell(double Length, double CellSize) { return Length / FMath::Max(1, FMath::RoundToInt(Length / CellSize)); }
     // Validates everything before replacing live state.
     bool Build(const TArray<FERCellPanelDesc>& Desc, const FERCellSettings& Settings, const UERBlockMaterialCatalog* Catalog, FString& Error);
@@ -141,7 +142,7 @@ public:
     bool IsValid(const FERCellId& Id) const;
     bool WasInitiallyAlive(const FERCellId& Id) const;
     float GetHealth(const FERCellId& Id) const;
-    float GetMaxHealth(int32 Panel) const { return Panels.IsValidIndex(Panel) ? MaxHealth[uint8(Panels[Panel].Material)]*Panels[Panel].Strength : 0; }
+    float GetMaxHealth(int32 Panel) const { return Panels.IsValidIndex(Panel) ? MaxHealth[uint8(Panels[Panel].Material)]*Panels[Panel].Strength*Panels[Panel].HealthScale : 0; }
     int32 GetChunkIndex(int32 Panel, int32 X, int32 Z) const;
     FVector GetCellCenter(const FERCellId& Id) const;
     FBox GetCellBox(const FERCellId& Id) const; // panel-local

@@ -2,11 +2,16 @@
 
 **Code:** `ERCellWorld`, `ERCellMesher`, `ERCellSupport`, `ERCellNetShard`, `ERBlockRoom`, `ERBlockCombat`, `ERDestructibleMesh`.
 
-The default resolution is **5 cm** (wood, drywall, sheet and glass
-use their real thickness). There is one path for all maps: `AERBlockRoom`/`AERProceduralMap`
-own a `FERCellWorld`. `UERBlockWorld` survives only as an empty subobject for saved maps.
+All playable maps use `FERCellWorld::ConfigureFracture`. The displaced grid
+fits nominal **10 cm** fragments to each panel. Single sheets keep their
+authored thickness and panes break whole. Marked thin floors have two courses
+with aligned fracture edges. The **5 cm** material calibration is a reference
+for layer health, independent of reinforcement. The standalone calibration
+room exercises that reference grid.
 
-Generated [Alleys districts](maps/alleys.md) use a displaced grid on breakable brickwork and props. Collision uses the rendered triangles. Support and volume queries use the logical grid.
+`AERBlockRoom` and `AERProceduralMap` own a `FERCellWorld`. Full rectangular panels use a solid collision box until the first opening.
+Damaged panels and hollow skins use their rendered triangles for collision. Support
+and volume queries use the logical grid.
 
 ## Storage and mesh
 
@@ -17,26 +22,26 @@ chunks and their face neighbours rebuild their caches; each touched group then u
 collision together, once per batch. Group names are deterministic movement bases.
 A full rectangular panel spanning multiple chunks in one group renders as six faces
 until a cell is missing. The chunk caches stay available for openings and regeneration.
-Irregular fracture, Voronoi, skinned and multi-group panels retain their own geometry.
-For ordinary rectangular panels, the render mesh extends the outer boundary by a different
+Hollow skins and multi-group panels retain their own geometry.
+For panels without displacement, the render mesh extends the outer boundary by a different
 submillimetre amount per block material to separate coincident faces. Chunk seams, interior
 cut coordinates, UVs and collision boxes retain their grid positions. This does not resolve
 overlaps within one material, imported skins or irregular geometry. Fixed procedural
 boxes use the same material margins. Their original named instances remain exact
 collision and movement bases, with separate visible instances on rendering clients.
-A group's body merges chunk boxes that adjoin with the same cross-section, so an intact panel
+On the calibration grid a group's body merges chunk boxes that adjoin with the same cross-section, so an intact panel
 is one box: a world raycast lying exactly in the plane between two boxes of one body misses
 both (sweeps hit). Probe floors with a sweep, or off the chunk grid, on damaged panels.
 Cell and skin components use the static draw path (`EDynamicMeshDrawPath::StaticDraw`), so
 update them with `SetMesh` only: fast vertex or index updates are not compatible with it.
 
 - Layouts emit `FERCellPanelDesc`. Door and window openings are holes (absent cells, never
-  "destroyed"). Each axis holds `round(L/5cm)` equal cells (`FERCellWorld::FitCell`): pieces
+  "destroyed"). Each axis holds `round(L/pitch)` equal cells (`FERCellWorld::FitCell`): pieces
   keep their exact volume, because truncating leaves see-through slits.
 - Skinned structures use `UERDestructibleMesh`: original triangles clipped at destroyed
   cells, hollow triangle collision, one body per building. `ERMeshCells::FCache` indexes
   source triangles by chunk and retains clipped triangles, cuts and fracture faces.
-  Generated Alleys masonry takes its cell occupancy from the authored solid boxes,
+  Generated hollow Alleys masonry takes its cell occupancy from the authored solid boxes,
   keeping cell layers outside wall and slab faces empty.
   Intact skins allocate no clipping cache; the first damage creates their index lazily.
   Only changed chunks and their face neighbours invalidate cached work. Ordered cut bounds
@@ -52,7 +57,7 @@ update them with `SetMesh` only: fast vertex or index updates are not compatible
 
 ## Materials
 
-Gameplay preset per cell, not physical measurement, in `DA_ER_BlockMaterials`:
+Gameplay preset per reference cell, not physical measurement, in `DA_ER_BlockMaterials`:
 
 | ID | Type | HP | Bullet × | Explosion × | Transmission |
 | ---: | --- | ---: | ---: | ---: | ---: |

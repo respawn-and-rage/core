@@ -1,5 +1,6 @@
 #include "ERWorldPoseProbe.h"
 #include "ERCharacter.h"
+#include "Components/BoxComponent.h"
 #include "ERWeapon.h"
 #include "ERPostureMesh.h"
 #include "ERWorldWeaponPose.h"
@@ -188,7 +189,7 @@ void AERWorldPoseProbe::Configure()
         Movement->MoveUpdatedComponent(FVector(360,0,0),Subject->GetActorQuat(),true,&Cover);
         if(!Cover.bBlockingHit || Subject->GetActorLocation().X<=29801 || Subject->GetActorLocation().X>=30110)
         {
-            UE_LOG(LogTemp,Error,TEXT("ER_WORLD_POSE_FAIL sample=%d wall approach did not stop at weapon clearance"),Sample);
+            UE_LOG(LogTemp,Error,TEXT("ER_WORLD_POSE_FAIL sample=%d prone body did not stop at cover"),Sample);
             Failed=true;
         }
     }
@@ -207,6 +208,16 @@ bool AERWorldPoseProbe::CheckPose(bool Client)
     const auto* Defaults=Subject->GetClass()->GetDefaultObject<AERCharacter>();
     if(!Defaults->ReferenceArsenal.IsValidIndex(ProbeSlot(Sample)) || D!=Defaults->ReferenceArsenal[ProbeSlot(Sample)])
     {UE_LOG(LogTemp,Error,TEXT("ER_WORLD_POSE_FAIL sample=%d replicated weapon mismatch client=%d"),Sample,Client);Failed=true;return false;}
+    if(ProneGallery() && FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseWall")) && Subject->IsWeaponStowed())
+    {
+        FBox Bounds(ForceInit);
+        const double Floor=LowestVisibleZ(Body,nullptr,&Bounds);
+        const bool Hidden=!Subject->WorldRifle->GetVisibleFlag() && !Subject->HeldWeaponClearance->IsQueryCollisionEnabled();
+        const bool Good=Hidden && Subject->GetTeamAppearance().Matches(Body) && Floor>=-.5 && Bounds.Max.X<=30145.;
+        UE_LOG(LogTemp,Display,TEXT("ER_WORLD_POSE_%s sample=%d skin=%d stowed=1 hidden=%d floor=%.2f front=%.2f client=%d"),
+            Good ? TEXT("PASS"):TEXT("FAIL"),Sample,Skin,Hidden,Floor,Bounds.Max.X,Client);
+        Failed|=!Good;return Good;
+    }
     const auto Gun=Subject->WorldRifle->GetComponentTransform();
     if(!D->bWorldReferencePose)
     {

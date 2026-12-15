@@ -19,10 +19,11 @@ for keys, units and ranges. Numbers below describe Standard values.
   humans remain before the first match, the server cancels the ballot and resets READY.
   An explicit arena URL starts on that map. Offline games and reference arenas restart
   in place after `Match.Intermission` (10s by default).
-- Skull Hunt uses the same match timer, score limit and intermission. An enemy kill
-  drops a skull in the victim's team colour. Crossing an enemy skull adds one team point
-  and one skull to the collector's stats. Crossing a friendly skull removes it. The
-  server clears drops at round end and each uncollected skull expires after six turns.
+- Skull Hunt uses the same match timer, score limit and intermission. Every death drops
+  one skull in the victim's team colour, including friendly fire, falls and self-inflicted damage.
+  Crossing an enemy skull adds one team point and one skull to the collector's stats.
+  Crossing a friendly skull removes it. The server clears drops at round end and each
+  uncollected skull expires after six turns.
   `ERSkull` sets the 72 cm diameter for the mesh and pickup sphere, preserves ground
   clearance, and sends the collector the pickup sound after confirming collection.
 - Pre-match countdown (`Match.Countdown`, 10s): once the map is ready and a player is
@@ -144,8 +145,9 @@ view impulses by elapsed time. The camera offsets leave controller and server ai
 unchanged. Remote posture uses Unreal's smoothed mesh transform directly in
 exponential mode. FPS arms, weapon and muzzle flash render as FirstPerson primitives.
 Stable capsule dimensions skip redundant collision and overlap updates; posture blending,
-floor checks and ceiling clearance remain active. If turning puts an auxiliary clearance
-volume inside an obstacle, movement into it stops without pushing the player backwards.
+floor checks and ceiling clearance remain active. Weapons automatically stow against fixed
+cover and return when space opens. Approaching another player keeps the weapon drawn.
+Overlapping a neighbour’s weapon after a turn blocks further approach without pushing the player backwards.
 The physical capsule retains Unreal's normal overlap recovery.
 
 ## Controls

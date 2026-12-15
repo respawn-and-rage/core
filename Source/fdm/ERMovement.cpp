@@ -12,6 +12,7 @@
 #include "GameFramework/Character.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Misc/ConfigCacheIni.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -483,6 +484,46 @@ FRotator UERMovement::ConstrainProneRotation(const FRotator& Rotation) const
     }
     return Accepted.Rotator();
 }
+static FCollisionShape ReadyWeaponBox(const UERWeaponData* Data,const UCapsuleComponent* Capsule,
+    const FVector& Position,const FQuat& Rotation,float Blend,FVector& WeaponCentre)
+{
+    const float Scale=Capsule->GetShapeScale();
+    const FVector Forward = Rotation.GetForwardVector();
+    const auto Bounds = Data->Mesh->GetBounds();
+    const double MuzzleReach = FMath::Max(0.0, Bounds.Origin.X + Bounds.BoxExtent.X - Data->WorldStockContact.X) * Data->WorldWeaponScale;
+    // Reserve the horizontal space occupied by the ready weapon. The box
+    // begins in front of the torso and stays above the floor during sweeps.
+    const double Start = 20.0 * Scale;
+    const double End = FMath::Max(Start+8.0, FMath::Lerp(52.0,UERMovement::ProneBodyCentreX+85.0,double(Blend))*Scale + MuzzleReach);
+    WeaponCentre = Position + Forward*((Start+End)*.5)
+        + FVector::UpVector*(FMath::Lerp(39.5,25.0-Capsule->GetUnscaledCapsuleHalfHeight(),double(Blend)))*Scale;
+    return FCollisionShape::MakeBox(FVector((End-Start)*.5,18*Scale,9*Scale));
+}
+
+bool UERMovement::IsWeaponAtCover() const
+{
+    const auto* Player=Cast<AERCharacter>(CharacterOwner);
+    const auto* Data=Player && Player->Weapon ? Player->Weapon->Data.Get() : nullptr;
+    if(!Data || !Data->Mesh || !UpdatedComponent || IsOnLadder() || (IsMantling() && CustomMovementMode==3))return false;
+    const auto* Capsule=Player->GetCapsuleComponent();
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(ERWeaponCover),false,Player);
+    FCollisionResponseParams Fixed;
+    Fixed.CollisionResponse.SetAllChannels(ECR_Ignore);
+    Fixed.CollisionResponse.SetResponse(ECC_WorldStatic,ECR_Block);
+    // Test the drawn pose even when hidden, so stowing cannot clear its own obstruction.
+    if(Data->bWorldReferencePose)
+    {
+        FVector Centre;
+        const FQuat Rotation=UpdatedComponent->GetComponentQuat();
+        const auto Shape=ReadyWeaponBox(Data,Capsule,UpdatedComponent->GetComponentLocation(),Rotation,Locomotion.ProneBlend,Centre);
+        return GetWorld()->OverlapBlockingTestByChannel(Centre,Rotation,Capsule->GetCollisionObjectType(),Shape,Query,Fixed);
+    }
+    const auto* Box=Player->HeldWeaponClearance.Get();
+    return Player->WorldRifle->GetSkeletalMeshAsset()==Data->Mesh &&
+        GetWorld()->OverlapBlockingTestByChannel(Box->GetComponentLocation(),Box->GetComponentQuat(),
+            Capsule->GetCollisionObjectType(),FCollisionShape::MakeBox(Box->GetScaledBoxExtent()),Query,Fixed);
+}
+
 bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& NewRotation, bool bSweep, FHitResult* OutHit, ETeleportType Teleport)
 {
     if (!bSweep || !CharacterOwner || Teleport != ETeleportType::None)
@@ -500,20 +541,16 @@ bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& Ne
     // During ladder traversal the capsule sweeps the rung path. A carried sidearm
     // can overlap a rung while the pawn aligns to the ladder or crosses the top.
     const bool OnLadderPath=IsOnLadder() || (IsMantling() && CustomMovementMode==3);
+    // Fixed cover stows the item. Only the body sweeps stop the pawn there.
+    FCollisionResponseParams WeaponResponse;
+    WeaponResponse.CollisionResponse.SetResponse(ECC_WorldStatic,ECR_Ignore);
     if (HoldingWeapon && !OnLadderPath && Data->bWorldReferencePose)
     {
-        const FVector Forward = Rotation.GetForwardVector();
-        const auto Bounds = Data->Mesh->GetBounds();
-        const double MuzzleReach = FMath::Max(0.0, Bounds.Origin.X + Bounds.BoxExtent.X - Data->WorldStockContact.X) * Data->WorldWeaponScale;
-        // Reserve the horizontal space occupied by the ready weapon. The box
-        // begins in front of the torso and stays above the floor during sweeps.
-        const double Start = 20.0 * Scale;
-        const double End = FMath::Max(Start+8.0, FMath::Lerp(52.0,ProneBodyCentreX+85.0,double(Blend))*Scale + MuzzleReach);
-        const FVector WeaponCentre = UpdatedComponent->GetComponentLocation() + Forward*((Start+End)*.5)
-            + FVector::UpVector*(FMath::Lerp(39.5,25.0-Capsule->GetUnscaledCapsuleHalfHeight(),double(Blend)))*Scale;
+        FVector WeaponCentre;
+        const auto Shape=ReadyWeaponBox(Data,Capsule,UpdatedComponent->GetComponentLocation(),Rotation,Blend,WeaponCentre);
         FHitResult Cover;
         if (GetWorld()->SweepSingleByChannel(Cover, WeaponCentre, WeaponCentre+Delta, Rotation,
-            Capsule->GetCollisionObjectType(), FCollisionShape::MakeBox(FVector((End-Start)*.5,18*Scale,9*Scale)), Query)
+            Capsule->GetCollisionObjectType(), Shape, Query, WeaponResponse)
             && FMath::Abs(Cover.ImpactNormal.Z)<.5 && FVector::DotProduct(Delta,Cover.ImpactNormal)<0)
         {
             BodyHit=Cover;
@@ -528,7 +565,7 @@ bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& Ne
         FHitResult Hit;
         const bool Contact=Channel==ECC_GameTraceChannel2
             ? GetWorld()->SweepSingleByObjectType(Hit,Start,Start+Delta,Orientation,FCollisionObjectQueryParams(Channel),Shape,Query)
-            : GetWorld()->SweepSingleByChannel(Hit,Start,Start+Delta,Orientation,Channel,Shape,Query);
+            : GetWorld()->SweepSingleByChannel(Hit,Start,Start+Delta,Orientation,Channel,Shape,Query,WeaponResponse);
         const bool TrailingFloor = Blend > .5f && IsFalling() && Delta.Z < 0 && IsWalkable(Hit) &&
             !IsWithinEdgeTolerance(UpdatedComponent->GetComponentLocation(),Hit.ImpactPoint,Capsule->GetScaledCapsuleRadius());
         if(Contact && !TrailingFloor &&

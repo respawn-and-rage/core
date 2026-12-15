@@ -1303,6 +1303,9 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 Walker->Destroy();
             };
             const bool Urban=IsUrbanDistrict(T->Archetype);
+            TestFalse(TEXT("all breakable map panels use displaced fracture except whole panes"),
+                Map->GetCellWorld().GetPanels().ContainsByPredicate([](const auto& Panel)
+                {return !Panel.bIndestructible && !Panel.bPane && !Panel.bIrregularFracture;}));
             if(Urban)
             {
                 TestTrue(TEXT("urban starts are screened in both channels"),
@@ -1350,6 +1353,25 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 if(Id==TEXT("City"))
                     TestTrue(TEXT("side buildings flank the length of the boulevard"),
                         L.ArenaSize.Y>L.ArenaSize.X*1.25 && L.GroundLadderStart>=4);
+                if(Id==TEXT("City") || Id==TEXT("LittleTown"))
+                {
+                    bool West=false,East=false,High=false,Cross=false;
+                    for(const auto& Run:L.RooftopRoutes)
+                    {
+                        const FVector A=Run[0],B=Run.Last();
+                        if(FMath::Abs(A.Y-B.Y)>L.ArenaSize.Y-2100)
+                        {
+                            West|=A.X<0;
+                            East|=A.X>0;
+                            High|=A.Z>=740;
+                        }
+                        Cross|=A.X<0 && B.X>0;
+                    }
+                    TestTrue(TEXT("both banks, cross street and high roofs have continuous walks"),West && East && High && Cross);
+                    if(Id==TEXT("City"))
+                        TestTrue(TEXT("loading bays interrupt a straight sprint along the avenue"),
+                            World->LineTraceTestByChannel({0,700-L.ArenaSize.Y*.5,100},{0,L.ArenaSize.Y*.5-700,100},ECC_Pawn,Q));
+                }
                 if(Id!=TEXT("Ramelle"))
                 {
                     double Furthest=0;

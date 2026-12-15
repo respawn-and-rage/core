@@ -467,7 +467,7 @@ void UERPostureMesh::FinalizeBoneTransform()
                 FMath::Lerp(Side-ProneUp*.1f,(Knee-Hip).GetSafeNormal(),Blend));
         }
         const auto* HeldData=C && C->Weapon ? C->Weapon->Data.Get():nullptr;
-        if(HeldData && !HeldData->bWorldReferencePose)
+        if(HeldData && (!HeldData->bWorldReferencePose || C->IsWeaponStowed()))
         {
             const float Unit=1.f/FMath::Max(.1f,float(GetComponentScale().X));
             const FVector Up=GetComponentTransform().InverseTransformVectorNoScale(FVector::UpVector).GetSafeNormal();

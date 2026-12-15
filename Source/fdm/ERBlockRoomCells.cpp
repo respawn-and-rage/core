@@ -31,6 +31,22 @@ namespace
 {
     // 8 x 8 chunks of 32 cells: 12.8m at 5cm, so most panels draw as one component.
     constexpr int32 CellGroupTile=8;
+
+    // Generated box skins share the displaced surface and collision of ordinary panels.
+    // Only authored hollow meshes require triangle clipping.
+    bool NeedsClipping(const FERCellPanel& P)
+    {
+        return !P.Skin.IsEmpty() && !P.bSolidSkin;
+    }
+
+    void TagStructure(UDynamicMeshComponent* Mesh,const FERCellPanel& P)
+    {
+        Mesh->ComponentTags.Add(TEXT("ERDestructibleShell"));Mesh->ComponentTags.Add(P.SkinName);
+        const FString Structure=P.SkinName.ToString();
+        if(P.SkinName==TEXT("TownRoof"))Mesh->ComponentTags.Add(TEXT("ERTemplateRoof"));
+        if(Structure.StartsWith(TEXT("AlleyModule_")) && (Structure.EndsWith(TEXT("_Roof")) || Structure.EndsWith(TEXT("_Floor"))))
+            Mesh->ComponentTags.Add(FName(*Structure.LeftChop(Structure.EndsWith(TEXT("_Roof")) ? 5:6)));
+    }
 }
 
 void AERBlockRoom::ClearCells()
@@ -61,7 +77,7 @@ void AERBlockRoom::BuildCellComponents()
     for (int32 PanelIndex = 0; PanelIndex < Panels.Num(); ++PanelIndex)
     {
         const auto& Panel = Panels[PanelIndex];
-        if(!Panel.Skin.IsEmpty()){DirtySkinPanels.Add(PanelIndex);continue;}
+        if(NeedsClipping(Panel)){DirtySkinPanels.Add(PanelIndex);continue;}
         for (int32 TZ = 0; TZ < Panel.ChunksZ; TZ += CellGroupTile)
             for (int32 TX = 0; TX < Panel.ChunksX; TX += CellGroupTile)
             {
@@ -89,6 +105,11 @@ void AERBlockRoom::BuildCellComponents()
                 Mesh->SetCollisionProfileName(TEXT("BlockAll"));
                 Mesh->SetCanEverAffectNavigation(false);
                 if (auto* Surface = Panel.Surface ? Panel.Surface : MaterialCatalog->Find(Panel.Material)->Surface.Get()) Mesh->SetMaterial(0, Surface);
+                if(Panel.bSolidSkin)
+                {
+                    TagStructure(Mesh,Panel);
+                    Mesh->SetMaterial(1,Panel.InteriorSurface ? Panel.InteriorSurface:MaterialCatalog->Find(Panel.Material)->Surface.Get());
+                }
                 if(FireCargo && Panel.Material==EERBlockMaterial::Metal && Panel.Strength>1)
                 {
                     // All five panels of a container share its construction id.
@@ -110,7 +131,7 @@ void AERBlockRoom::RebuildCellChunk(int32 Index)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(ERCell_RebuildChunk);
     const int32 SkinPanelIndex=CellWorld.GetChunks()[Index].Panel;
-    if(!CellWorld.GetPanels()[SkinPanelIndex].Skin.IsEmpty()){DirtySkinPanels.Add(SkinPanelIndex);return;}
+    if(NeedsClipping(CellWorld.GetPanels()[SkinPanelIndex])){DirtySkinPanels.Add(SkinPanelIndex);return;}
     if (!ChunkGroups.IsValidIndex(Index) || ChunkGroups[Index] == INDEX_NONE) return;
     const double Start = FPlatformTime::Seconds();
     auto& Quads = ChunkFaceCache[Index];
@@ -159,8 +180,7 @@ static void MergeAdjoiningBoxes(TArray<FBox>& Boxes)
 static bool IsSolidRenderPanel(const FERCellWorld& World, const TArray<int32>& Members)
 {
     const auto& Panel = World.GetPanels()[World.GetChunks()[Members[0]].Panel];
-    if (Members.Num() <= 1 || Members.Num() != Panel.ChunksX * Panel.ChunksZ ||
-        Panel.bIrregularFracture || Panel.bVoronoi) return false;
+    if (Members.Num() != Panel.ChunksX * Panel.ChunksZ) return false;
     for (int32 Index : Members)
     {
         const auto& Chunk = World.GetChunks()[Index];
@@ -184,6 +204,7 @@ void AERBlockRoom::FlushCellGroups()
         auto* Normals = Mesh.Attributes()->PrimaryNormals();
         auto* UVs = Mesh.Attributes()->PrimaryUV();
         const auto& Panel = CellWorld.GetPanels()[CellWorld.GetChunks()[Members[0]].Panel];
+        if(Panel.bSolidSkin)Mesh.Attributes()->EnableMaterialID();
         const ERCellMesh::FRenderShell Shell(Panel);
         auto AppendFace = [&](const ERCellMesh::FQuad& Q)
         {
@@ -204,10 +225,16 @@ void AERBlockRoom::FlushCellGroups()
             }
             const int32 A = Mesh.AppendTriangle(Vertex[0], Vertex[1], Vertex[2]), B = Single ? INDEX_NONE:Mesh.AppendTriangle(Vertex[0], Vertex[2], Vertex[3]);
             ensure(A >= 0 && (Single || B >= 0));
+            if(Panel.bSolidSkin && Q.Corner[0][Axis]>0 && Q.Corner[0][Axis]<Shell.Extent[Axis])
+            {
+                if(A>=0)Mesh.Attributes()->GetMaterialID()->SetValue(A,1);
+                if(B>=0)Mesh.Attributes()->GetMaterialID()->SetValue(B,1);
+            }
             if (A >= 0) { Normals->SetTriangle(A, FIndex3i(Normal[0], Normal[1], Normal[2])); UVs->SetTriangle(A, FIndex3i(UV[0], UV[1], UV[2])); }
             if (B >= 0) { Normals->SetTriangle(B, FIndex3i(Normal[0], Normal[2], Normal[3])); UVs->SetTriangle(B, FIndex3i(UV[0], UV[2], UV[3])); }
         };
-        if (IsSolidRenderPanel(CellWorld, Members))
+        const bool Solid=IsSolidRenderPanel(CellWorld, Members);
+        if (Solid)
         {
             const FVector3f Size=Shell.Extent;
             for (int32 Axis = 0; Axis < 3; ++Axis)
@@ -241,8 +268,26 @@ void AERBlockRoom::FlushCellGroups()
         {
             const double MeshEnd=FPlatformTime::Seconds();
             CellGroupBoxes[Group]=Empty ? 0:1;
-            Component->GetBodySetup()->bDoubleSidedGeometry=true;
-            Component->UpdateCollision(false);
+            // A sweep entirely inside a thick wall cannot hit its outer triangles.
+            // Keep the exact volume until the first opening needs the displaced surface.
+            if(Solid)
+            {
+                Component->bEnableComplexCollision=false;
+                Component->CollisionType=CTF_UseSimpleAsComplex;
+                FKAggregateGeom Shapes;
+                Shapes.BoxElems.Emplace_GetRef(Panel.Size.X,Panel.Size.Y,Panel.Size.Z).Center=Panel.Size*.5;
+                Component->SetSimpleCollisionShapes(Shapes,true);
+            }
+            else
+            {
+                if(!Component->bEnableComplexCollision)
+                {
+                    Component->SetSimpleCollisionShapes(FKAggregateGeom(),false);
+                    Component->SetComplexAsSimpleCollisionEnabled(true,false);
+                }
+                Component->GetBodySetup()->bDoubleSidedGeometry=true;
+                Component->UpdateCollision(false);
+            }
             if(Empty)Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             RebuildProfile.MeshMs+=(MeshEnd-Start)*1000;
             RebuildProfile.CollisionMs+=(FPlatformTime::Seconds()-MeshEnd)*1000;
@@ -290,12 +335,8 @@ void AERBlockRoom::FlushSkinMeshes()
             Mesh=NewObject<UDynamicMeshComponent>(this,*FString::Printf(TEXT("Cells_Skin_P%d"),P.Id));AddInstanceComponent(Mesh);
             Mesh->SetMobility(EComponentMobility::Movable);Mesh->SetNetAddressable();Mesh->SetupAttachment(RootComponent);Mesh->SetRelativeTransform(P.Transform);
             Mesh->SetDeferredCollisionUpdatesEnabled(true,false);Mesh->SetMeshDrawPath(EDynamicMeshDrawPath::StaticDraw);Mesh->SetTangentsType(EDynamicMeshComponentTangentsMode::AutoCalculated);
-            Mesh->bEnableComplexCollision=!P.bSolidSkin;Mesh->CollisionType=P.bSolidSkin ? CTF_UseSimpleAsComplex:CTF_UseComplexAsSimple;Mesh->SetCollisionProfileName(TEXT("BlockAll"));Mesh->SetCanEverAffectNavigation(false);
-            Mesh->ComponentTags.Add(TEXT("ERDestructibleShell"));Mesh->ComponentTags.Add(P.SkinName);
-            const FString Structure=P.SkinName.ToString();
-            if(P.SkinName==TEXT("TownRoof"))Mesh->ComponentTags.Add(TEXT("ERTemplateRoof"));
-            if(Structure.StartsWith(TEXT("AlleyModule_")) && (Structure.EndsWith(TEXT("_Roof")) || Structure.EndsWith(TEXT("_Floor"))))
-                Mesh->ComponentTags.Add(FName(*Structure.LeftChop(Structure.EndsWith(TEXT("_Roof")) ? 5:6)));
+            Mesh->bEnableComplexCollision=true;Mesh->CollisionType=CTF_UseComplexAsSimple;Mesh->SetCollisionProfileName(TEXT("BlockAll"));Mesh->SetCanEverAffectNavigation(false);
+            TagStructure(Mesh,P);
             Mesh->SetMaterial(0,P.Surface ? P.Surface:MaterialCatalog->Find(P.Material)->Surface.Get());Mesh->SetMaterial(1,P.InteriorSurface ? P.InteriorSurface:MaterialCatalog->Find(P.Material)->Surface.Get());
             Mesh->RegisterComponent();SkinMeshes.Add(SkinPanelIndex,Mesh);SkinComponentPanels.Add(Mesh,SkinPanelIndex);
         }
@@ -304,16 +345,8 @@ void AERBlockRoom::FlushSkinMeshes()
         const int32 Triangles=Geometry.TriangleCount();const bool Empty=Triangles==0;
         RebuildProfile.Quads+=FMath::DivideAndRoundUp(Triangles,2);
         Mesh->SetMesh(MoveTemp(Geometry));const double Built=FPlatformTime::Seconds();
-        if(P.bSolidSkin)
-        {
-            bool Intact=true;for(int32 C=P.FirstChunk;C<P.FirstChunk+P.ChunksX*P.ChunksZ;++C)Intact&=CellWorld.GetChunks()[C].Revision==0;
-            TArray<FBox> Boxes,Chunk;
-            if(Intact)Boxes.Add(FBox(FVector::ZeroVector,P.Size));
-            else for(int32 C=P.FirstChunk;C<P.FirstChunk+P.ChunksX*P.ChunksZ;++C){ERCellMesh::BuildBoxes(CellWorld,C,Chunk);Boxes.Append(Chunk);}
-            FKAggregateGeom Shapes;for(const auto& Box:Boxes){const auto S=Box.GetSize();auto& E=Shapes.BoxElems.Emplace_GetRef(S.X,S.Y,S.Z);E.Center=Box.GetCenter();}
-            RebuildProfile.Boxes+=Boxes.Num();Mesh->SetSimpleCollisionShapes(Shapes,true);
-        }
-        else {Mesh->GetBodySetup()->bDoubleSidedGeometry=true;Mesh->UpdateCollision(false);}
+        Mesh->GetBodySetup()->bDoubleSidedGeometry=true;
+        Mesh->UpdateCollision(false);
         Mesh->SetCollisionEnabled(Empty || (!HasAuthority() && !bMapReady) ? ECollisionEnabled::NoCollision:ECollisionEnabled::QueryAndPhysics);
         RebuildProfile.MeshMs+=(Built-Start)*1000;RebuildProfile.CollisionMs+=(FPlatformTime::Seconds()-Built)*1000;++RebuildProfile.Groups;
     }
@@ -330,7 +363,7 @@ bool AERBlockRoom::ResolveCell(const FHitResult& Hit, FERCellId& Id) const
     {
         const int32 PanelIndex=CellWorld.GetChunks()[*Chunk].Panel;
         const auto& Panel=CellWorld.GetPanels()[PanelIndex];
-        if(Panel.bIrregularFracture && !Panel.bVoronoi)
+        if(Panel.bIrregularFracture)
         {
             // Map the contacted triangle back to its undeformed grid face. The
             // displacement is less than half a cell, so every corner is unambiguous.
@@ -605,7 +638,7 @@ bool AERBlockRoom::ValidateCells() const
     for (int32 I = 0; I < Chunks.Num(); ++I)
     {
         const auto& P=CellWorld.GetPanels()[Chunks[I].Panel];
-        if(!P.Skin.IsEmpty())
+        if(NeedsClipping(P))
         {
             const auto* Found=SkinMeshes.Find(Chunks[I].Panel);if(!Found || !*Found || CellMeshes[I])return false;
             const auto* Skin=Found->Get();const auto* SkinPanelIndex=SkinComponentPanels.Find(Skin);
@@ -642,8 +675,7 @@ bool AERBlockRoom::ValidateCells() const
         const int32 Merged = CellGroupBoxes[Group];
         if(CellWorld.GetPanels()[Chunks[CellGroupChunks[Group][0]].Panel].bIrregularFracture)
         {
-            const bool Voronoi=Chunks[CellGroupChunks[Group][0]].Panel>=0 && CellWorld.GetPanels()[Chunks[CellGroupChunks[Group][0]].Panel].bVoronoi;
-            if(Triangles!=(Voronoi ? Expected:2*Expected) || (Merged==0)!=(Triangles==0))return false;
+            if(Triangles!=2*Expected || (Merged==0)!=(Triangles==0))return false;
             if(Triangles && Mesh->GetCollisionEnabled()!=ECollisionEnabled::NoCollision &&
                 !Mesh->GetBodyInstance()->IsValidBodyInstance())return false;
             continue;

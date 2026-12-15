@@ -350,7 +350,7 @@ FString AERBlockRoom::GetStatistics() const
     for (int32 B:ChunkBoxes) Boxes+=B;
     for(const auto& Entry:SkinMeshes)if(Entry.Value){Entry.Value->ProcessMesh([&](const UE::Geometry::FDynamicMesh3& M){Quads+=FMath::DivideAndRoundUp(M.TriangleCount(),2);});Boxes+=Entry.Value->GetSimpleCollisionShapes().BoxElems.Num();}
     GetDebrisCounts(Debris,Physics);
-    return FString::Printf(TEXT("%s resolution=%.0fcm cells=%lld alive=%lld destroyed=%lld detached=%lld panels=%d chunks=%d groups=%d quads=%d boxes=%d generation=%.2fms update=%.2fms chunks_updated=%d mesh=%.2fms collision=%.2fms debris=%d physics=%d support=%.2fms pending=%d"),
+    return FString::Printf(TEXT("%s calibration=%.0fcm cells=%lld alive=%lld destroyed=%lld detached=%lld panels=%d chunks=%d groups=%d quads=%d boxes=%d generation=%.2fms update=%.2fms chunks_updated=%d mesh=%.2fms collision=%.2fms debris=%d physics=%d support=%.2fms pending=%d"),
         *GetLayoutStatistics(), CellSettings.CellSize, CellWorld.GetCellCount(), CellWorld.GetCellCount()-CellWorld.GetRemovedCount(), CellWorld.GetRemovedCount()-CellWorld.GetDetachedCount(), CellWorld.GetDetachedCount(),
         CellWorld.GetPanels().Num(), CellWorld.GetChunks().Num(), CellGroupChunks.Num()+SkinMeshes.Num(), Quads, Boxes, GenerationMs, LastUpdateMs, LastGroupsRebuilt, UpdateProfile.MeshMs, UpdateProfile.CollisionMs, Debris, Physics, LastSupportMs, bSupportPending);
 }

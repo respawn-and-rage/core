@@ -33,6 +33,8 @@ have flat sheet-metal roofs.
   Passages are 3m wide with a 4m diagonal bend; one straight line across a block stays blocked.
 - Huts have 220cm doors and keep 1.8m of deck in front of each long wall; balcony cover has no
   side returns. Block stairs are 2m wide, gallery and lookout stairs 1.8m.
+- Solid beams use the shared [fracture grid](../DESTRUCTION.md). Their layer health
+  scales with depth against the 2 cm timber reference.
 - Floors are boards: plank runs clear of ladder wells are one panel each. Ladders are fixed
   instanced timber.
 - Each base has a variant (gallery, covered porch or barracks), a corner lookout, a side shack

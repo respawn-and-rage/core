@@ -1653,7 +1653,7 @@ bool AERCharacter::CanHoldWeaponOnLadder() const
 bool AERCharacter::IsWeaponStowed() const
 {
     const auto* M=Cast<UERMovement>(GetCharacterMovement());
-    return Weapon && M && (M->IsRockClimbing() || M->IsWeaponAtRock() || M->IsWeaponAtLadder() || (!CanHoldWeaponOnLadder() &&
+    return Weapon && M && (M->IsRockClimbing() || M->IsWeaponAtCover() || M->IsWeaponAtRock() || M->IsWeaponAtLadder() || (!CanHoldWeaponOnLadder() &&
         (M->IsOnLadder() || (M->IsMantling() && M->CustomMovementMode==3) ||
             M->ShouldLowerWeaponForLedge())));
 }

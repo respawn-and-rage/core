@@ -28,6 +28,16 @@ struct FERWeaponAccuracyMode
 
 namespace ERWeaponAccuracy
 {
+// Count accepted cartridges across trigger releases, independently of recovery.
+inline uint8 OpeningIndex(uint8 Previous,double Elapsed)
+{
+    return Elapsed>=.55 ? 0 : Previous;
+}
+inline float OpeningScale(uint8 Index)
+{
+    constexpr float Scales[]={.5f,.65f,.85f};
+    return Index<UE_ARRAY_COUNT(Scales) ? Scales[Index] : 1.f;
+}
 inline float Degrees(float Offset)
 { return FMath::RadiansToDegrees(FMath::Atan(FMath::Max(0.f,Offset)*.001f)); }
 inline float Recover(float Amount, double Seconds, float RecoveryTime)

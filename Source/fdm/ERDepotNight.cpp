@@ -7,6 +7,7 @@ bool AERDepotNight::GenerateLogicalWorld()
     TArray<FERMapLamp> NextLamps;
     TArray<FERMapLightZone> NextZones;
     ERMapLighting::BuildDepot(CellSettings.CellSize, MapLampSurface, Panels, NextLamps, NextZones);
+    FERCellWorld::ConfigureFracture(Panels, CellSettings);
     if (!BuildCellWorld(Panels)) return false;
     MapLamps = MoveTemp(NextLamps);
     MapLightZones = MoveTemp(NextZones);

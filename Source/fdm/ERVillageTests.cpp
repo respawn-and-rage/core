@@ -140,7 +140,13 @@ bool FERVillageLayoutTest::RunTest(const FString& Parameters)
             const auto& P=L.Panels[Own];
             if(!Panels.Contains(Key(P,true))){AddError(TEXT("unpaired Village construction"));return false;}
             TestTrue(TEXT("only timber and sheet metal"),P.Material==EERBlockMaterial::Wood || P.Material==EERBlockMaterial::Metal);
-            if(P.Material==EERBlockMaterial::Wood){Solid|=P.Size.Y>=8;TestTrue(TEXT("wood cells retain calibrated depth"),FMath::IsNearlyEqual(P.Cell.Y,2));}
+            if(P.Material==EERBlockMaterial::Wood)
+            {
+                Solid|=P.Size.Y>=8;
+                TestTrue(TEXT("timber retains the resistance of its 2 cm layers after fitting"),
+                    P.bIrregularFracture && FMath::IsNearlyEqual(P.Cell.Y,FERCellWorld::FitCell(P.Size.Y,10.)) &&
+                    FMath::IsNearlyEqual(P.Cell.Y,2.*P.HealthScale,.001));
+            }
             else TestTrue(TEXT("metal retains calibrated sheet thickness"),FMath::IsNearlyEqual(P.Size.Y,.2));
             TestFalse(TEXT("no permanently anchored upper timber"),P.bAnchored);
             const auto Box=FBox(FVector::ZeroVector,P.Size).TransformBy(P.Transform);

@@ -101,8 +101,7 @@ static bool BuildLevel(const FERProceduralConfig& C, const FERBlockRoomConfig& B
         L.Routes.Add({Center,FVector(X,Top ? Near-50 : -Near+50,100),FVector(X,0,100)});
         if (Index == 0) L.Spawn = Center;
     }
-    // Each wall slot becomes its construction's cell panels; openings are holes
-    // (door jambs stay exact: openings lie on the 25cm grid, cells on 5cm).
+    // Each wall slot carries its openings through the final cell fit.
     const float T=B.BlockSize.Y;
     for (int32 W=0; W<L.Walls.Num(); ++W)
     {
@@ -247,6 +246,7 @@ bool ERProcedural::Build(const FERProceduralConfig& C,const FERBlockRoomConfig& 
             Layout=MoveTemp(Plain);Layout.GroundPanelStart=Layout.Panels.Num();Layout.GroundFixedStart=Layout.FixedPieces.Num();Layout.GroundLadderStart=Layout.Ladders.Num();
         }
         FurnishInteriors(C.Seed,Layout,Cells);
+        FERCellWorld::ConfigureFracture(Layout.Panels,Cells);
         UE_LOG(LogTemp,Display,TEXT("ER_SHARED_PASSES seed=%d team=%d ms=%.1f"),C.Seed,C.ExpectedTeamSize,(FPlatformTime::Seconds()-Start)*1000);
     };
     if(C.TemplateAsset && C.ExpectedTeamSize>0)
@@ -630,6 +630,7 @@ bool AERProceduralMap::GenerateLogicalWorld()
     if(LayoutConfig.TemplateAsset && LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::UrbanTown)
         BuildTownConstruction(Next,CellSettings.CellSize);
     if (Next.RockyCoverOnly) ERProcedural::BuildRockDamagePanels(Next, CellSettings.CellSize);
+    FERCellWorld::ConfigureFracture(Next.Panels, CellSettings);
     if (!BuildCellWorld(Next.Panels)) return false;
     MapLamps = MoveTemp(NextLamps);
     MapLightZones = MoveTemp(NextLightZones);

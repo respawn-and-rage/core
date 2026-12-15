@@ -7,6 +7,7 @@
 #include "ERMenuScene.h"
 #include "ERPostureMesh.h"
 #include "ERSkull.h"
+#include "ERGameplayMessages.h"
 #include "Animation/AnimInstance.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -551,6 +552,36 @@ bool AERLobbyProbe::TickSkullHunt(AERPlayerController& PC, const AERGameState& S
     if (Phase == 84)
     {
         Check(!Skull && State.AlphaScore == 1 && HostStats->Skulls == 1 && HostStats->Kills == 2, TEXT("enemy_skull_scores_once"));
+        auto* Mode = GetWorld()->GetAuthGameMode<AERGameMode>();
+        for (auto* Rival : Rivals)
+        {
+            auto* Remote = CastChecked<AERPlayerController>(Rival->GetController());
+            Remote->RespawnAllowedAt = 0;
+            Mode->RequestRespawn(Remote);
+        }
+        Phase = 86;
+        Deadline = Now + 1;
+        return false;
+    }
+    if (Phase == 86)
+    {
+        if (Rivals[0]->Health->IsProtected() || Rivals[1]->Health->IsProtected()) return false;
+        // Count synchronously before any player can collect a drop.
+        auto CheckDrop = [&](AERCharacter* Victim, AController* Killer, const FERMessageDamage& Facts, int32 Expected, const TCHAR* Label)
+        {
+            Victim->Health->ReceiveDamage(10000.f, Killer, 0.f, Facts);
+            int32 Count = 0;
+            for (TActorIterator<AERSkull> It(GetWorld()); It; ++It) ++Count;
+            Check(Victim->Health->bDead && Count == Expected, Label);
+        };
+        CheckDrop(Rivals[0], Rivals[1]->GetController(), {}, 1, TEXT("friendly_fire_drops_one_skull"));
+        FERMessageDamage Grenade;
+        Grenade.Grenade = Grenade.Explosion = true;
+        CheckDrop(Rivals[1], Rivals[1]->GetController(), Grenade, 2, TEXT("own_grenade_drops_one_skull"));
+        FERMessageDamage Fall;
+        Fall.Fall = true;
+        CheckDrop(HostPawn, nullptr, Fall, 3, TEXT("fall_drops_one_skull"));
+        Check(State.AlphaScore == 1 && State.OmegaScore == 0 && HostStats->Skulls == 1, TEXT("skull_drops_give_no_points"));
         return true;
     }
     ++Phase;

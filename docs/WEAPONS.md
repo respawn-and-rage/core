@@ -66,7 +66,7 @@ CS2 seeds or spray paths: never claim CS2 parity.
 - Bullets: server anatomical traces with a 2cm edge tolerance, used only if no exact body
   intersection exists on that target. Exact hits retain their anatomical zone. Bodies remain
   smaller than some clothing and boots; the tolerance trades fewer visible misses for a small
-  margin outside the figure. Melee retains exact current-time body traces.
+  margin outside the figure.
   `UERPostureMesh` pushes its procedural pose to the physics bodies and records server poses.
   Remote bullet queries interpolate this history using a server estimate of RTT/2 plus the
   elapsed server time since the last accepted movement view, sharing a 200ms total cap.
@@ -91,7 +91,10 @@ CS2 seeds or spray paths: never claim CS2 parity.
   zone and armor once.
 - Knife: server anatomical trace with cover, 160cm reach, 0.5s cooldown. Base 40; head/neck
   80, torso 40, limbs 25; +20 on head/neck/torso from the rear 120° ground sector.
-  Unknown bones keep 40 with no rear bonus.
+  Unknown bones keep 40 with no rear bonus. The server checks current bodies along the
+  reticle first. On a miss it samples 4° and then 8° around that line, keeping the nearest
+  visible contact on the first successful ring. Each sample respects cover and the central
+  obstruction distance. A swing applies damage once.
 - Tracers: every authorized bullet shot uses server endpoints. The first-person streak
   travels along a fixed world-space path, starting from the muzzle sampled at prediction
   when available. Third-person segments stay fixed with a speed-dependent gap, shortened
@@ -144,9 +147,10 @@ Items without a reference pose (knife, hand grenades, Claymore) share a two-hand
 the authored wrist rotation, so the grip on `HandGrip_R` is unchanged, and the empty left arm
 relaxed at the hip. The carry fades out with the prone blend; the grenade throw pose applies on top.
 
-Drawn weapons keep their authored pose near cover. Movement reserves space for the weapon
-and sweeps against other players’ held weapons, including when the approaching player is unarmed.
-A nearby ladder or climbable rock can stow the weapon to allow the approach. The FPS rig uses the camera's separate FirstPerson scale. Prone carry
+Fixed cover temporarily stows the selected item when its ready volume overlaps the obstacle.
+The body can keep moving up to the obstacle. Turning or moving clear restores the selected item.
+Other players and their drawn weapons still reserve space, including when the approaching
+player is unarmed. Ladders and climbable rocks retain their traversal rules. The FPS rig uses the camera's separate FirstPerson scale. Prone carry
 keeps the stock at shoulder height and changes the elbow bend pole. During prone optical ADS,
 the head faces along the sights and the rear ocular follows the same line as the player’s view. The prone torso
 and per-mesh ground clearance are described in [CHARACTERS](CHARACTERS.md). These cosmetic

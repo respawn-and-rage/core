@@ -66,3 +66,45 @@ bool ERShotTrace::Pellet(UWorld* World,FHitResult& Hit,const FVector& Start,cons
     }
     return Found;
 }
+
+bool ERShotTrace::Melee(UWorld* World,FHitResult& Hit,const FVector& Start,const FVector& End,const FCollisionQueryParams& Query)
+{
+    FContext Context(World,Query,-1);
+    // Bound the extra anatomy queries to nearby players. Allow a full body
+    // length beyond the reach for prone limbs and network smoothing.
+    const double Range=FVector::Distance(Start,End);
+    Context.Targets.RemoveAll([&](const FContext::FTarget& Target)
+    {
+        return FVector::DistSquared(Start,Target.Character->GetActorLocation())>FMath::Square(Range+200.);
+    });
+    const bool Direct=Pellet(World,Hit,Start,End,Query,-1,&Context);
+    if((Direct && Cast<AERCharacter>(Hit.GetActor())) || Context.Targets.IsEmpty())return Direct;
+
+    // Prefer the reticle, then the closest visible body on the inner or outer ring.
+    // Keep every sample within reach and stop at any cover under the reticle.
+    const double Reach=Direct ? Hit.Distance : Range;
+    if(Reach<=UE_KINDA_SMALL_NUMBER)return Direct;
+    const FVector Forward=(End-Start).GetSafeNormal();
+    FVector Right,Up;
+    Forward.FindBestAxisVectors(Right,Up);
+    for(int32 Ring=1;Ring<=2;++Ring)
+    {
+        const double Radius=FMath::Tan(FMath::DegreesToRadians(4.*Ring));
+        const int32 Count=8*Ring;
+        bool Found=false;
+        for(int32 Index=0;Index<Count;++Index)
+        {
+            const double Angle=2.*UE_PI*Index/Count;
+            const FVector Direction=(Forward+Radius*(Right*FMath::Cos(Angle)+Up*FMath::Sin(Angle))).GetSafeNormal();
+            FHitResult Candidate;
+            if(Pellet(World,Candidate,Start,Start+Direction*Reach,Query,-1,&Context) &&
+                Cast<AERCharacter>(Candidate.GetActor()) && (!Found || Candidate.Distance<Hit.Distance))
+            {
+                Hit=Candidate;
+                Found=true;
+            }
+        }
+        if(Found)return true;
+    }
+    return Direct;
+}

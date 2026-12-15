@@ -15,7 +15,9 @@ app session. Bot counts are independent. The choice applies to offline session r
 For Alleys, **Map variant** selects Classic (default) or Galleries in Play Offline.
 
 Classic uses a half-turn pair of districts inspired by the supplied Dust II
-reference. Mid runs between the screened bases through two arched gates. Long
+reference. Each screened base sits 7 m toward its Long entrance, on opposite sides of Mid.
+The outer exit leads to the vestibule. The inner exit leads to the market and
+turns past a brick screen to reach the two arched gates on Mid. Long
 passes through a two-door vestibule and turns at a sunken court. A 21 m ramp
 climbs to the upper court. The pit descends 2.2 m over 8 m. The covered
 crossing from Mid leads to a switchback stair, then Short follows Mid and
@@ -52,14 +54,13 @@ Map.FixedSeed controls replay. Explicit standalone development URLs still select
 their respective studies. Unsized editor recipes retain the original builder.
 
 The native generator needs no external source files at runtime. It targets
-1,300 m² per team-size unit. The 3v3 base centres are 76 m apart. Main streets get an extra 105 cm per side
+1,300 m² per team-size unit. The 3v3 bases have a longitudinal separation of 76 m. Main streets get an extra 105 cm per side
 before area fitting and snapping to the one-metre grid. Each 8 × 10 m stair hall
 contains two opposing flights of 16 steps with a shared landing. The generator
 counts overlapping storeys once, and retries disconnected or out-of-budget layouts.
 The study drawings show the intended topology. Runtime landings, widths, spawn
 screens and rejected seeds can differ. Each stair occupies an opening in the upper
-floor. Only stairs and ramps join the two floor masks. The regular match always
-uses displaced fracture cells, independent of local preview switches.
+floor. Only stairs and ramps join the two floor masks. All maps use the shared [fracture grid](../DESTRUCTION.md).
 
 Classic flood-fills the exterior and keeps a four-metre building frontage
 on the outer streets. Enclosed lots stay solid. The facades close the

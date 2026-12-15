@@ -1,5 +1,4 @@
 #include "ERCellWorld.h"
-#include "ERCellVoronoi.h"
 #include "Materials/MaterialInterface.h"
 #include "Algo/BinarySearch.h"
 #include "ERMeshCells.h"
@@ -16,6 +15,34 @@ int32 FindDamaged(const FERCellChunk& C, uint32 Index)
 }
 bool TestBit(const TArray<uint64>& Bits, int32 I) { return (Bits[I >> 6] >> (I & 63)) & 1; }
 void ClearBit(FERCellAliveBits& Bits, int32 I) { Bits[I >> 6] &= ~(1ull << (I & 63)); }
+}
+
+// Shared by layout analysis and the final world (including late lighting and rock panels).
+void FERCellWorld::ConfigureFracture(TArray<FERCellPanelDesc>& Panels, const FERCellSettings& Settings)
+{
+    for(auto& Panel : Panels)
+    {
+        if(Panel.bIndestructible || Panel.bPane || Panel.bIrregularFracture)continue;
+        Panel.bIrregularFracture=true;
+        const double OriginalDepth=Panel.Cell.Y;
+        if(Panel.bVerticalFractureEdges)
+        {
+            // Two courses and roughly one litre per fragment on thin walkable slabs.
+            const double Layer=Panel.Size.Z/2.;
+            const double Pitch=FMath::Sqrt(1000./Layer);
+            Panel.Cell={FitCell(Panel.Size.X,Pitch),FitCell(Panel.Size.Y,Pitch),Layer};
+            Panel.HealthScale=FMath::Max(1.f,static_cast<float>(Layer/Settings.CellSize));
+        }
+        else
+        {
+            for(int32 Axis=0;Axis<3;++Axis)
+                if(Panel.Cell[Axis]<Panel.Size[Axis])
+                    Panel.Cell[Axis]=FitCell(Panel.Size[Axis],10.);
+            // A single sheet retains its thickness and resistance. Preserve reinforcement.
+            if(OriginalDepth>0 && Panel.Cell.Y>OriginalDepth)
+                Panel.HealthScale=static_cast<float>(Panel.Cell.Y/OriginalDepth);
+        }
+    }
 }
 
 void FERCellWorld::AddConstruction(int32 WallId, EERBlockMaterial Material, const FTransform& Slot, const FVector& S,
@@ -67,7 +94,7 @@ bool FERCellWorld::Build(const TArray<FERCellPanelDesc>& Desc, const FERCellSett
     auto Mix = [&H](double V) { H = HashCombineFast(H, ::GetTypeHash(FMath::RoundToInt64(V * 1000))); };
     for (const auto& D : Desc)
     {
-        if (Ids.Contains(D.Id) || !FMath::IsFinite(D.Strength) || D.Strength<1 || D.Strength>16 || D.Transform.ContainsNaN() || !D.Transform.GetScale3D().Equals(FVector::OneVector, 1.e-4) ||
+        if (Ids.Contains(D.Id) || !FMath::IsFinite(D.HealthScale) || D.HealthScale<1 || !FMath::IsFinite(D.Strength) || D.Strength<1 || D.Strength>16 || D.Transform.ContainsNaN() || !D.Transform.GetScale3D().Equals(FVector::OneVector, 1.e-4) ||
             D.Transform.GetLocation().GetAbs().GetMax() > 1000000 || !Catalog->Find(D.Material)) { Error = FString::Printf(TEXT("invalid panel %d"), D.Id); return false; }
         Ids.Add(D.Id);
         FIntVector N;
@@ -108,6 +135,7 @@ bool FERCellWorld::Build(const TArray<FERCellPanelDesc>& Desc, const FERCellSett
                         if (TestBit(C.Alive, I)) { ClearBit(C.Alive, I); --C.AliveCount; ++Voids; }
                     }
                 }
+                if(!D.Holes.IsEmpty())C.InitialAlive=C.Alive;
                 C.Bounds = FBox(FVector(C.X0 * D.Cell.X, 0, C.Z0 * D.Cell.Z), FVector((C.X0 + C.SX) * D.Cell.X, D.Size.Y, (C.Z0 + C.SZ) * D.Cell.Z)).TransformBy(D.Transform);
             }
         if(!D.Skin.IsEmpty())
@@ -138,10 +166,9 @@ bool FERCellWorld::Build(const TArray<FERCellPanelDesc>& Desc, const FERCellSett
             H=HashCombineFast(H,D.SkinCRC);H=HashCombineFast(H,uint32(D.bSolidSkin));H=HashCombineFast(H,FCrc::StrCrc32(*D.SkinName.ToString()));
         }
         if(Cells-Voids>(HasSkins ? 96000000:MaxCells)){Error=TEXT("occupied cell budget exceeded");return false;}
-        if(D.bVerticalFractureEdges && !D.bVoronoi)H=HashCombineFast(H,0x4c495053u);
-        if(D.bVoronoi)H=HashCombineFast(H,0x564F5233u);
+        if(D.bVerticalFractureEdges)H=HashCombineFast(H,0x4c495053u);
         if(D.bIrregularFracture)H=HashCombineFast(H,0x46524143u);
-        H = HashCombineFast(H, ::GetTypeHash(D.Id)); H = HashCombineFast(H, ::GetTypeHash(uint8(D.Material)));Mix(D.Strength);
+        H = HashCombineFast(H, ::GetTypeHash(D.Id)); H = HashCombineFast(H, ::GetTypeHash(uint8(D.Material)));Mix(D.Strength);Mix(D.HealthScale);
         if(D.Surface)H=HashCombineFast(H,FCrc::StrCrc32(*D.Surface->GetPathName()));
         if(D.InteriorSurface)H=HashCombineFast(H,FCrc::StrCrc32(*D.InteriorSurface->GetPathName()));
         H = HashCombineFast(H, ::GetTypeHash(uint32(D.bPane) | (uint32(D.bIndestructible) << 1) | (uint32(D.bAnchorBottom) << 2) | (uint32(D.bAnchored) << 3)));Mix(D.AnchorHeight);
@@ -223,7 +250,7 @@ FBox FERCellWorld::GetCellBox(const FERCellId& Id) const
 FVector FERCellWorld::GetCellCenter(const FERCellId& Id) const
 {
     const auto& P=Panels[Id.Panel];
-    return P.Transform.TransformPosition(P.bVoronoi ? ERCellVoronoi::Site(P,Id):GetCellBox(Id).GetCenter());
+    return P.Transform.TransformPosition(GetCellBox(Id).GetCenter());
 }
 bool FERCellWorld::IsAnchored(const FERCellId& Id) const
 {
@@ -255,15 +282,6 @@ void FERCellWorld::MarkDirty(int32 Panel, int32 X, int32 Z, TSet<int32>& Dirty) 
     const FIntVector& N = Panels[Panel].Dims;
     const int32 Own = GetChunkIndex(Panel, X, Z);
     Dirty.Add(Own);
-    if(Panels[Panel].bVoronoi)
-    {
-        const auto& P=Panels[Panel];
-        const int32 Pad=FMath::CeilToInt32(ERCellVoronoi::Radius(P)/P.Cell.X);
-        // Galleria slabs span a single chunk in depth.
-        Dirty.Add(GetChunkIndex(Panel,FMath::Max(0,X-Pad),Z));
-        Dirty.Add(GetChunkIndex(Panel,FMath::Min(N.X-1,X+Pad),Z));
-        return;
-    }
     // A removed border cell exposes a face that belongs to the neighbouring chunk.
     for (const FIntPoint& D : {FIntPoint(-1, 0), FIntPoint(1, 0), FIntPoint(0, -1), FIntPoint(0, 1)})
     {
@@ -349,24 +367,6 @@ bool FERCellWorld::LocateCell(int32 Panel, const FVector& Point, const FVector& 
     const FVector Local = P.Transform.InverseTransformPosition(Point - Normal.GetSafeNormal() * FMath::Min(.05, P.Cell.GetMin() * .25)) / P.Cell;
     FIntVector Cell;
     for (int32 A = 0; A < 3; ++A) Cell[A] = FMath::Clamp(FMath::FloorToInt(Local[A]), 0, P.Dims[A] - 1);
-    if(P.bVoronoi)
-    {
-        const double R=ERCellVoronoi::Radius(P);
-        FIntVector Pad;
-        for(int32 A=0;A<3;++A)Pad[A]=FMath::CeilToInt32(R/P.Cell[A]);
-        double BestDistance=FMath::Square(R+.1);
-        bool Found=false;
-        for(int32 X=Cell.X-Pad.X;X<=Cell.X+Pad.X;++X)
-            for(int32 Y=Cell.Y-Pad.Y;Y<=Cell.Y+Pad.Y;++Y)
-                for(int32 Z=Cell.Z-Pad.Z;Z<=Cell.Z+Pad.Z;++Z)
-                {
-                    const FERCellId Id{Panel,X,Y,Z};
-                    if(!IsAlive(Id))continue;
-                    const double Distance=FVector::DistSquared(Local*P.Cell,ERCellVoronoi::Site(P,Id));
-                    if(Distance<BestDistance){Out=Id;BestDistance=Distance;Found=true;}
-                }
-        return Found;
-    }
     if (IsAlive(Panel, Cell.X, Cell.Y, Cell.Z)) { Out = {Panel, Cell.X, Cell.Y, Cell.Z}; return true; }
     // Shared faces and inflated thin collision: take the nearest alive neighbour.
     double Best = TNumericLimits<double>::Max();

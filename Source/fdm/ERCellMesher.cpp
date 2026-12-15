@@ -1,12 +1,10 @@
 #include "ERCellMesher.h"
-#include "ERCellVoronoi.h"
 
 void ERCellMesh::BuildFaces(const FERCellWorld& World, int32 ChunkIndex, TArray<FQuad>& Quads,bool FracturesOnly)
 {
     Quads.Reset();
     const auto& C = World.GetChunks()[ChunkIndex];
     const auto& P = World.GetPanels()[C.Panel];
-    if(P.bVoronoi){ERCellVoronoi::Build(World,ChunkIndex,Quads);return;}
     if (C.AliveCount == 0) return;
     const FIntVector Ext(C.SX, P.Dims.Y, C.SZ);
     auto Alive = [&](const FIntVector& L) { return World.IsAlive(C.Panel, C.X0 + L.X, L.Y, C.Z0 + L.Z); };
@@ -19,13 +17,14 @@ void ERCellMesh::BuildFaces(const FERCellWorld& World, int32 ChunkIndex, TArray<
             for(int32 Y=0;Y<Ext.Y;++Y)
                 for(int32 Z=0;Z<Ext.Z;++Z)
                 {
-                    if(Alive({X,Y,Z}))continue;
+                    if(Alive({X,Y,Z}) || !World.WasInitiallyAlive({C.Panel,C.X0+X,Y,C.Z0+Z}))continue;
                     for(int32 DX=0;DX<=1;++DX)
                         for(int32 DY=0;DY<=1;++DY)
                             for(int32 DZ=0;DZ<=1;++DZ)
                             {
                                 const FIntVector Key(X+DX,Y+DY,Z+DZ);
-                                if(Key.X==0 || Key.X==Ext.X || Corners.Contains(Key))continue;
+                                if(Key.X==0 || Key.X==Ext.X || (Key.Z==0 && C.Z0>0) ||
+                                    (Key.Z==Ext.Z && C.Z0+Ext.Z<P.Dims.Z) || Corners.Contains(Key))continue;
                                 const FIntVector Grid=Key+FIntVector(C.X0,0,C.Z0);
                                 // A thin board shares its fracture outline on both skins.
                                 FIntVector Seed=Grid;

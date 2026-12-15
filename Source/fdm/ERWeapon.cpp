@@ -139,6 +139,16 @@ float AERWeapon::GetFiringInaccuracy() const
     const double Now=GS?GS->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
     return ERWeaponAccuracy::Recover(FiringInaccuracyAtLastShot,Now-AccuracyRecoveryServerTime,AccuracyRecoveryTime);
 }
+float AERWeapon::GetOpeningScale() const
+{
+    const auto* C=Cast<AERCharacter>(GetOwner());
+    if(!C || !Data || Tuned()->Payload!=EERPayload::Bullet || !GetWorld())return 1.f;
+    const auto* M=CastChecked<UERMovement>(C->GetCharacterMovement());
+    if(M->IsFalling() || M->IsOnLadder())return 1.f;
+    const auto* GS=GetWorld()->GetGameState<AERGameState>();
+    const double Now=GS?GS->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
+    return ERWeaponAccuracy::OpeningScale(ERWeaponAccuracy::OpeningIndex(OpeningShots,Now-LastSpreadShotServerTime));
+}
 float AERWeapon::GetWorksheetInaccuracy() const
 {
     const auto* C=Cast<AERCharacter>(GetOwner());
@@ -261,10 +271,11 @@ float AERWeapon::GetSpreadDegrees() const
     const auto* Character = Cast<AERCharacter>(GetOwner());
     if (!Data || !Character) return 0;
     if(Tuned()->bUseWorksheetAccuracy)
-        {
+    {
+        const float Scale=GetOpeningScale();
         if (Tuned()->Payload == EERPayload::Bullet && Tuned()->bUseBodyHitZones && Tuned()->Pellets > 1)
-            return Tuned()->PelletSpreadDegrees + ERWeaponAccuracy::Degrees(GetWorksheetInaccuracy());
-        return ERWeaponAccuracy::Degrees(GetAccuracyMode().Spread+GetWorksheetInaccuracy());
+            return Tuned()->PelletSpreadDegrees + ERWeaponAccuracy::Degrees(Scale*GetWorksheetInaccuracy());
+        return ERWeaponAccuracy::Degrees(Scale*(GetAccuracyMode().Spread+GetWorksheetInaccuracy()));
     }
     const float Speed = Character->GetVelocity().Size2D();
     const float Run=ERServer::Get(GetWorld(),"Move.Run")/.036f,SprintSpeed=ERServer::Get(GetWorld(),"Move.Sprint")/.036f;
@@ -527,9 +538,11 @@ void AERWeapon::TryFire()
     LastShotAimDirection = (Target - IntendedMuzzle).GetSafeNormal();
     LastShotSpreadDegrees = GetSpreadDegrees();
     const bool bPelletPattern = Tuned()->Payload == EERPayload::Bullet && Tuned()->bUseBodyHitZones && Tuned()->Pellets > 1;
-    const float ShotInaccuracy=Tuned()->bUseWorksheetAccuracy ? GetWorksheetInaccuracy() : 0.f;
+    const float OpeningScale=Tuned()->bUseWorksheetAccuracy ? GetOpeningScale() : 1.f;
+    const float ShotInaccuracy=Tuned()->bUseWorksheetAccuracy ? OpeningScale*GetWorksheetInaccuracy() : 0.f;
+    const float ShotSpread=Tuned()->bUseWorksheetAccuracy && !bPelletPattern ? OpeningScale*GetAccuracyMode().Spread : 0.f;
     LastShotDirection = Tuned()->bUseWorksheetAccuracy ?
-        ERWeaponAccuracy::Sample(LastShotAimDirection,bPelletPattern ? 0.f : GetAccuracyMode().Spread,ShotInaccuracy,ShotRandom) :
+        ERWeaponAccuracy::Sample(LastShotAimDirection,ShotSpread,ShotInaccuracy,ShotRandom) :
         ShotRandom.VRandCone(LastShotAimDirection, FMath::DegreesToRadians(LastShotSpreadDegrees));
     FHitResult MuzzleHit;
     const bool bBlocked = !bScopeAxis && GetWorld()->SweepSingleByChannel(MuzzleHit, Eye, IntendedMuzzle, FQuat::Identity, ECC_GameTraceChannel1, FCollisionShape::MakeSphere(3), Params);
@@ -540,6 +553,7 @@ void AERWeapon::TryFire()
         1.f+FMath::Clamp(Character->GetVelocity().Size2D()/277.78f,0.f,1.f)*2.f : 1.f;
     if(Tuned()->bUseWorksheetAccuracy)
     {
+        OpeningShots=FMath::Min<int32>(3,1+ERWeaponAccuracy::OpeningIndex(OpeningShots,Now-LastSpreadShotServerTime));
         const float Remaining=GetFiringInaccuracy();
         AccuracyBurstShots=bNewAccuracyBurst || Remaining<.0001f ? 1 : FMath::Min(AccuracyBurstShots+1,1000);
         bNewAccuracyBurst=false;
@@ -571,7 +585,7 @@ void AERWeapon::TryFire()
         LastShotTraceStart = Eye;
         LastShotTraceEnd = Eye + Aim.Vector() * FMath::Max(1.f,Tuned()->HitscanRange);
         LastShotTraceCount = 1;
-        if (ERShotTrace::Pellet(GetWorld(), Hit, Eye, LastShotTraceEnd, Params))
+        if (ERShotTrace::Melee(GetWorld(), Hit, Eye, LastShotTraceEnd, Params))
         {
             LastShotTraceEnd = Hit.ImpactPoint;
             UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Tuned()->Damage, Aim.Vector(), Hit,
@@ -599,7 +613,7 @@ void AERWeapon::TryFire()
             FVector Direction = bPelletPattern ? PatternDirections[Pellet] : LastShotDirection;
             if (!bPelletPattern && Pellet > 0)
                 Direction = Tuned()->bUseWorksheetAccuracy
-                    ? ERWeaponAccuracy::Sample(LastShotAimDirection,GetAccuracyMode().Spread,ShotInaccuracy,ShotRandom)
+                    ? ERWeaponAccuracy::Sample(LastShotAimDirection,ShotSpread,ShotInaccuracy,ShotRandom)
                     : ShotRandom.VRandCone(LastShotAimDirection,FMath::DegreesToRadians(LastShotSpreadDegrees));
             FHitResult Hit = MuzzleHit;
             const FVector TraceEnd = PelletStart + Direction * FMath::Max(1.f, Tuned()->HitscanRange);
@@ -719,6 +733,7 @@ void AERWeapon::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
     DOREPLIFETIME_CONDITION(AERWeapon, LastSpreadShotServerTime, COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AERWeapon, FiringInaccuracyAtLastShot, COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AERWeapon, AccuracyBurstShots, COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(AERWeapon, OpeningShots, COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AERWeapon, AccuracyRecoveryServerTime, COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AERWeapon, AccuracyRecoveryTime, COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(AERWeapon, AccuracyLandingServerTime, COND_OwnerOnly);

@@ -148,6 +148,7 @@ public:
     UPROPERTY(Replicated, BlueprintReadOnly) double LastSpreadShotServerTime = -100;
     UPROPERTY(Replicated, BlueprintReadOnly) float FiringInaccuracyAtLastShot = 0;
     UPROPERTY(Replicated, BlueprintReadOnly) int32 AccuracyBurstShots = 0;
+    UPROPERTY(Replicated) uint8 OpeningShots = 0;
     UPROPERTY(Replicated) double AccuracyRecoveryServerTime = -100;
     UPROPERTY(Replicated) float AccuracyRecoveryTime = 1;
     UPROPERTY(Replicated) double AccuracyLandingServerTime = -100;
@@ -161,6 +162,7 @@ public:
     float GetAccuracyLowBlend() const;
     float GetFiringInaccuracy() const;
     float GetWorksheetInaccuracy() const;
+    float GetOpeningScale() const;
     void NotifyAccuracyLanding(float DownSpeedCm);
     void UpdateAccuracyRecovery();
     UPROPERTY(Replicated, BlueprintReadOnly) uint8 ScopeLevel = 0;

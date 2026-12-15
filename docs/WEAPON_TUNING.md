@@ -9,7 +9,14 @@ Accuracy, recoil and aim punch. Read this only when changing how firing feels.
 `bUseWorksheetAccuracy` with `HipAccuracy` and `ScopedAccuracy` (Alt values, inherited when
 missing; AK iron sights use hip). Raw offsets are tangent units × 1000:
 
-`half-angle = degrees(atan((Spread + Inaccuracy) / 1000))`
+`half-angle = degrees(atan(OpeningScale * (Spread + Inaccuracy) / 1000))`
+
+For grounded firearms the first three shots use 50%, 65% and 85% of the
+normal offsets. Subsequent shots use 100%. The next shot returns to 50% after
+0.55 s without an accepted shot on that weapon. Releasing the trigger alone
+does not reset the count. Falling and ladder shots use 100% and still count.
+The owner receives the capped count and last shot time for the reticle.
+The scale leaves the accumulated error and recoil recovery curves unchanged.
 
 Add offsets before converting. Spread and inaccuracy are sampled independently on the
 server, and the HUD projects the same envelope.
@@ -29,7 +36,7 @@ scales in its own settings category, both set to 0.5 in Standard.
 
 The Shotgun distributes its 12 pellets across three equal-area bands in a cone with a
 3.8° half-angle at standard spread scale. The server rotates each band and jitters each
-pellet within it for every shell. Worksheet inaccuracy shifts the cone axis, and the
+pellet within it for every shell. OpeningScale reduces the axis error while preserving the pellet pattern. The
 reticle includes both the cone and that axis uncertainty.
 
 ## Recoil

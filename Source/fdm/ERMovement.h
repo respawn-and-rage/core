@@ -102,6 +102,7 @@ public:
     virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
     bool CanClimbLadder() const;
     bool IsWeaponAtLadder() const;
+    bool IsWeaponAtCover() const;
     bool IsWeaponAtRock() const;
     bool ShouldLowerWeaponForLedge() const;
     class AERLadder* FindLadder(bool Entry=false) const;

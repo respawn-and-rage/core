@@ -17,7 +17,7 @@ namespace ERCellMesh
         double Margin;
         explicit FRenderShell(const FERCellPanel& Panel)
             : Extent(FVector(Panel.Dims)*Panel.Cell),
-              Margin(Panel.bIrregularFracture || Panel.bVoronoi ? 0. : ERPanelRender::Margin(Panel.Material)) {}
+              Margin(Panel.bIrregularFracture ? 0. : ERPanelRender::Margin(Panel.Material)) {}
         FVector3d Position(const FVector3f& Corner) const
         {
             FVector3d Result(Corner);

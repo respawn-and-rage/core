@@ -2,16 +2,17 @@
 
 **Code** — `ERUrbanDistricts.cpp` (`FUrbanPlan::City`), `ERMapSizing.cpp`, `setup_city.py`.
 
-The shop fronts and balconies line one side of the main avenue. Across the street
-loading halls have ladders through roof hatches. Their parapets open onto metal
-bridges that carry a continuous walk above the pavement. Jump up the timber loads
-to reach the parked trucks. Follow the side street into the recessed eastern garage.
+Staggered loading bays and trucks interrupt the main avenue. The central
+T junction leads to a recessed garage with a bridge to the loading halls. The seed varies the street width,
+junction position and shop depth.
 
-The seed sets the width and position of the T junction and the depth and setback of
-each shop. Longer streets gain cross lanes and wider ones gain back rooms.
+Above the shops, a gallery passes through the apartments and across steel
+bridges from one end of the avenue to the other. A second ladder in each
+apartment leads to the roof walk at 6.4 m. Cross the avenue from the gallery
+near either end or by the junction to reach the loading hall roofs at 3.2 m.
 
 ## Verify
 
 Run `python3 scripts/test-urban-districts.py --templates City`. The pawn walks the
-length of the warehouse roofs. Add `--network` for window damage and regeneration
+length of the warehouse roofs, apartments and upper roofs. Add `--network` for window damage and regeneration
 with initial and late local clients or `--render` for the five views.

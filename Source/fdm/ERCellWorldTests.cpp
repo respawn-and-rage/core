@@ -120,6 +120,29 @@ bool FERCellStorageTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("wood cell is 5x5x2"), W.GetPanels()[FindPanel(W, 3 * 8)].Cell, FVector(5, 2, 5));
     TestTrue(TEXT("sheet thickness is separate from the 5cm cell"), FMath::IsNearlyEqual(W.GetPanels()[FindPanel(W, 5 * 8)].Cell.Y, .2f));
     TestEqual(TEXT("glass is one pane"), W.GetPanels()[FindPanel(W, 6 * 8)].Dims, FIntVector(1));
+    {
+        auto Playable=Desc;
+        FERCellWorld::ConfigureFracture(Playable,Settings);
+        FERCellWorld::ConfigureFracture(Playable,Settings);
+        FERCellWorld MapCells;
+        if(!TestTrue(TEXT("playable grid builds"),MapCells.Build(Playable,Settings,Catalog,Error)))return false;
+        const int32 Brick=FindPanel(MapCells,8);
+        TestEqual(TEXT("two courses across 20 cm"),MapCells.GetPanels()[Brick].Dims,FIntVector(10,2,10));
+        TestEqual(TEXT("layer health scales once"),MapCells.GetMaxHealth(Brick),2*W.GetMaxHealth(Brick));
+        TestEqual(TEXT("timber keeps its real thickness"),MapCells.GetPanels()[FindPanel(MapCells,24)].Cell,FVector(10,2,10));
+        TestEqual(TEXT("whole pane"),MapCells.GetPanels()[FindPanel(MapCells,48)].Dims,FIntVector(1));
+        TMap<FERCellId,float> Cut;
+        Cut.Add({Brick,5,0,5},MapCells.GetMaxHealth(Brick));
+        MapCells.ApplyDamage(Cut);
+        TArray<ERCellMesh::FQuad> Faces;
+        ERCellMesh::BuildFaces(MapCells,MapCells.GetPanels()[Brick].FirstChunk,Faces);
+        TestTrue(TEXT("a cut displaces interior corners"),Faces.ContainsByPredicate([](const auto& Face)
+        {
+            for(const auto& Corner:Face.Corner)
+                if(!FMath::IsNearlyEqual(Corner.X,FMath::GridSnap(Corner.X,10.f),.01f))return true;
+            return false;
+        }));
+    }
     // Calibration stamp: HP are never silently reused at another resolution.
     FERCellSettings Coarse; Coarse.CellSize = 10;
     TArray<FERCellPanelDesc> CoarseDesc; FERCellWorld::AddConstruction(0, EERBlockMaterial::Brick, FTransform::Identity, Slot, Coarse, CoarseDesc);

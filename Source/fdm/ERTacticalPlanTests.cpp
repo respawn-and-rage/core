@@ -256,6 +256,9 @@ bool FERDistrictRuntimeTest::RunTest(const FString&)
             const double Area=ERProcedural::PlayableAreaM2(Candidate);
             Areas.Add(FMath::RoundToInt32(Area));
             TestTrue(TEXT("Seed respects area budget"),FMath::Abs(Area-Team*1300.)<=Team*130.);
+            TestTrue(TEXT("Classic bases are staggered across Mid"),
+                Candidate.SpawnZones.Num()==2 && Candidate.SpawnZones[0].Center.X>=600 &&
+                Candidate.SpawnZones[1].Center.X==-Candidate.SpawnZones[0].Center.X);
             TestTrue(TEXT("Both spawn banks"),Candidate.AlphaSpawns.Num()>=Team && Candidate.OmegaSpawns.Num()>=Team);
         }
         TestTrue(TEXT("Different seeds change the footprint"),Areas.Num()>1);
