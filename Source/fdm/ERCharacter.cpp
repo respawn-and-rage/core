@@ -1060,10 +1060,14 @@ void AERCharacter::OnRep_Controller()
 }
 FRotator AERCharacter::GetEffectiveAimRotation() const
 {
+    return ApplyAimOffsets(Super::GetViewRotation());
+}
+FRotator AERCharacter::ApplyAimOffsets(FRotator Base) const
+{
     // Camera component, attached FPS rig and authoritative eyes use this once.
     // ControlRotation remains the player's input, so mouse compensation is natural.
     const FRotator Recoil=GetRecoilRotation()+GetAimPunchRotation();
-    FRotator View=(Super::GetViewRotation()+Recoil).GetNormalized();
+    FRotator View=(Base+Recoil).GetNormalized();
     if(!Recoil.IsNearlyZero())View.Pitch=FMath::Clamp(View.Pitch,-89.f,89.f);
     return View;
 }
@@ -2054,9 +2058,35 @@ void AERCharacter::PlayShotPresentation(UERWeaponData* FiredData)
     }
 #endif
 }
+double AERCharacter::UpperBodyTravel(const FVector& Direction) const
+{
+    // Use the same component-relative landmarks on both peers. Subtracting
+    // the mesh origin removes capsule motion and network smoothing.
+    const auto* Body=GetMesh();
+    const FVector Mid=(Body->GetBoneLocation(TEXT("spine_03"))+Body->GetBoneLocation(TEXT("head")))*.5;
+    return FVector::DotProduct(Mid-Body->GetComponentLocation(),Direction);
+}
+
+void AERCharacter::GatherCurrentMovement()
+{
+    Super::GatherCurrentMovement();
+    // Timestamp the same server snapshot as location and velocity. Stationary
+    // actors do not need a continuously changing clock.
+    const FVector SampleVelocity=GetReplicatedMovement().LinearVelocity;
+    MotionSampleTime=SampleVelocity.SizeSquared2D()>1. ? GetWorld()->GetTimeSeconds():0.f;
+    // Half-centimetre steps along travel, with zero reserved for no sample.
+    MotionLean=0;
+    if(SampleVelocity.SizeSquared2D()>=40000. && GetMesh() && GetMesh()->GetSkeletalMeshAsset() && Health && !Health->bDead)
+    {
+        const double Lean=UpperBodyTravel(SampleVelocity.GetSafeNormal2D());
+        if(FMath::Abs(Lean)<63.) MotionLean=uint8(128+FMath::RoundToInt32(2.*Lean));
+    }
+}
 void AERCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(AERCharacter, Weapon);
+    DOREPLIFETIME_CONDITION(AERCharacter, MotionSampleTime, COND_SimulatedOnly);
+    DOREPLIFETIME_CONDITION(AERCharacter, MotionLean, COND_SimulatedOnly);
     DOREPLIFETIME_CONDITION(AERCharacter,WeaponSelectionRevision,COND_OwnerOnly);
     DOREPLIFETIME(AERCharacter, bReferenceInventory);
     DOREPLIFETIME(AERCharacter, bPresetInventory); DOREPLIFETIME(AERCharacter, ActivePreset); DOREPLIFETIME(AERCharacter, ActiveVariant);

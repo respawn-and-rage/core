@@ -3,8 +3,8 @@
 
 namespace ERNetworkProtocol
 {
-// Map ballot descriptors, vote RPC and server-clock deadline.
-constexpr uint32 Version=7;
+// Quantized upper body motion on simulated proxies.
+constexpr uint32 Version=10;
 inline FString BuildSignature(const FString& Build){return FString::Printf(TEXT("%s-net%u"),*Build,Version);}
 }
 

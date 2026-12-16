@@ -23,8 +23,9 @@ struct FContext
     FContext(UWorld* InWorld,const FCollisionQueryParams& Query,double Time);
 };
 double RewindSeconds(double PingMilliseconds,double ValidatedViewAge);
-// RTT/2 plus only the age of the last server-accepted view, total capped at 200ms.
-double BulletTime(const AERCharacter* Shooter);
+double ResolveTime(double Now,double Estimate,double SceneTime,double Receipt=-1.);
+// Compare presentation timing with the existing server estimate on the same shot.
+double BulletTime(const AERCharacter* Shooter, bool UseSceneTime=true);
 bool Melee(UWorld* World,FHitResult& Hit,const FVector& Start,const FVector& End,const FCollisionQueryParams& Query);
 // Negative time queries exact current bodies.
 bool Pellet(UWorld* World,FHitResult& Hit,const FVector& Start,const FVector& End,const FCollisionQueryParams& Query,double ShotTime=-1,FContext* Context=nullptr);

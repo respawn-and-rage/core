@@ -1,5 +1,9 @@
 #include "ERMovement.h"
 #include "ERServerSettings.h"
+#include "ERShotHistory.h"
+#if PLATFORM_MAC
+#include "Mac/ERLabPresentation.h"
+#endif
 #include "ERCharacter.h"
 #include "ERWeapon.h"
 #include "ERLadder.h"
@@ -29,11 +33,12 @@ public:
     double Retry = 0;
     FERLocomotionState Posture;
     bool PreviousSprint = false, LadderNeedsRelease = false;
+    float ViewStamp=0, SceneTime=0;
     uint16 FireSequence=0;
     bool FireHeld=false;
     FERFireWeaponBinding FireWeapon;
     double SprintRequest = 0;
-    virtual void Clear() override { Super::Clear(); Walk = Climb = High = Sprint = Prone = false; Elapsed = Duration = 0; Retry = 0; Start = End = RockInward = FVector::ZeroVector; Posture = FERLocomotionState(); PreviousSprint = LadderNeedsRelease = false; SprintRequest = 0; FireSequence=0;FireHeld=false;FireWeapon=FERFireWeaponBinding(); }
+    virtual void Clear() override { Super::Clear(); Walk = Climb = High = Sprint = Prone = false; Elapsed = Duration = 0; Retry = 0; Start = End = RockInward = FVector::ZeroVector; Posture = FERLocomotionState(); PreviousSprint = LadderNeedsRelease = false; SprintRequest = 0; ViewStamp=SceneTime=0;FireSequence=0;FireHeld=false;FireWeapon=FERFireWeaponBinding(); }
     virtual uint8 GetCompressedFlags() const override
     {
         return Super::GetCompressedFlags() | (Walk ? FLAG_Custom_0 : 0) | (Climb ? FLAG_Custom_1 : 0) | (Sprint ? FLAG_Custom_2 : 0) | (Prone ? FLAG_Custom_3 : 0);
@@ -53,6 +58,9 @@ public:
         Super::SetMoveFor(Character, Delta, Accel, Data);
         const auto* Move = Cast<UERMovement>(Character->GetCharacterMovement());
         FireSequence=Move->FireInput.Sequence;FireHeld=Move->FireInput.Held;FireWeapon=Move->FireWeapon;
+        ViewStamp=Move->FireView.Stamp;
+        SceneTime=Move->FireView.SceneTime;
+        if (ViewStamp>0 && (TimeStamp<ViewStamp || TimeStamp-ViewStamp>FERShotHistory::MaxRewind)) ViewStamp=0;
         LadderNeedsRelease=Move->bLadderNeedsRelease;
         Posture = Move->Locomotion; PreviousSprint = Move->bPreviousSprintHeld; SprintRequest = Move->SprintRequestUntil;
         Walk = Move->bWalkHeld; Climb = Move->bClimbHeld; Sprint = Move->bSprintHeld; Prone = Move->bProneWanted;
@@ -86,11 +94,17 @@ void FERNetworkMoveData::ClientFillNetworkMoveData(const FSavedMove_Character& M
 {
     FCharacterNetworkMoveData::ClientFillNetworkMoveData(Move,Type);
     const auto& Saved=static_cast<const FERSavedMove&>(Move);
+    ViewStamp=Saved.ViewStamp;
+    SceneTime=Saved.SceneTime;
     FireSequence=Saved.FireSequence;FireHeld=Saved.FireHeld;FireWeapon=Saved.FireWeapon;
 }
 bool FERNetworkMoveData::Serialize(UCharacterMovementComponent& Movement,FArchive& Ar,UPackageMap* Map,ENetworkMoveType Type)
 {
     const bool Result=FCharacterNetworkMoveData::Serialize(Movement,Ar,Map,Type);
+    uint8 HasView=ViewStamp>0 ? 1:0;
+    Ar.SerializeBits(&HasView,1);
+    if(HasView) Ar<<ViewStamp<<SceneTime;
+    else ViewStamp=SceneTime=0;
     Ar<<FireSequence;
     uint8 Held=FireHeld?1:0;Ar.SerializeBits(&Held,1);FireHeld=Held!=0;
     Ar<<FireWeapon.Slot;Ar<<FireWeapon.Revision;
@@ -107,12 +121,177 @@ UERMovement::UERMovement()
     BrakingDecelerationWalking = 850;
     MaxStepHeight = 30; JumpZVelocity = 460; GravityScale = 1.8f; AirControl = .2f;
 }
+double UERMovement::MotionOffset(double Along,double SampleSpeed,double SampleAcceleration,double PoseDelta)
+{
+    // A turn has almost no speed at its apex. Never divide by that speed.
+    // Use the nearer solution of s = vt + at²/2, stopping at the apex if
+    // the simulated mesh has overshot the reachable distance.
+    const double V=FMath::Max(SampleSpeed,50.);
+    const double A=FMath::Clamp(SampleAcceleration,-3500.,3500.);
+    double Shift=Along/V;
+    if(FMath::Abs(A)>100.)
+    {
+        const double D=V*V+2.*A*Along;
+        Shift=D>0 ? 2.*Along/(V+FMath::Sqrt(D)) : -V/A;
+    }
+    // A presentation timing cue, never a change to the pose or hit volumes.
+    if(SampleSpeed>=200. && FMath::Abs(A)<500.)
+        Shift+=FMath::Clamp(.6*PoseDelta/SampleSpeed,-.015,.015);
+    return FMath::Clamp(Shift,-.10,.16);
+}
+
+void UERMovement::SimulatedTick(float DeltaSeconds)
+{
+    Super::SimulatedTick(DeltaSeconds);
+    LimitBrakingTravel();
+}
+
+void UERMovement::LimitBrakingTravel()
+{
+#if !UE_BUILD_SHIPPING
+    VisualBrakeY=0;
+#endif
+    if(!CharacterOwner || CharacterOwner->GetLocalRole()!=ROLE_SimulatedProxy ||
+        GetNetMode()!=NM_Client || !IsMovingOnGround())return;
+    const auto* Player=CastChecked<AERCharacter>(CharacterOwner);
+    const auto& Snapshot=Player->GetReplicatedMovement();
+    const FVector SampleVelocity=Snapshot.LinearVelocity;
+    const FVector Direction=SampleVelocity.GetSafeNormal2D();
+    const double SampleSpeed=SampleVelocity.Size2D();
+    const float Stamp=Player->MotionSampleTime;
+    if(Stamp!=ProxyStamp)
+    {
+        const double Dt=Stamp-ProxyStamp;
+        ProxyAcceleration=ProxyStamp>0 && Dt>.001 && Dt<=.2 ?
+            FVector::DotProduct(SampleVelocity-ProxyVelocity,Direction)/Dt : 0.;
+        ProxyStamp=Stamp;
+        ProxyVelocity=SampleVelocity;
+    }
+    // Network smoothing can keep extrapolating at the last speed through
+    // an entire packet gap. Limit only visual travel along a braking run.
+    if(Stamp<=0 || SampleSpeed<=1. || ProxyAcceleration>=-800. || !Player->GetMesh() ||
+        Player->GetMesh()->IsSimulatingPhysics() || Player->Health->bDead || IsOnLadder())return;
+    const FVector Base=Player->GetActorQuat().RotateVector(Player->GetBaseTranslationOffset());
+    const FVector Delta=Player->GetMesh()->GetComponentLocation()-Base-FRepMovement::RebaseOntoLocalOrigin(Snapshot.Location,Player);
+    const double Along=FVector::DotProduct(Delta,Direction);
+    const double Stop=SampleSpeed*SampleSpeed/(2.*FMath::Min(3500.,-ProxyAcceleration));
+    if(Along<=Stop || Along>100. || (Delta-Direction*Along).SizeSquared2D()>400.)return;
+    const FVector Correction=Direction*(Stop-Along);
+    Player->GetMesh()->AddWorldOffset(Correction,false,nullptr,ETeleportType::TeleportPhysics);
+#if !UE_BUILD_SHIPPING
+    VisualBrakeY=Correction.Y;
+#endif
+}
+
+float UERMovement::ProxySceneTime() const
+{
+    const auto* Player=CastChecked<AERCharacter>(CharacterOwner);
+    const auto& Snapshot=Player->GetReplicatedMovement();
+    const FVector SampleVelocity=Snapshot.LinearVelocity;
+    const FVector Direction=SampleVelocity.GetSafeNormal2D();
+    const double SampleSpeed=SampleVelocity.Size2D();
+    const float Stamp=Player->MotionSampleTime;
+    if(Stamp<=0 || SampleSpeed<=1.)return 0;
+    const FVector Base=Player->GetActorQuat().RotateVector(Player->GetBaseTranslationOffset());
+    const FVector Delta=Player->GetMesh()->GetComponentLocation()-Base-FRepMovement::RebaseOntoLocalOrigin(Snapshot.Location,Player);
+    const double Along=FVector::DotProduct(Delta,Direction);
+    if((Delta-Direction*Along).SizeSquared2D()>400. || FMath::Abs(Along)>SampleSpeed*.2+20.)return 0;
+    double PoseDelta=0;
+    if(Player->MotionLean && SampleSpeed>=200. && Player->GetMesh()->WasRecentlyRendered(.15f))
+        PoseDelta=Player->UpperBodyTravel(Direction)-(int32(Player->MotionLean)-128)*.5;
+    return Stamp+float(MotionOffset(Along,SampleSpeed,ProxyAcceleration,PoseDelta));
+}
+
+// One common clock across moving proxies. Neither the reticle nor the
+// identity of an individual target participates in the choice.
+static float DisplayedSceneTime(UWorld* World)
+{
+    TArray<float,TInlineAllocator<24>> Samples;
+    for(TActorIterator<AERCharacter> It(World); It; ++It)
+    {
+        if(It->GetLocalRole()!=ROLE_SimulatedProxy || It->Health->bDead)continue;
+        const float Time=CastChecked<UERMovement>(It->GetCharacterMovement())->ProxySceneTime();
+        if(Time>0)Samples.Add(Time);
+    }
+    if(Samples.IsEmpty())return 0;
+    Samples.Sort();
+    return Samples[Samples.Num()/2];
+}
+
+FERFireView UERMovement::CaptureView() const
+{
+    FERFireView View;
+    const auto* Player=Cast<AERCharacter>(CharacterOwner);
+    if(!Player || !Player->Weapon || !Player->GetController())return View;
+    View.Time=GetWorld()->GetTimeSeconds();
+    View.Control=Player->GetControlRotation();
+    View.Eye=Player->GetPawnViewLocation();
+    View.Rotation=Player->GetEffectiveAimRotation();
+    View.Revision=Player->WeaponSelectionRevision;
+    View.Zoom=Player->Weapon->ScopeLevel;
+    if(Player->HasAuthority()) View.Stamp=LastAcceptedMoveTimeStamp;
+    else if(Player->GetLocalRole()==ROLE_AutonomousProxy)
+    {
+        View.Stamp=GetPredictionData_Client_Character()->CurrentTimeStamp;
+        View.SceneTime=DisplayedSceneTime(GetWorld());
+    }
+    return View;
+}
+
+FERFireView UERMovement::VisibleView(bool Press) const
+{
+#if PLATFORM_MAC
+    if(const auto* View=ERLabPresentation::Visible(Cast<AERCharacter>(CharacterOwner),Press))
+        return *View;
+#endif
+    return LastFrame;
+}
+
+const FERFireView* UERMovement::ShotView() const
+{
+    const auto* Player=Cast<AERCharacter>(CharacterOwner);
+    if(!Player || !Player->Weapon || !Player->Weapon->Data || FireView.Time<0 ||
+        FireView.Revision!=Player->WeaponSelectionRevision || FireView.Zoom!=Player->Weapon->ScopeLevel)return nullptr;
+    const double Age=GetWorld()->GetTimeSeconds()-FireView.Time;
+    return Age>=0 && Age<=FERShotHistory::MaxRewind ? &FireView : nullptr;
+}
+
 void UERMovement::SetFireInput(bool Held,const FERFireWeaponBinding& SelectedWeapon)
 {
     if(FireInput.Held==Held)return;
     FireInput.Held=Held;
-    if(Held){++FireInput.Sequence;FireWeapon=SelectedWeapon;}
+    if(Held)
+    {
+        FireView=VisibleView(true);
+        ++FireInput.Sequence;
+        FireWeapon=SelectedWeapon;
+    }
     SendMoveThisFrame();
+}
+void UERMovement::CallServerMovePacked(const FSavedMove_Character* NewMove,const FSavedMove_Character* PendingMove,
+    const FSavedMove_Character* OldMove)
+{
+    // Unreal's normal redundancy search excludes the immediately preceding
+    // move. At low fps that is often the frame on screen when the press lands.
+    // Reuse only a vacant slot and only an actual, still unacknowledged move.
+    FSavedMovePtr Referenced;
+    if(NewMove)
+    {
+        const auto* Saved=static_cast<const FERSavedMove*>(NewMove);
+        const bool Trigger=Saved->FireHeld || Saved->FireSequence!=PackedFireSequence;
+        PackedFireSequence=Saved->FireSequence;
+        if(Trigger && !OldMove && Saved->ViewStamp>0 && Saved->ViewStamp<NewMove->TimeStamp &&
+            (!PendingMove || Saved->ViewStamp<PendingMove->TimeStamp))
+        {
+            for(const auto& Past : GetPredictionData_Client_Character()->SavedMoves)
+                if(Past.IsValid() && Past->TimeStamp==Saved->ViewStamp && !Past->bOldTimeStampBeforeReset)
+                {
+                    Referenced=Past;
+                    break;
+                }
+        }
+    }
+    Super::CallServerMovePacked(NewMove,PendingMove,OldMove ? OldMove : Referenced.Get());
 }
 void UERMovement::MoveAutonomous(float ClientTimeStamp,float DeltaTime,uint8 Flags,const FVector& NewAccel)
 {
@@ -120,6 +299,11 @@ void UERMovement::MoveAutonomous(float ClientTimeStamp,float DeltaTime,uint8 Fla
     if(CharacterOwner && CharacterOwner->HasAuthority() && GetCurrentNetworkMoveData() && HasValidData())
     {
         bAcceptedNetworkMove=true;
+        if(ClientTimeStamp<LastAcceptedMoveTimeStamp)
+        {
+            AcceptedViews.Reset();
+            NextView=0;
+        }
         LastAcceptedMoveServerTime=GetWorld()->GetTimeSeconds();
         LastAcceptedMoveTimeStamp=ClientTimeStamp;
     }
@@ -134,6 +318,36 @@ void UERMovement::ServerMove_PerformMovement(const FCharacterNetworkMoveData& Mo
         if(auto* Character=Cast<AERCharacter>(CharacterOwner))
         {
             const auto& Intent=static_cast<const FERNetworkMoveData&>(MoveData);
+            // Use this pawn's accepted history only. Both clocks must fit
+            // the same bounded window.
+            const FERFireView Current=CaptureView();
+            FireView={};
+            const bool NewPress=FERFireInputState::Newer(Intent.FireSequence,AcceptedFireInput.Sequence);
+            const bool Continuing=Intent.FireSequence==AcceptedFireInput.Sequence && Intent.FireHeld && AcceptedFireInput.Held;
+            if((NewPress || Continuing) && Intent.ViewStamp>0 && Intent.ViewStamp<LastAcceptedMoveTimeStamp &&
+                LastAcceptedMoveTimeStamp-Intent.ViewStamp<=FERShotHistory::MaxRewind)
+            {
+                const FERFireView* Earlier=nullptr;
+                const FERFireView* Later=&Current;
+                for(const auto& Past : AcceptedViews)
+                {
+                    if(LastAcceptedMoveServerTime-Past.Time>FERShotHistory::MaxRewind)continue;
+                    if(Past.Stamp==Intent.ViewStamp) {FireView=Past;break;}
+                    if(Past.Stamp<Intent.ViewStamp && (!Earlier || Past.Stamp>Earlier->Stamp)) Earlier=&Past;
+                    if(Past.Stamp>Intent.ViewStamp && Past.Stamp<Later->Stamp) Later=&Past;
+                }
+                if(FireView.Time<0 && Earlier)
+                {
+                    FireView=FERFireView::Between(*Earlier,*Later,Intent.ViewStamp);
+#if !UE_BUILD_SHIPPING
+                    if(FireView.Time>=0 && NewPress && FParse::Param(FCommandLine::Get(),TEXT("ERHitLagProbe")))
+                        UE_LOG(LogTemp,Display,TEXT("ER_FRAME_BRACKET shot=%u"),uint32(Intent.FireSequence-1));
+#endif
+                }
+                if(FireView.Time>=0)FireView.SceneTime=Intent.SceneTime;
+            }
+            if(AcceptedViews.Num()<64) AcceptedViews.Add(Current);
+            else {AcceptedViews[NextView]=Current;NextView=(NextView+1)%64;}
             Character->ApplyFireMove(Intent.FireSequence,Intent.FireHeld,Intent.FireWeapon);
             bool Pressed=false;AcceptedFireInput.Receive(Intent.FireSequence,Intent.FireHeld,Pressed);
         }
@@ -673,7 +887,13 @@ void UERMovement::ApplyPosturePresentation()
     // smoothing only writes translation, so still apply its posture rotation.
     if (!Smooth || NetworkSmoothingMode != ENetworkSmoothingMode::Exponential || C->GetMesh()->IsSimulatingPhysics())
         C->GetMesh()->SetRelativeLocationAndRotation(MeshLocation, Rotation);
-    if (Smooth) SmoothClientPosition_UpdateVisuals();
+    if (Smooth)
+    {
+        SmoothClientPosition_UpdateVisuals();
+        // Character tick rebuilds the mesh transform after movement smoothing.
+        // Apply the same bound to the final transform used by the renderer.
+        LimitBrakingTravel();
+    }
 }
 bool UERMovement::CanDelaySendingMove(const FSavedMovePtr& NewMove)
 {

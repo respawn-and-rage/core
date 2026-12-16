@@ -487,6 +487,18 @@ void AERWeapon::TryFire()
     FVector Eye; FRotator Aim;
     Character->GetActorEyesViewPoint(Eye, Aim);
     Aim=Character->GetEffectiveAimRotation();
+    const auto* ShotMovement=CastChecked<UERMovement>(Character->GetCharacterMovement());
+    if (const auto* View=ShotMovement->ShotView())
+    {
+        // Remote origin and combat offsets always come from the server.
+        // Held fire also applies the current recoil on every automatic round.
+        if (Character->IsLocallyControlled() && Character->FireAcknowledgement.ShotOrdinal==0)
+        {
+            Eye=View->Eye;
+            Aim=View->Rotation;
+        }
+        else Aim=Character->ApplyAimOffsets(View->Control);
+    }
 #if !UE_BUILD_SHIPPING
     if(FParse::Param(FCommandLine::Get(),TEXT("ERAimPunchAudit")))
     {
@@ -499,10 +511,27 @@ void AERWeapon::TryFire()
     if(FParse::Param(FCommandLine::Get(),TEXT("ERHitLagProbe")))
         for(TActorIterator<AERCharacter> It(GetWorld());It;++It)if(*It!=Character)
         {
+            if (const auto* Sample=ShotMovement->ShotView())
+                UE_LOG(LogTemp,Display,TEXT("ER_ACCEPTED_FRAME stamp=%.6f age_ms=%.2f control=%.3f"),Sample->Stamp,(Now-Sample->Time)*1000,Sample->Control.Yaw);
             const double QueryTime=ERShotTrace::BulletTime(Character);
             const uint32 AuditShot=Character->FireAcknowledgement.Sequence>0 ? uint32(Character->FireAcknowledgement.Sequence-1):AuthorizedShotCount;
             FVector Historical=It->GetMesh()->GetBoneLocation(TEXT("spine_03"));TArray<FTransform> Pose;
-            if(const auto* Posture=Cast<UERPostureMesh>(It->GetMesh()))Posture->ShotHistory.Sample(QueryTime,Pose,&Historical);
+            if(const auto* Posture=Cast<UERPostureMesh>(It->GetMesh()))
+            {
+                const double PreviousTime=ERShotTrace::BulletTime(Character,false);
+                TArray<FTransform> PreviousPose;
+                FVector Previous=Historical;
+                const bool Before=Posture->ShotHistory.Sample(PreviousTime,PreviousPose,&Previous);
+                const bool After=Posture->ShotHistory.Sample(QueryTime,Pose,&Historical);
+                const auto* HeadBody=Posture->GetBodyInstance(TEXT("head"));
+                const int32 Index=Posture->Bodies.IndexOfByKey(HeadBody);
+                if(HeadBody && Before && After && PreviousPose.IsValidIndex(Index) && Pose.IsValidIndex(Index))
+                {
+                    const FVector A=PreviousPose[Index].GetLocation(),B=Pose[Index].GetLocation();
+                    UE_LOG(LogTemp,Display,TEXT("ER_SCENE_PAIR shot=%u prev=%.3f,%.3f,%.3f head=%.3f,%.3f,%.3f spine=%.3f,%.3f delta_ms=%.2f now=%.6f estimate=%.6f query=%.6f"),
+                        AuditShot,A.X,A.Y,A.Z,B.X,B.Y,B.Z,Previous.X,Previous.Y,(QueryTime-PreviousTime)*1000,Now,PreviousTime,QueryTime);
+                }
+            }
             UE_LOG(LogTemp,Display,TEXT("ER_HIT_LAG_SERVER shot=%u target=%s yaw=%.3f"),AuditShot,*It->GetMesh()->GetBoneLocation(TEXT("spine_03")).ToCompactString(),Aim.Yaw);
             UE_LOG(LogTemp,Display,TEXT("ER_HIT_LAG_REWOUND shot=%u target=%s yaw=%.3f rewind_ms=%.1f"),AuditShot,*Historical.ToCompactString(),Aim.Yaw,(Now-QueryTime)*1000);
         }

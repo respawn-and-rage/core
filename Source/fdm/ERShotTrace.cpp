@@ -13,17 +13,41 @@ double ERShotTrace::RewindSeconds(double PingMilliseconds,double ValidatedViewAg
     const double Age=FMath::IsFinite(ValidatedViewAge) ? FMath::Max(0.,ValidatedViewAge):0.;
     return FMath::Clamp(Ping*.0005+Age,0.,FERShotHistory::MaxRewind);
 }
-double ERShotTrace::BulletTime(const AERCharacter* Shooter)
+double ERShotTrace::ResolveTime(double Now,double Estimate,double SceneTime,double Receipt)
+{
+    // Bound the correction instead of abruptly dropping it when a server
+    // tick batches several moves. The receipt estimate is already capped.
+    if(!FMath::IsFinite(SceneTime) || SceneTime<=0)return Estimate;
+    const double Earliest=Now-FERShotHistory::MaxRewind;
+    if(SceneTime>Now || SceneTime<Earliest)
+    {
+        // With a validated receipt, saturate small projection errors at the
+        // history boundary. Never sample outside it or widen the 50 ms budget.
+        if(!FMath::IsFinite(Receipt) || Receipt<Earliest || Receipt>Now ||
+            SceneTime>Now+1./30. || SceneTime<Earliest-1./15.)return Estimate;
+        SceneTime=FMath::Clamp(SceneTime,Earliest,Now);
+    }
+    // A long ping sample may overstate the delay. Reduce it only as far
+    // as the server's receipt of this validated move permits. The allowance
+    // for additional rewind stays unchanged.
+    const double Latest=FMath::Max(Estimate+.05,Receipt);
+    return FMath::Clamp(SceneTime,Estimate-.05,Latest);
+}
+double ERShotTrace::BulletTime(const AERCharacter* Shooter, bool UseSceneTime)
 {
     const double Now=Shooter->GetWorld()->GetTimeSeconds();
-    if(!Shooter->HasAuthority() || Shooter->IsLocallyControlled())return Now;
+    if(!Shooter->HasAuthority())return Now;
+    const auto* Movement=Cast<UERMovement>(Shooter->GetCharacterMovement());
+    const auto* View=Movement ? Movement->ShotView():nullptr;
+    if(Shooter->IsLocallyControlled())return View ? View->Time:Now;
     const auto* State=Shooter->GetPlayerState();
     const double Ping=State ? State->GetPingInMilliseconds():0;
-    const auto* Movement=Cast<UERMovement>(Shooter->GetCharacterMovement());
-    const double Age=Movement && Movement->LastAcceptedMoveServerTime>=0 ? Now-Movement->LastAcceptedMoveServerTime:0.;
+    const double Receipt=View ? View->Time:(Movement ? Movement->LastAcceptedMoveServerTime:-1.);
+    const double Age=Receipt>=0 ? Now-Receipt:0.;
     // No client wall clock or fixed interpolation bonus. Automatic shots may
     // still use the latest validated view while a slower client sends its next move.
-    return Now-RewindSeconds(Ping,Age);
+    const double Estimate=Now-RewindSeconds(Ping,Age);
+    return View && UseSceneTime ? ResolveTime(Now,Estimate,View->SceneTime,Receipt):Estimate;
 }
 ERShotTrace::FContext::FContext(UWorld* InWorld,const FCollisionQueryParams& Query,double Time)
     : World(InWorld),ShotTime(Time),WorldQuery(Query)

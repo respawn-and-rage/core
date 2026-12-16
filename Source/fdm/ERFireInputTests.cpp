@@ -6,6 +6,37 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERFireInputTest,"EclipseRecoil.Network.FireInput",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERFireInputTest::RunTest(const FString&)
 {
+    TestEqual(TEXT("Nearby scene clock refines a validated move"),ERShotTrace::ResolveTime(10.,9.90,9.93),9.93);
+    TestEqual(TEXT("Future clock falls back"),ERShotTrace::ResolveTime(10.,9.98,10.01),9.98);
+    TestEqual(TEXT("Old clock cannot exceed cap"),ERShotTrace::ResolveTime(10.,9.81,9.79),9.81);
+    TestTrue(TEXT("Correction toward past is bounded"),FMath::IsNearlyEqual(ERShotTrace::ResolveTime(10.,9.90,9.82),9.85,1.e-9));
+    TestTrue(TEXT("Correction toward present is bounded"),FMath::IsNearlyEqual(ERShotTrace::ResolveTime(10.,9.90,9.98),9.95,1.e-9));
+    TestEqual(TEXT("Reduce excess lag to validated receipt"),ERShotTrace::ResolveTime(10.,9.81,9.98,9.92),9.92);
+    TestTrue(TEXT("Receipt never extends past allowance"),FMath::IsNearlyEqual(ERShotTrace::ResolveTime(10.,9.90,9.82,9.99),9.85,1.e-9));
+    TestEqual(TEXT("Small overshoot stops at receipt"),ERShotTrace::ResolveTime(10.,9.90,10.015,9.98),9.98);
+    TestEqual(TEXT("Late frame saturates at history limit"),ERShotTrace::ResolveTime(10.,9.83,9.75,9.9),9.8);
+    TestEqual(TEXT("Late frame still respects extra budget"),ERShotTrace::ResolveTime(10.,9.94,9.75,9.99),9.94-.05);
+    TestEqual(TEXT("Excessive projection rejected"),ERShotTrace::ResolveTime(10.,9.90,10.04,9.99),9.90);
+    TestEqual(TEXT("Stale projection rejected"),ERShotTrace::ResolveTime(10.,9.90,9.72,9.99),9.90);
+    TestEqual(TEXT("Missing clock falls back"),ERShotTrace::ResolveTime(10.,9.90,0.),9.90);
+    TestTrue(TEXT("Missed update retains 130ms projection"),FMath::IsNearlyEqual(UERMovement::MotionOffset(52.,400.,0.,0.),.13,1.e-9));
+    TestTrue(TEXT("Braking stops at apex"),FMath::IsNearlyEqual(UERMovement::MotionOffset(15.,200.,-2000.,0.),.1,1.e-9));
+    TestTrue(TEXT("Acceleration shortens lead"),UERMovement::MotionOffset(10.,100.,1000.,0.)<.1);
+    TestTrue(TEXT("Pose refinement bounded to 15ms"),FMath::IsNearlyEqual(UERMovement::MotionOffset(0.,300.,0.,30.),.015,1.e-9));
+    TestEqual(TEXT("No drift at rest"),UERMovement::MotionOffset(0.,0.,0.,0.),0.);
+    TestEqual(TEXT("Projection has an upper bound"),UERMovement::MotionOffset(100.,300.,0.,0.),.16);
+    FERFireView A,B;
+    A.Stamp=1.f;B.Stamp=1.125f;A.Time=5.;B.Time=5.1;
+    A.Control.Yaw=179.;B.Control.Yaw=-179.;
+    const auto Middle=FERFireView::Between(A,B,1.0625f);
+    TestTrue(TEXT("Validated bracket takes the short arc across yaw wrap"),FMath::Abs(Middle.Control.Yaw)>179.9 && FMath::IsNearlyEqual(Middle.Time,5.05,1.e-6));
+    TestTrue(TEXT("No extrapolation"),FERFireView::Between(A,B,1.2f).Time<0);
+    B.Zoom=1;
+    TestTrue(TEXT("No bridge across zoom"),FERFireView::Between(A,B,1.0625f).Time<0);
+    B.Zoom=0;B.Revision=1;
+    TestTrue(TEXT("No bridge across slot revision"),FERFireView::Between(A,B,1.0625f).Time<0);
+    B.Revision=0;B.Control.Yaw=90.;
+    TestTrue(TEXT("No bridge across large turn"),FERFireView::Between(A,B,1.0625f).Time<0);
     FERFireInputState Input;bool Pressed=false;
     TestTrue(TEXT("New press starts"),Input.Receive(1,true,Pressed) && Pressed && Input.Held);
     TestFalse(TEXT("Retransmitted held move never fires twice"),Input.Receive(1,true,Pressed));

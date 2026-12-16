@@ -3,7 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "ERAimTrackingLab.generated.h"
 
-// Development-only local fixture, activated explicitly on Depot. No saved map.
+// Standalone practice arena above Depot. Automated probes are development-only.
 UCLASS()
 class AERAimTrackingLab : public AActor
 {
@@ -12,6 +12,7 @@ public:
     AERAimTrackingLab();
     static bool Requested(const UWorld* World);
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void Tick(float DeltaSeconds) override;
     AActor* ChooseStart(AController* Player) const;
 private:
@@ -24,6 +25,14 @@ private:
     double StartedAt = -1, NextStatusAt = 0, LifeStartedAt = 0;
     int32 Lives = 0, InitialBotAmmo = 0;
     bool bProbe = false, bKilled = false, bFailed = false;
+#if !UE_BUILD_SHIPPING
+    bool bClickProbe = false, bClickPending = false;
+    int32 Clicks = 0;
+    uint32 ShotsBeforeClick = 0;
+    double LastClick = -10, HoldUntil = 0;
+    FVector ClickEye, ClickDirection, ClickHead;
+    void ProbeClicks(class AERPlayerController* PC, class AERCharacter* Player, class AERCharacter* Target);
+#endif
     bool bLinearMouseProbe = false;
     int32 MouseStep = 0;
     FRotator MouseTurn = FRotator::ZeroRotator;

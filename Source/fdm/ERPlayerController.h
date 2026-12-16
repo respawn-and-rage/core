@@ -113,6 +113,9 @@ class FDM_API AERPlayerController : public APlayerController
     GENERATED_BODY()
 public:
     AERPlayerController();
+#if PLATFORM_MAC
+    virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+#endif
     FKey ControlKey(const FKey& DefaultKey) const;
     struct FDamageNotice { float Health=0, Armor=0; double Time=0; };
     TArray<FDamageNotice> DamageNotices;
@@ -147,7 +150,12 @@ public:
     void RequestMatchGraph(const FString& Day, const FString& Match, TFunction<void(const FString&)> Complete);
     bool bMenuOpen = false;
     virtual void BeginPlay() override;
+#if PLATFORM_MAC
+    bool bPresentationStarted = false;
+    double NextPresentationAttempt = 0;
+#endif
     virtual void PlayerTick(float DeltaTime) override;
+    virtual void SetControlRotation(const FRotator& NewRotation) override;
     virtual void UpdateCameraManager(float DeltaSeconds) override;
     virtual void TickActor(float DeltaSeconds,ELevelTick TickType,FActorTickFunction& ThisTickFunction) override;
     virtual void OnPossess(APawn* PossessedPawn) override;
@@ -238,6 +246,7 @@ private:
     FString ServerRulesSection = TEXT("Match");
     bool bServerRulesAdvanced = false;
     FString ServerPresetName = TEXT("Custom");
+    bool bOfflineTrackingLab = false;
     int32 MenuPage = 0; // home, offline, server, search, setup, character, loadout
     uint32 MatchGraphRequest = 0;
     double NextMatchGraphRead = 0;

@@ -68,12 +68,43 @@ CS2 seeds or spray paths: never claim CS2 parity.
   smaller than some clothing and boots; the tolerance trades fewer visible misses for a small
   margin outside the figure.
   `UERPostureMesh` pushes its procedural pose to the physics bodies and records server poses.
-  Remote bullet queries interpolate this history using a server estimate of RTT/2 plus the
-  elapsed server time since the last accepted movement view, sharing a 200ms total cap.
-  Local shots use current bodies. No client timestamp, aim direction or hit result is trusted.
-  The movement timestamp passes the engine's validation before its view or trigger is consumed;
-  the extra view age uses the server's receipt clock. This estimate does not reconstruct
-  replication/interpolation delay, jitter or animation phase exactly.
+  In rendered Mac games, trigger presses use the most recent Metal presentation
+  before the input event. Held fire refreshes the sample each frame. Other
+  platforms use the last completed game tick as an approximation. This applies
+  with or without optics. Local bullet queries use that sample's world time.
+  The network move carries an optional reference to the movement stamp of that
+  frame. Both peers must use the same move format. The server looks up an exact
+  match among the pawn's last 64 accepted moves, checking age on both clocks,
+  selection revision and zoom. For a missing sample, the server can interpolate
+  the two surrounding accepted views within 150 ms of movement time and the
+  same 200 ms receipt window. Selection or zoom changes, large turns and large
+  position changes disable interpolation. It never extrapolates the camera. It uses its own control rotation history, current
+  eye position, recoil and aim punch. No client aim vector or hit result is sent.
+  Remote bullet history starts at RTT/2 plus server receipt age. A moving
+  character replicates the server snapshot time and a byte representing
+  upper-body displacement along travel. The client estimates motion time
+  from the rendered mesh's displacement relative to the replicated capsule.
+  It derives longitudinal acceleration from successive distinct snapshots,
+  discards acceleration across gaps over 200 ms and bounds extrapolation at
+  a braking stop. The projection is limited to 100 ms back or 160 ms ahead.
+  During hard braking on the ground the client also limits forward mesh
+  travel to the estimated stop along the last velocity. The limit is reapplied
+  when posture presentation rebuilds the mesh transform. It leaves capsule
+  movement, animation playback and server collision unchanged.
+  For visible runners at near-constant speed, the difference between the
+  rendered and replicated upper-body displacement refines timing by at most
+  15 ms.
+  The presented frame carries one median scene time across moving proxies.
+  The server requires a validated view. Extra rewind is limited to
+  50 ms. The server can reduce rewind by 50 ms or up to the accepted move's
+  receipt time when that is later. With a valid receipt inside history, projections up to
+  33 ms ahead or 67 ms beyond the oldest frame saturate at the history
+  boundary before applying the same correction limits. Missing or more
+  distant projections fall back to the receipt estimate. The total rewind remains
+  capped at 200 ms. Individual animation phases, reversals and packet jitter
+  can still produce visible differences.
+  Projectile launches use the selected aim and keep their flight time. Timed
+  throws and placements retain their separate input paths.
   Wounds map the historical contact back onto the current bone.
   Queries transform rays into each body's current frame without moving live bodies. History
   resets across mesh changes, death and large teleports; missing history falls back to current
@@ -162,6 +193,9 @@ Player trigger intent travels with saved movement: a persistent press counter an
 recover a lost press/release and preserve a tap whose press and release occur in one frame.
 The press also captures its inventory slot and server selection revision. A delayed press cannot
 fire a different weapon or survive switching away and back; rejected presses are still consumed.
+A press or held trigger can reuse a vacant old-move slot to retransmit the
+unacknowledged movement shown on screen. This never displaces a pending or
+important move, and the same server movement validation applies.
 Move combining preserves input edges, important moves are retransmitted, and accepted counters
 ignore duplicates and stale sequences. Bots and development callers retain authority RPC entry points.
 
@@ -289,6 +323,22 @@ Native: `EclipseRecoil.Weapons.ReferenceBallistics`, `EclipseRecoil.Weapons.Shot
 Transport: `EclipseRecoil.Network.FireInput`, `EclipseRecoil.Weapons.ShotContext`,
 `test-hit-fidelity.py --fire-input --lag 0 50 100`, and
 `test-hit-fidelity.py --fire-input --lag 50 --jitter 20 --loss 5 --client-fps 20`.
+Use `test-hit-fidelity.py --presentation --lag 30 --client-fps 20` with the Mac
+client visible to compare displayed frames with accepted movement references.
+Use `--visible-target --lag 30 --client-fps 20` to keep the runner on screen
+in a clear lane. This pairs the presented head bone with the historical head
+body origin in 3D and separately measures horizontal spine displacement.
+Both server estimates use the same shots. The camera deliberately aims above
+the runner so the measurements do not count hits or kills.
+Add `--jitter 20 --loss 5` for irregular delivery. Run
+`python3 scripts/compare-tracking-poses.py Saved/Testing/*presented-lane-host.log --csv Saved/Testing/pose-errors.csv`
+on fresh lane logs. The script replays the constant-velocity estimate on the
+same server history and splits signed lateral error into mesh displacement
+and head motion relative to the mesh. The baseline removes any recorded
+braking offset along the lane. It uses actual accepted moves and
+cannot reconstruct how a different packet delivery order would have played out. The turn zone is within the outer
+part of the lane (absolute Y at least 275 cm). A repeated snapshot or a
+gap over 100 ms flags irregular sampling, which can include a slow tick.
 Use `test-hit-fidelity.py --tracer-strafe --lag 50` for a rendered remote burst during lateral
 movement and matching muzzle and confirmation events.
 Use `-ERMuzzleGallery` on standalone `L_FireTraining?ERFullArsenalTest?ERAlphaBots=0?EROmegaBots=0`

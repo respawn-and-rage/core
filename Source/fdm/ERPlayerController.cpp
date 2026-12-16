@@ -1,5 +1,10 @@
 #include "ERPlayerController.h"
+#if PLATFORM_MAC
+#include "Mac/ERLabPresentation.h"
+#endif
 #include "ERMatchGraph.h"
+#include "ERAimTrackingLab.h"
+#include "Misc/App.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/SceneCapture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -305,13 +310,11 @@ void UERGameInstance::Host(int32 BotCount, bool bStationaryTarget)
 }
 void UERGameInstance::StartAimTrackingLab()
 {
-#if !UE_BUILD_SHIPPING
     CommitServerRules();
     FString Options = TEXT("ERAimTrackingLab=1?EROfflineSky=1?Name=") + AERGameMode::SanitizeName(LocalName);
     Options += LoadoutOptions();
     Options += FString::Printf(TEXT("?Primary=%d?AlphaSkin=%d?OmegaSkin=%d"), PrimaryWeapon, AlphaSkin, OmegaSkin);
     UGameplayStatics::OpenLevel(GetWorld(), TEXT("/Game/EclipseRecoil/Maps/L_Depot"), true, Options);
-#endif
 }
 bool UERGameInstance::IsValidAddress(const FString& Address)
 {
@@ -395,6 +398,38 @@ void AERPlayerController::BeginPlay()
     Super::BeginPlay();
     if (IsLocalController() && GetNetMode() != NM_DedicatedServer) MenuMusicRandom.Initialize(static_cast<int32>(FPlatformTime::Cycles()));
     if (!IsLocalController()) return;
+    bool RecordFrames=FApp::CanEverRender();
+#if PLATFORM_MAC
+    // The lab owns its recorder so it can also capture the test target.
+    RecordFrames=RecordFrames && !AERAimTrackingLab::Requested(GetWorld());
+#endif
+    if (RecordFrames)
+    {
+        FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(this, [this](UWorld* World, ELevelTick, float)
+        {
+            if (World!=GetWorld() || !IsLocalController()) return;
+            auto* Player = Cast<AERCharacter>(GetPawn());
+            if (!Player || GetViewTarget()!=Player || !Player->Weapon || Player->Health->bDead) return;
+            auto* Movement = CastChecked<UERMovement>(Player->GetCharacterMovement());
+#if PLATFORM_MAC
+            if (!bPresentationStarted && World->GetTimeSeconds()>=NextPresentationAttempt)
+            {
+                bPresentationStarted = ERLabPresentation::Start(World);
+                NextPresentationAttempt = World->GetTimeSeconds()+1.;
+            }
+            AERCharacter* ProbeTarget = nullptr;
+#if !UE_BUILD_SHIPPING
+            if (FParse::Param(FCommandLine::Get(),TEXT("ERHitLagProbe")) && FParse::Param(FCommandLine::Get(),TEXT("ERLabTiming")))
+                for (TActorIterator<AERCharacter> It(World); It; ++It)
+                    if (*It!=Player) { ProbeTarget=*It; break; }
+#endif
+            if (bPresentationStarted) ERLabPresentation::Record(this, Player, ProbeTarget);
+#else
+            Movement->LastFrame = Movement->CaptureView();
+#endif
+            if (Movement->FireInput.Held) Movement->FireView = Movement->VisibleView(false);
+        });
+    }
 #if !UE_BUILD_SHIPPING
     bInputAudit = FParse::Param(FCommandLine::Get(), TEXT("ERInputAudit"));
     bPerformanceAudit = FParse::Param(FCommandLine::Get(), TEXT("ERPerformanceAudit"));
@@ -512,6 +547,10 @@ void AERPlayerController::PlayerTick(float DeltaTime)
 }
 void AERPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
+    FWorldDelegates::OnWorldPostActorTick.RemoveAll(this);
+#if PLATFORM_MAC
+    if (bPresentationStarted) ERLabPresentation::Stop(GetWorld());
+#endif
     SetUnderwaterAudio(false);
     UGameViewportClient::OnViewportRendered().Remove(ScreenshotRenderedHandle);
     ScreenshotRenderedHandle.Reset();
@@ -927,6 +966,20 @@ void AERPlayerController::ZoomReleased()
         C->SetFireInputHeld(false);
     }
 }
+void AERPlayerController::SetControlRotation(const FRotator& NewRotation)
+{
+    Super::SetControlRotation(NewRotation);
+    // UE skips changes within 0.001 degrees, which can discard every single
+    // count at low sensitivity and high zoom. Keep the camera manager's limits.
+    if (ControlRotation != NewRotation && !RotationInput.IsZero() && IsLocalPlayerController() &&
+        IsValidControlRotation(NewRotation) && ControlRotation.Equals(NewRotation, 1.e-3))
+    {
+        ControlRotation = NewRotation;
+        if (RootComponent && RootComponent->IsUsingAbsoluteRotation())
+            RootComponent->SetWorldRotation(ControlRotation);
+    }
+}
+
 void AERPlayerController::Look(const FInputActionValue& Value)
 {
     if (bMenuOpen) return;
@@ -946,6 +999,15 @@ void AERPlayerController::Look(const FInputActionValue& Value)
     }
 #endif
 }
+#if PLATFORM_MAC
+bool AERPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+    if (Params.Event == IE_Pressed && Params.Key == EKeys::LeftMouseButton)
+        ERLabPresentation::Input(Params.EventTimestamp);
+    return Super::InputKey(Params);
+}
+#endif
+
 void AERPlayerController::FirePressed()
 {
     if (bMenuOpen || bBlockMapLoading) return;
@@ -959,7 +1021,10 @@ void AERPlayerController::FirePressed()
             if (!PlayerCharacter->IsGrenadeInputHeld()) PlayerCharacter->SetGrenadeInputHeld(true);
             PlayerCharacter->ServerStartOverheadThrow();
         }
-        else PlayerCharacter->SetFireInputHeld(true);
+        else
+        {
+            PlayerCharacter->SetFireInputHeld(true);
+        }
     }
 }
 void AERPlayerController::FireReleased()

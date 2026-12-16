@@ -6,6 +6,7 @@
 
 struct FERNetworkMoveData : FCharacterNetworkMoveData
 {
+    float ViewStamp=0, SceneTime=0;
     uint16 FireSequence=0;
     bool FireHeld=false;
     FERFireWeaponBinding FireWeapon;
@@ -74,11 +75,23 @@ public:
     void SendMoveThisFrame() {bSendMoveNow=true;}
     FERFireInputState FireInput;
     FERFireWeaponBinding FireWeapon;
+    FERFireView LastFrame, FireView;
+    FERFireView CaptureView() const;
+    static double MotionOffset(double Along,double SampleSpeed,double SampleAcceleration,double PoseDelta);
+    float ProxySceneTime() const;
+    virtual void SimulatedTick(float DeltaSeconds) override;
+#if !UE_BUILD_SHIPPING
+    double VisualBrakeY = 0;
+#endif
+    FERFireView VisibleView(bool Press) const;
+    const FERFireView* ShotView() const;
     void SetFireInput(bool Held,const FERFireWeaponBinding& SelectedWeapon);
     // Receipt clock is server-owned; only a move accepted by the engine updates it.
     double LastAcceptedMoveServerTime=-1;
     float LastAcceptedMoveTimeStamp=0;
     virtual void MoveAutonomous(float ClientTimeStamp,float DeltaTime,uint8 Flags,const FVector& NewAccel) override;
+    virtual void CallServerMovePacked(const FSavedMove_Character* NewMove,const FSavedMove_Character* PendingMove,
+        const FSavedMove_Character* OldMove) override;
     virtual void ServerMove_PerformMovement(const FCharacterNetworkMoveData& MoveData) override;
     virtual void ServerMove_HandleMoveData(const FCharacterNetworkMoveDataContainer& MoveData) override;
     virtual bool CanAttemptJump() const override {return !IsPreMatchFrozen() && (IsOnLadder() || Super::CanAttemptJump());}
@@ -118,6 +131,13 @@ protected:
     virtual bool CanDelaySendingMove(const FSavedMovePtr& NewMove) override;
 private:
     FERNetworkMoveContainer NetworkMoveStorage;
+    uint16 PackedFireSequence=0;
+    void LimitBrakingTravel();
+    float ProxyStamp=0;
+    FVector ProxyVelocity=FVector::ZeroVector;
+    double ProxyAcceleration=0;
+    TArray<FERFireView> AcceptedViews;
+    int32 NextView = 0;
     FERFireInputState AcceptedFireInput;
     bool bAcceptedNetworkMove=false;
     TWeakObjectPtr<class USkeletalMesh> GroundingMesh;

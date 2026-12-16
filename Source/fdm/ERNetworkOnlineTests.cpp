@@ -67,13 +67,13 @@ bool FERServerBrowserTest::RunTest(const FString&)
     Browser.RecordPing(First, .065);
     TestTrue(TEXT("Equal latency keeps arrival order"), List[0].Id == First);
 
-    const FString Packet = TEXT("RRLAN2!|abc|7777|v1-net7|0123456789abcdef0123456789abcdef|2|16|Local");
+    const FString Packet = TEXT("RRLAN2!|abc|7777|v1-net10|0123456789abcdef0123456789abcdef|2|16|Local");
     const auto LAN = [&](const FString& Message, const FString& Sender)
     {
-        return Browser.ReceiveLAN(Message, TEXT("abc"), TEXT("v1-net7"), Sender, 1., 1.020);
+        return Browser.ReceiveLAN(Message, TEXT("abc"), TEXT("v1-net10"), Sender, 1., 1.020);
     };
     TestFalse(TEXT("Reject stale reply"), LAN(Packet.Replace(TEXT("abc|"), TEXT("old|")), TEXT("127.0.0.1")));
-    TestFalse(TEXT("Reject incompatible protocol"), LAN(Packet.Replace(TEXT("net7"), TEXT("net6")), TEXT("127.0.0.1")));
+    TestFalse(TEXT("Reject incompatible protocol"), LAN(Packet.Replace(TEXT("net10"), TEXT("net9")), TEXT("127.0.0.1")));
     TestFalse(TEXT("Reject full server"), LAN(Packet.Replace(TEXT("|2|"), TEXT("|16|")), TEXT("127.0.0.1")));
     TestFalse(TEXT("Reject travel options"), LAN(Packet.Replace(TEXT("7777"), TEXT("7777?x")), TEXT("127.0.0.1")));
     TestTrue(TEXT("Accept broadcast reply"), LAN(Packet, TEXT("192.168.1.5")));

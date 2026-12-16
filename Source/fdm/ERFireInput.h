@@ -1,6 +1,35 @@
 #pragma once
 #include "CoreMinimal.h"
 
+// Only the movement reference and a bounded scene clock hint cross the network.
+struct FERFireView
+{
+    double Time = -1;
+    float Stamp = 0;
+    float SceneTime = 0;
+    FVector Eye = FVector::ZeroVector;
+    FRotator Rotation = FRotator::ZeroRotator;
+    FRotator Control = FRotator::ZeroRotator;
+    uint16 Revision = 0;
+    uint8 Zoom = 0;
+
+    // Recover a single missing view between adjacent server-accepted moves.
+    // Never extrapolate, cross a switch, teleport or bridge a large turn.
+    static FERFireView Between(const FERFireView& A,const FERFireView& B,float At)
+    {
+        if(!(A.Stamp>0 && A.Stamp<At && At<B.Stamp) || B.Stamp-A.Stamp>.15f ||
+            A.Time<0 || B.Time<A.Time || B.Time-A.Time>.2 ||
+            A.Revision!=B.Revision || A.Zoom!=B.Zoom || FVector::DistSquared(A.Eye,B.Eye)>FMath::Square(150.) ||
+            A.Control.Quaternion().AngularDistance(B.Control.Quaternion())>FMath::DegreesToRadians(20.))return {};
+        const double Alpha=double(At-A.Stamp)/(B.Stamp-A.Stamp);
+        FERFireView Result=A;
+        Result.Stamp=At;
+        Result.Time=FMath::Lerp(A.Time,B.Time,Alpha);
+        Result.Control=FQuat::Slerp(A.Control.Quaternion(),B.Control.Quaternion(),Alpha).Rotator();
+        return Result;
+    }
+};
+
 namespace ERFirePrediction
 {
     inline bool Ready(double LocalNow,double NextLocal,uint16 Ordinal,double ServerNow,double LastServerShot,double Interval)

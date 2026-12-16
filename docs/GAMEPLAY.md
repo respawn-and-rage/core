@@ -63,9 +63,11 @@ does not affect bot vision. Stationary targets keep team, skin and start across 
 
 ### Aim tracking laboratory
 
-Development builds expose **Play Offline → Aim tracking lab**. On Mac,
-`scripts/aim-tracking-lab.command` launches it directly. It is an opt-in standalone
-fixture above Depot, not a production map or a network mode. The player starts at
+In Development and Shipping, choose **Play Offline → Map → Aim tracking lab**
+just below **Depot · Reference**, then **Start Match**. The lab has a fixed layout
+and one target, so the map and bot settings are hidden. On Mac,
+`scripts/aim-tracking-lab.command` launches it directly. It runs above Depot
+in standalone play only and stays out of the multiplayer map catalog. The player starts at
 the centre of a clear arena; one enemy follows a 10m circle, alternates 8s of running
 and 8s of sprint intent, and jumps every 2.5s. It uses ordinary acceleration, air
 control, stamina, damage and the configured respawn delay. Each new life returns to
@@ -76,7 +78,7 @@ The player may move to compare their own running; F5 returns to the centre.
 Launcher options: `-ERAimTrackingRadius=5` (5–20 metres),
 `-ERAimTrackingMode=run` or `-ERAimTrackingMode=sprint` (otherwise alternating),
 and `-ERAimTrackingNoJump`. Sprint-only intent still obeys stamina and retries each
-16s cycle. The overlay displays actual speed, lives, frame-time median/p95 over the
+16s cycle. The development overlay displays actual speed, lives, frame-time median/p95 over the
 last half-second, and current mouse sensitivity. Use **Esc → Setup**
 to adjust sensitivity without changing the route.
 The lab does not override mouse or graphics preferences.
@@ -85,8 +87,38 @@ For fluidity comparisons, keep radius, movement mode and graphics fixed and
 monitor frame-time spikes while tracking and moving. The automated `--linear`
 test uses a temporary legacy profile with 50% sensitivity. It sends a diagonal
 through the controller's mouse axes, checks the angular distance, reverses it
-in 16 steps and checks every increment and the frame after release. Automatic
-camera tracking pauses during the check. An input replay cannot establish mouse feel.
+in 16 steps and checks every increment and the frame after release. It then
+compares controller and camera angles for single counts, pauses and reversals
+on each axis. A final horizontal pass uses minimum sensitivity and scales the
+injected counts by 10/90 to simulate high zoom. See `ER_TRACKING_FINE` in
+`Saved/Testing/aim-tracking-*-linear.log`. Automatic tracking pauses during
+the check. Injection starts at the player controller and bypasses the device
+and OS. It cannot establish mouse feel.
+
+The `--clicks` replay uses an isolated sniper profile and mouse events on
+both axes. It tests running and sprinting at both zoom levels without jumps.
+After actor updates, it queues a click when the camera axis is within 3 cm
+of the animated head centre. The next frame checks the actual hit bone,
+origin and pre-spread direction. `--render` captures the scoped frames in
+`Saved/Testing/TrackingClick<shot>-<fps>.png`. Capture readback can stall
+the next tick, so measure timing separately without rendering. Neither
+mode measures physical display or mouse latency.
+
+On macOS, run `python3 scripts/test-aim-tracking.py --presentation --fps 60`
+with the standalone window visible and the screen unlocked. Repeat with
+30 and 144. The argument sets a cap. Metal may present fewer frames.
+The probe holds the view still while the bot crosses the reticle and
+injects a mouse press based on the last presented pose. It reports median
+and p95 times from the pre-actor tick through drawable acquisition to
+Metal presentation, excluding the first two seconds. A zero presentation
+timestamp is discarded. This does not measure hardware mouse or panel delay.
+For a development control run, add `-ERCompareCurrent` to the game arguments
+alongside `-ERLabTiming` to use the current simulation pose.
+
+In rendered Mac games, including standalone practice and network play, the
+local game window uses two Metal drawables and disables `r.OneFrameThreadLag`
+during play. The game restores the setting on exit. See [WEAPONS.md](WEAPONS.md)
+for view selection, server validation and timing limits.
 
 ## Movement
 
@@ -252,7 +284,7 @@ automatic respawn, bomb or capture modes. Competitive balance needs real playtes
 | Lobby, rotation, capacity | `test-lobby.py`, `test-round-rotation.py`, `test-capacity.py`, `test-admission.py --bots`, `test-session.py` |
 | Skull Hunt | `test-lobby.py --skull-hunt` or `--ballot-gallery` for Metal screenshots |
 | Bots | `test-bots.py`, `test-bot-loadouts.py` |
-| Aim tracking lab | `test-aim-tracking.py --linear` with `--fps 30`, `--fps 144` or `--render` for a Metal capture. Native tests include `FDM.Input.MouseResponse` and `EclipseRecoil.Player.ViewMotion`. |
+| Aim tracking lab | `test-aim-tracking.py --linear` or `--clicks` with `--fps 30`, `60` or `144`. Add `--render` for Metal captures or use `--presentation` for visible Mac timing. Native tests include `FDM.Input.MouseResponse` and `EclipseRecoil.Player.ViewMotion`. |
 | Messages | `test-gameplay-messages.py`, `test-network.py --render` |
 
 Prone footprint, clearance contacts, thin walls and death camera regression: native

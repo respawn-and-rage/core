@@ -23,6 +23,15 @@ void FERShotHistory::Record(USkeletalMeshComponent* Body)
     auto& Pose=Append(Body->GetWorld()->GetTimeSeconds(),Body->GetComponentLocation());
     Asset=Body->GetSkeletalMeshAsset();
     Pose.ReferencePoint=Body->GetBoneLocation(TEXT("spine_03"));
+#if !UE_BUILD_SHIPPING
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERVisibleTarget")) && Body->GetOwner()->GetLocalRole()==ROLE_Authority &&
+        Body->GetOwner()->GetRemoteRole()!=ROLE_AutonomousProxy)
+    {
+        const FVector Head=Body->GetBoneLocation(TEXT("head"));
+        UE_LOG(LogTemp,Display,TEXT("ER_AUTH_POSE time=%.6f root=%.3f,%.3f head=%.3f,%.3f,%.3f velocity=%.3f"),
+            Pose.Time,Pose.Origin.X,Pose.Origin.Y,Head.X,Head.Y,Head.Z,Body->GetOwner()->GetVelocity().Y);
+    }
+#endif
     Pose.Bodies.Reserve(Body->Bodies.Num());
     for(const auto* Instance:Body->Bodies)
         Pose.Bodies.Add(Instance && Instance->IsValidBodyInstance() ? Instance->GetUnrealWorldTransform():FTransform::Identity);

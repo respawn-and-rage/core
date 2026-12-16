@@ -1,5 +1,8 @@
 #include "ERHitFidelityProbe.h"
 #include "ERCharacter.h"
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+#include "Mac/ERLabPresentation.h"
+#endif
 #include "ERMatch.h"
 #include "ERMovement.h"
 #include "ERPostureMesh.h"
@@ -9,6 +12,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
@@ -278,9 +282,34 @@ void AERHitFidelityProbe::TickLagHost()
         const auto* State=GetWorld()->GetGameState<AERGameState>();
         if(!Shooter || !Subject->bNetworkReady || !Shooter->bNetworkReady || !State || !State->IsMatchInProgress())return;
         Shooter->ServerSelectWeapon(4);
+#if !UE_BUILD_SHIPPING
+        if(FParse::Param(FCommandLine::Get(),TEXT("ERVisibleTarget")))
+        {
+            // Keep the entire lateral run in view, clear of the spawn buildings.
+            auto* Floor=GetWorld()->SpawnActor<AStaticMeshActor>();
+            Floor->SetReplicates(true);
+            Floor->SetReplicateMovement(true);
+            Floor->bAlwaysRelevant=true;
+            auto* Surface=Floor->GetStaticMeshComponent();
+            Surface->SetMobility(EComponentMobility::Movable);
+            Surface->SetIsReplicated(true);
+            Surface->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+            Surface->SetCollisionProfileName(TEXT("BlockAll"));
+            Floor->SetActorLocation(FVector(0,0,5000));
+            Floor->SetActorScale3D(FVector(60,60,.2));
+            Subject->TeleportTo(FVector(-600,0,5104.6),FRotator::ZeroRotator);
+            Shooter->TeleportTo(FVector(600,0,5104.6),FRotator(0,180,0));
+            Subject->GetController()->SetControlRotation(FRotator::ZeroRotator);
+        }
+#endif
         Ready=true;Changed=Age;return;
     }
-    if(Age-NextShot>1.4f){NextShot=Age;MoveSign=-MoveSign;}
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERVisibleTarget")))
+    {
+        if(FMath::Abs(Subject->GetActorLocation().Y)>300)
+            MoveSign=Subject->GetActorLocation().Y>0 ? -1:1;
+    }
+    else if(Age-NextShot>1.4f){NextShot=Age;MoveSign=-MoveSign;}
     Subject->AddMovementInput(FVector::YAxisVector,MoveSign);
     if(Shooter->Weapon)Shooter->Weapon->MagazineAmmo=FMath::Max(Shooter->Weapon->MagazineAmmo,5);
     if(Age-Changed>32)
@@ -308,11 +337,33 @@ void AERHitFidelityProbe::TickLagClient()
     // Steady tracking: a real shooter's view keeps turning while the trigger breaks.
     const float Rate=120.f;
     FRotator View=PC->GetControlRotation();View.Pitch=0;View.Yaw=FRotator::NormalizeAxis(View.Yaw+Rate*GetWorld()->GetDeltaSeconds());
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERVisibleTarget")))
+    {
+        // Follow the moving mesh but pass above it to avoid killing/resetting
+        // the subject during the comparison.
+        View=(Subject->GetMesh()->GetComponentLocation()-Me->GetActorLocation()).Rotation();
+        View.Pitch=7;
+    }
     PC->SetControlRotation(View);
     if(Age<NextShot)return;
     NextShot=Age+.75f;
-    const FVector Seen=Subject->GetMesh()->GetBoneLocation(TEXT("spine_03"));
-    UE_LOG(LogTemp,Display,TEXT("ER_HIT_LAG_CLIENT shot=%d target=%s yaw=%.3f dt=%.4f"),Shots++,*Seen.ToCompactString(),View.Yaw,GetWorld()->GetDeltaSeconds());
+    const auto* Movement=CastChecked<UERMovement>(Me->GetCharacterMovement());
+    if(Movement->FireInput.Held)return;
+    const int32 ShotIndex=Movement->FireInput.Sequence;
+    FVector Seen=Subject->GetMesh()->GetBoneLocation(TEXT("spine_03"));
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERLabTiming")))
+    {
+        const auto* Presented=ERLabPresentation::ProbeView();
+        if(!Presented || Presented->Target.Get()!=Subject)return;
+        if(FParse::Param(FCommandLine::Get(),TEXT("ERVisibleTarget")) && !Subject->GetMesh()->WasRecentlyRendered(.2f))return;
+        UE_LOG(LogTemp,Display,TEXT("ER_PRESENTED_HEAD shot=%d xyz=%.3f,%.3f,%.3f frame=%llu"),ShotIndex,
+            Presented->HeadBone.X,Presented->HeadBone.Y,Presented->HeadBone.Z,Presented->Frame);
+        Seen=Presented->Spine;
+        View=Presented->Control;
+    }
+#endif
+    UE_LOG(LogTemp,Display,TEXT("ER_HIT_LAG_CLIENT shot=%d target=%s yaw=%.3f dt=%.4f"),ShotIndex,*Seen.ToCompactString(),View.Yaw,GetWorld()->GetDeltaSeconds());
     Me->SetFireInputHeld(true);Me->SetFireInputHeld(false);
 }
 void AERHitFidelityProbe::TickFireInputClient(AERCharacter* Me)

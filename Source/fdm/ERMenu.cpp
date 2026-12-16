@@ -526,59 +526,81 @@ void AERPlayerController::ShowMenu(bool bShow)
         {
             GI->SessionMode = 0;
             Field=Columns(Panel);
-            Choice(Field(), TEXT("Map"), ERMaps::Labels(), [GI]() { return GI->MapChoice; }, [this, GI](int32 Index)
+            // The lab shares Depot's package and has no multiplayer catalog index.
+            auto Maps = ERMaps::Labels();
+            const int32 LabIndex = ERMaps::All().IndexOfByPredicate([](const auto& Entry)
+                { return FCString::Strcmp(Entry.Id, TEXT("depot")) == 0; }) + 1;
+            Maps.Insert(TEXT("Aim tracking lab"), LabIndex);
+            Choice(Field(), TEXT("Map"), MoveTemp(Maps), [this, GI, LabIndex]()
             {
-                if (GI->MapChoice == Index) return;
-                GI->MapChoice = Index;
-                GI->OfflineCrossingChoice = GI->OfflineSkyChoice = 0;
+                if (bOfflineTrackingLab) return LabIndex;
+                return GI->MapChoice >= LabIndex ? GI->MapChoice + 1 : GI->MapChoice;
+            }, [this, GI, LabIndex](int32 Index)
+            {
+                bOfflineTrackingLab = Index == LabIndex;
+                const int32 MapIndex = Index > LabIndex ? Index - 1 : Index;
+                if (!bOfflineTrackingLab && GI->MapChoice != MapIndex)
+                {
+                    GI->MapChoice = MapIndex;
+                    GI->OfflineCrossingChoice = GI->OfflineSkyChoice = 0;
+                }
                 OpenMenuPage(1);
             });
-            const auto& Map = ERMaps::At(GI->MapChoice);
-            TArray<FString> Sizes;
-            for (int32 Size = 2; Size <= 8; ++Size)
-                Sizes.Add(FString::Printf(TEXT("%dv%d"), Size, Size));
-            Choice(Field(), TEXT("Map size"), Sizes,
-                [GI]() { return GI->GetOfflineMapSize() - 2; },
-                [GI](int32 Index) { GI->OfflineMapSize = Index + 2; });
-            if (FCString::Strcmp(Map.Id, TEXT("middle_eastern_alleys")) == 0)
-                IntChoice(TEXT("Map variant"), {TEXT("Classic"), TEXT("Galleries")}, &GI->OfflineAlleyVariant);
-            if (FCString::Strcmp(Map.Id, TEXT("central_building")) == 0)
-                IntChoice(TEXT("Map variant"), {TEXT("Random"), TEXT("Open yard"), TEXT("Climbable wall"), TEXT("Fenced crossings")}, &GI->OfflineCrossingChoice);
-            if (EROutdoorBackdrop::IsOutdoorMap(Map.Package))
+            if (bOfflineTrackingLab)
             {
-                struct FSkyPreview
-                {
-                    TStrongObjectPtr<UTexture2D> Texture;
-                    FSlateBrush Brush;
-                    FVector2D Aspect{1, 1};
-                };
-                const auto Preview = MakeShared<FSkyPreview>();
-                const auto SelectSky = [GI, Preview](int32 Index)
-                {
-                    GI->OfflineSkyChoice = Index;
-                    Preview->Texture.Reset(EROutdoorBackdrop::LoadOfflineSkyPreview(Index, Preview->Aspect));
-                    Preview->Brush.SetResourceObject(Preview->Texture.Get());
-                };
-                SelectSky(GI->OfflineSkyChoice);
-                const auto SkyField = Field();
-                Choice(SkyField, TEXT("Skybox"), EROutdoorBackdrop::OfflineSkyLabels(),
-                    [GI]() { return GI->OfflineSkyChoice; }, SelectSky);
-                Add(SkyField, SNew(SBox).HAlign(HAlign_Center)
-                    .Visibility_Lambda([Preview]() { return Preview->Texture.IsValid() ? EVisibility::Visible : EVisibility::Collapsed; })
-                    [SNew(SBox).HeightOverride(132)
-                        .WidthOverride_Lambda([Preview]() { return FOptionalSize(float(132 * Preview->Aspect.X)); })
-                        [SNew(SImage).Image_Lambda([Preview]() { return &Preview->Brush; })]]);
+                Add(Panel, Text(TEXT("Track one moving target. Press F5 to return to the centre. Reserve ammo refills automatically."), 22));
             }
-            TArray<FString> BotCounts; for (int32 I = 0; I <= 10; ++I) BotCounts.Add(FString::FromInt(I));
-            IntChoice(TEXT("Alpha bots"), BotCounts, &GI->AlphaBots);
-            IntChoice(TEXT("Omega bots"), BotCounts, &GI->OmegaBots);
-            IntChoice(TEXT("Bot behavior"), {TEXT("Stationary targets"), TEXT("Movement only"), TEXT("Movement and combat")}, &GI->BotBehavior);
+            else
+            {
+                const auto& Map = ERMaps::At(GI->MapChoice);
+                TArray<FString> Sizes;
+                for (int32 Size = 2; Size <= 8; ++Size)
+                    Sizes.Add(FString::Printf(TEXT("%dv%d"), Size, Size));
+                Choice(Field(), TEXT("Map size"), Sizes,
+                    [GI]() { return GI->GetOfflineMapSize() - 2; },
+                    [GI](int32 Index) { GI->OfflineMapSize = Index + 2; });
+                if (FCString::Strcmp(Map.Id, TEXT("middle_eastern_alleys")) == 0)
+                    IntChoice(TEXT("Map variant"), {TEXT("Classic"), TEXT("Galleries")}, &GI->OfflineAlleyVariant);
+                if (FCString::Strcmp(Map.Id, TEXT("central_building")) == 0)
+                    IntChoice(TEXT("Map variant"), {TEXT("Random"), TEXT("Open yard"), TEXT("Climbable wall"), TEXT("Fenced crossings")}, &GI->OfflineCrossingChoice);
+                if (EROutdoorBackdrop::IsOutdoorMap(Map.Package))
+                {
+                    struct FSkyPreview
+                    {
+                        TStrongObjectPtr<UTexture2D> Texture;
+                        FSlateBrush Brush;
+                        FVector2D Aspect{1, 1};
+                    };
+                    const auto Preview = MakeShared<FSkyPreview>();
+                    const auto SelectSky = [GI, Preview](int32 Index)
+                    {
+                        GI->OfflineSkyChoice = Index;
+                        Preview->Texture.Reset(EROutdoorBackdrop::LoadOfflineSkyPreview(Index, Preview->Aspect));
+                        Preview->Brush.SetResourceObject(Preview->Texture.Get());
+                    };
+                    SelectSky(GI->OfflineSkyChoice);
+                    const auto SkyField = Field();
+                    Choice(SkyField, TEXT("Skybox"), EROutdoorBackdrop::OfflineSkyLabels(),
+                        [GI]() { return GI->OfflineSkyChoice; }, SelectSky);
+                    Add(SkyField, SNew(SBox).HAlign(HAlign_Center)
+                        .Visibility_Lambda([Preview]() { return Preview->Texture.IsValid() ? EVisibility::Visible : EVisibility::Collapsed; })
+                        [SNew(SBox).HeightOverride(132)
+                            .WidthOverride_Lambda([Preview]() { return FOptionalSize(float(132 * Preview->Aspect.X)); })
+                            [SNew(SImage).Image_Lambda([Preview]() { return &Preview->Brush; })]]);
+                }
+                TArray<FString> BotCounts; for (int32 I = 0; I <= 10; ++I) BotCounts.Add(FString::FromInt(I));
+                IntChoice(TEXT("Alpha bots"), BotCounts, &GI->AlphaBots);
+                IntChoice(TEXT("Omega bots"), BotCounts, &GI->OmegaBots);
+                IntChoice(TEXT("Bot behavior"), {TEXT("Stationary targets"), TEXT("Movement only"), TEXT("Movement and combat")}, &GI->BotBehavior);
+            }
             Add(Panel, Button(TEXT("Player"), Go(6)));
             Add(Panel, Button(TEXT("Gameplay settings"),Go(10)));
-#if !UE_BUILD_SHIPPING
-            Add(Panel, Button(TEXT("Aim tracking lab"), [GI]() { GI->StartAimTrackingLab(); return FReply::Handled(); }));
-#endif
-            OfflineStart = Button(TEXT("Start Match"), [GI]() { GI->StartSession(); return FReply::Handled(); });
+            OfflineStart = Button(TEXT("Start Match"), [this, GI]()
+            {
+                if (bOfflineTrackingLab) GI->StartAimTrackingLab();
+                else GI->StartSession();
+                return FReply::Handled();
+            });
         }
         else if (MenuPage == 2)
         {

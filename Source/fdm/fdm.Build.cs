@@ -19,6 +19,7 @@ public class fdm : ModuleRules
         if (Target.Type != TargetType.Server && System.IO.File.Exists(System.IO.Path.Combine(ModuleDirectory, "../../Config/EOS.local.ini")))
             RuntimeDependencies.Add("$(ProjectDir)/Config/EOS.local.ini", StagedFileType.NonUFS);
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+        if (Target.Platform == UnrealTargetPlatform.Mac) PublicFrameworks.Add("QuartzCore");
         PublicDependencyModuleNames.AddRange(new [] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "Slate", "SlateCore", "AIModule", "Niagara" });
         PrivateDependencyModuleNames.AddRange(new [] { "RenderCore", "RHI", "Sockets", "Networking", "OnlineSubsystemEOS", "OnlineSubsystem", "OnlineSubsystemUtils", "SocketSubsystemEOS", "Icmp", "EOSSDK", "EOSShared" });
         PrivateDependencyModuleNames.AddRange(new [] { "ApplicationCore", "AudioMixer" });

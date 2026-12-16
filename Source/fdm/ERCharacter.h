@@ -56,6 +56,10 @@ class FDM_API AERCharacter : public ACharacter
 public:
     UPROPERTY(VisibleAnywhere) TObjectPtr<class UERWounds> Wounds;
     AERCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+    virtual void GatherCurrentMovement() override;
+    UPROPERTY(Replicated) float MotionSampleTime = 0;
+    UPROPERTY(Replicated) uint8 MotionLean = 0;
+    double UpperBodyTravel(const FVector& Direction) const;
     virtual void FaceRotation(FRotator NewControlRotation, float DeltaTime = 0.f) override;
     UFUNCTION(BlueprintCallable, Category="Training|Editor")
     static bool ValidateFieldClothing(class USkeletalMesh* TargetMesh, bool Skirt);
@@ -152,6 +156,7 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Damage feedback") FERAimPunchTuning AimPunchTuning;
     FRotator GetAimPunchRotation() const;
     FRotator GetEffectiveAimRotation() const;
+    FRotator ApplyAimOffsets(FRotator Base) const;
     const FERAimPunchState& GetAimPunchState() const { return HasAuthority()?AuthorityPunch:OwnerPunch; }
     void ResetAimPunch();
     virtual void PossessedBy(AController* NewController) override;
