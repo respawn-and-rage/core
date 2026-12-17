@@ -219,6 +219,17 @@ bool FERCircularCentralTest::RunTest(const FString& Parameters)
         if(!TestTrue(TEXT("physical circular map generated"),Map->Regenerate()))continue;
         const auto& L=Map->GetLayout();TestTrue(TEXT("valid cell world"),Map->ValidateCells());
         Map->RequestSupportCheck();ERIndustrialTest::Settle(*Map);TestEqual(TEXT("intact building remains supported"),Map->GetCellWorld().GetDetachedCount(),int64(0));
+        if(L.FeatureNames.Contains(TEXT("RooftopPool")))
+        {
+            const FVector Exit=L.StairRoutes[L.BuildingFloors-1].Last();
+            const FVector Waist=Exit-FVector(0,0,20);
+            TestTrue(TEXT("Roof landing has an outer guard"),World->LineTraceSingleByChannel(
+                Hit,Waist,Waist-FVector(120,0,0),ECC_Pawn,Q));
+            TestTrue(TEXT("Roof stairwell closed at the low end"),World->LineTraceSingleByChannel(
+                Hit,{Waist.X,-Waist.Y,Waist.Z},{Waist.X,0,Waist.Z},ECC_Pawn,Q));
+            TestFalse(TEXT("Metre-wide turn onto the roof"),World->SweepSingleByChannel(
+                Hit,Exit,Exit+FVector(165,0,0),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(50,92.5),Q));
+        }
         if(L.FeatureNames.Contains(TEXT("VillaSingleStair")))
             for(int32 Floor=1;Floor<L.BuildingFloors-1;++Floor)
             {

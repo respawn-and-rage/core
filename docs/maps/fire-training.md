@@ -21,6 +21,8 @@ an inclined conveyor or a low doorway into the hall. The conveyor joins a galler
 with a short bridge overlooking the gap between two staggered presses. A machine guard
 screens the low doorway and the passage behind it from the bridge.
 Both families reserve the ground approaches before placing optional rooms and cargo.
+The spawn room has two recorded turns around the timber screen, each 118 cm wide.
+The concrete screens leave 115 cm at the sides of the court.
 Generation and spawned collision check the starts from sampled high routes and
 the corners of the tower on the intact map.
 

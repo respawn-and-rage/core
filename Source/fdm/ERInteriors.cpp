@@ -264,8 +264,10 @@ void FurnishInteriors(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
                 if(Left!=I.Outline.Num() && Right!=I.Outline.Num())return false;
             }
             for(int32 J=0;J<Placed.Num();++J)
-                if(Rect.ExpandBy(Island || Free[J] ? Aisle:-.5f).Intersect(Placed[J]))return false;
-            for(const auto& S:Obstacles)if(Rect.ExpandBy(Island ? Aisle:1.f).Intersect(S))return false;
+                if(Rect.ExpandBy(Island || Free[J] ? Aisle:-.5f).Intersect(Placed[J]) ||
+                   ERLayoutQueries::NarrowGap(Rect,Placed[J]))return false;
+            for(const auto& S:Obstacles)
+                if(Rect.ExpandBy(Island ? Aisle:1.f).Intersect(S) || ERLayoutQueries::NarrowGap(Rect,S))return false;
             for(const auto& P:Points)
             {
                 const FVector2D D(FMath::Max3(Rect.Min.X-P.X,0.,P.X-Rect.Max.X),FMath::Max3(Rect.Min.Y-P.Y,0.,P.Y-Rect.Max.Y));
@@ -320,16 +322,23 @@ void FurnishInteriors(int32 Seed,FERProceduralLayout& L,const FERCellSettings& C
         for(int32 Wall=0;Wall<4 && !Program.Walls.IsEmpty();++Wall)if((I.Walls&(1<<Wall))!=0)
         {
             const bool AlongX=(Wall%2)==0;const float Run=AlongX ? I.Half.X:I.Half.Y,Across=AlongX ? I.Half.Y:I.Half.X;
-            float U=-Run+60+R.RandRange(0,5)*20.f,Used=0;
+            // Try a flush corner first. In a small room a metre at both ends
+            // can leave no usable wall even though a corner is clear.
+            float U=-Run+WallGap,Used=0;
             while(U<Run-100 && Used<Program.Fill*2*Run && Pieces<Budget)
             {
                 TArray<FPart> Parts;Emit(Program.Walls[R.RandRange(0,Program.Walls.Num()-1)],R,I.Height,Cells.WoodDepth,Parts);
                 FBox Bounds(ForceInit);for(const auto& Part:Parts)Bounds+=Part.Box;
                 for(auto& Part:Parts)Part.Box=Part.Box.ShiftBy(FVector(-Bounds.GetCenter().X,-Bounds.Min.Y,0));
-                const float Length=Bounds.GetSize().X,Center=U+Length*.5f,Back=Across-WallGap;
+                const float Length=Bounds.GetSize().X,Back=Across-WallGap;
+                const float End=Run-WallGap-Length;
+                if(U>End)break;
+                if(End-U<ERLayoutQueries::PassageWidth)U=End;
+                if(U>-Run+WallGap && U<-Run+100)break;
+                const float Center=U+Length*.5f;
                 const FVector2D Offset=Wall==0 ? FVector2D(Center,-Back):Wall==1 ? FVector2D(Back,Center):Wall==2 ? FVector2D(-Center,Back):FVector2D(-Back,-Center);
-                if(Center+Length*.5f<=Run-60 && Place(Parts,Wall,Offset,false)){U+=Length+R.RandRange(0,4)*40.f;Used+=Length;}
-                else U+=60;
+                if(Place(Parts,Wall,Offset,false)){U+=Length+R.RandRange(0,2)*100.f;Used+=Length;}
+                else U=FMath::Max(U+40,-Run+100);
             }
         }
         // Free-standing pieces break the long lines across the floor, on a row lattice or scattered.

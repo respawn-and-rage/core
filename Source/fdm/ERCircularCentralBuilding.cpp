@@ -493,6 +493,8 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
                 }
                 for(float Side:{-1.f,1.f})
                     BuildingBox({280,WingStairY+Side*96,Z+370},{440,10,100},EERBlockMaterial::Glass).Anchored=true;
+                if(Floor+2==L.BuildingFloors)
+                    BuildingBox({505,WingStairY,Z+370},{10,180,100},EERBlockMaterial::Glass).Anchored=true;
                 Flight.Add(Origin+FVector(0,WingStairY,420));
                 L.FeatureNames.AddUnique(TEXT("VillaTwinGallery"));
             }
@@ -540,7 +542,23 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
             Rail.Surface=V.SteelSurface.Get();
             Rail.VisualOnly=true;
             L.FixedPieces.Add(Rail);
-            // Protect the open edge of the landing, leaving its ends clear.
+            // Only continuing stairs need access at the low end of the opening.
+            const float GuardZ=Z+Rise+50;
+            if(PoolRoof || (!RoofPool && Floor+2==L.BuildingFloors))
+            {
+                auto& EndGuard=BuildingBox({StairX+7.5f,-StairDirection*(DeckHole.Max.Y+5),GuardZ},
+                    {165,10,100},EERBlockMaterial::Glass,false,false);
+                EndGuard.bAsymmetricCentralStair=true;
+                EndGuard.Anchored=true;
+            }
+            if(PoolRoof)
+            {
+                // Above the facade the west edge is exposed, including the exit turn.
+                BuildingBox({MinI+10,0,GuardZ},{20,2*Band,100},EERBlockMaterial::Glass,false,false).Anchored=true;
+                if(OuterMin>MinI)
+                    BuildingBox({(MinI+20+OuterMin)*.5f,-Band+5,GuardZ},
+                        {OuterMin-MinI-20,10,100},EERBlockMaterial::Glass).Anchored=true;
+            }
             BuildingBox({StairX+100,0,Z+Rise+50},
                 {20,float(DeckHole.GetSize().Y),100},EERBlockMaterial::Glass,false,false).Anchored=true;
         }
@@ -623,6 +641,7 @@ bool BuildCircularCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERM
             RoofPath.Add({LookoutX,At,RoofZ+Rise+18});
             Front+=Run;
         }
+        BuildingBox({LookoutX-BuildingX+70,-80,Deck+130},{10,120,100},EERBlockMaterial::Glass).Anchored=true;
         RoofPath.Add({LookoutX,-65,RoofZ+80});
         L.RooftopRoutes.Add(RoofPath);
         for(auto& Point:RoofPath)Point=Mate(Point);

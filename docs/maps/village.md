@@ -42,8 +42,9 @@ have flat sheet-metal roofs.
   and `VillageSideBypasses`.
 - Spawn galleries are 5.6–6.6m deep with starts 2.4m apart in two rows 1.4m apart. Bases have
   a 12m wide, 3m timber screen in front of their spawn bank, with both gallery stairs
-  accessible around its ends; the barracks variant leaves both stair landings beside it and 1.4m
-  in front of its door.
+  accessible around its ends. Timber guards protect the sides of the gallery and
+  the gaps between stair mouths on the main decks. In the barracks variant the stairs land on
+  either side of the building, with 1.4 m clear in front of the door.
 - Nothing may stand unsupported on a fresh map: decks drop plank and beam stubs beside ladder
   wells, and imported storage shells hold their lowest 30cm through `AnchorHeight`.
   Imported timber shells use two-sided RoughPlanks so their walls are visible from both sides.

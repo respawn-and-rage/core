@@ -161,7 +161,7 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         Block({BX,0,Top-15},{Width,Span,30},EERBlockMaterial::Wood);
         for(double Side:{-1.,1.})
         {
-            Block({BX+Side*(Width*.5-12),0,Top+40},{24,Span*.72,80},EERBlockMaterial::Stone);
+            Block({BX+Side*(Width*.5-12),0,Top+50},{24,Span,100},EERBlockMaterial::Stone);
             Block({BX,Side*(Span*.5-25),(230+CanalBedZ)*.5},{Width,50,230-CanalBedZ},EERBlockMaterial::Stone);
         }
         // The broken gatehouse screens the foot of the stairs. Both shoulders

@@ -269,6 +269,23 @@ bool FERDistrictRuntimeTest::RunTest(const FString&)
         TestEqual(TEXT("Paired stair halls"),L.StairRoutes.Num(),Team<6 ? 2:Team<8 ? 4:6);
         const double Target=ERProcedural::TargetAreaM2(Team,Recipe->Archetype);
         TestTrue(TEXT("District area"),FMath::Abs(ERProcedural::PlayableAreaM2(L)-Target)<=Target*.1);
+        for(const auto& Flight:L.StairRoutes)
+        {
+            if(!TestEqual(TEXT("Two flights and landings"),Flight.Num(),36))continue;
+            const double Sign=Flight[17].Y>Flight[0].Y ? 1.:-1.;
+            FHitResult Barrier;
+            const auto Guarded=[&](FVector Start,FVector Travel)
+            {
+                Start.Z-=20;
+                return World->LineTraceSingleByChannel(Barrier,Start,Start+Travel,ECC_Pawn);
+            };
+            TestTrue(TEXT("U-turn rear guard"),Guarded(Flight[17],{0,120*Sign,0}));
+            TestTrue(TEXT("U-turn side guards"),Guarded(Flight[17],{-120*Sign,0,0}) &&
+                Guarded(Flight[18],{120*Sign,0,0}));
+            TestTrue(TEXT("Guard over the lower flight"),Guarded(Flight.Last()-FVector(200*Sign,0,0),{0,150*Sign,0}));
+            TestFalse(TEXT("Metre-wide U-turn"),World->SweepSingleByChannel(Barrier,Flight[17],Flight[18],
+                FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(50,92.5)));
+        }
         for(const double Z:{0.,569.})
         {
             FHitResult Hit;

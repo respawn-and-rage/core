@@ -22,7 +22,8 @@ for keys, units and ranges. Numbers below describe Standard values.
 - Skull Hunt uses the same match timer, score limit and intermission. Every death drops
   one skull in the victim's team colour, including friendly fire, falls and self-inflicted damage.
   Crossing an enemy skull adds one team point and one skull to the collector's stats.
-  Crossing a friendly skull removes it. The server clears drops at round end and each
+  Enemy skulls also restore 20% of the collector's maximum health, capped at that maximum.
+  Friendly skulls disappear without healing or scoring. The server clears drops at round end and each
   uncollected skull expires after six turns.
   `ERSkull` sets the 72 cm diameter for the mesh and pickup sphere, preserves ground
   clearance, and sends the collector the pickup sound after confirming collection.

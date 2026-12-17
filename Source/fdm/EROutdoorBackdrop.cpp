@@ -13,6 +13,10 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "ERMapCatalog.h"
+#include "Misc/AutomationTest.h"
+#endif
 
 namespace
 {
@@ -243,6 +247,13 @@ UTexture2D* EROutdoorBackdrop::LoadOfflineSkyPreview(int32 Choice, FVector2D& Si
     return LoadSkyTexture(FString(SunsetSkies[Choice - PanoramaCount - 1].Texture) + TEXT("_Preview"), LOAD_NoWarn);
 }
 
+static uint32 LightingSeedFromGuid(const FGuid& Guid)
+{
+    // Unix UUIDv7 stores the high timestamp bits in A. D is random even
+    // for two maps loaded in the same millisecond. Zero means uninitialized.
+    return Guid.D != 0 ? Guid.D : 1u;
+}
+
 static uint32 RollLightingSeed()
 {
 #if !UE_BUILD_SHIPPING
@@ -250,8 +261,44 @@ static uint32 RollLightingSeed()
     if (FParse::Value(FCommandLine::Get(), TEXT("EROutdoorLightingSeed="), TestSeed) && TestSeed != 0)
         return TestSeed;
 #endif
-    return FGuid::NewGuid().A | 2u;
+    return LightingSeedFromGuid(FGuid::NewGuid());
 }
+
+static int32 RandomSkyChoice(uint32 Seed)
+{
+    FRandomStream SkyRandom{int32(Seed)};
+    const int32 Roll = SkyRandom.RandHelper(100);
+    constexpr int32 DayPercent = 58;
+    constexpr int32 SunsetPercent = 28;
+    if (Roll < DayPercent)
+        return SkyRandom.RandRange(1, PanoramaCount);
+    if (Roll < DayPercent + SunsetPercent)
+        return SkyRandom.RandRange(PanoramaCount + 1, FirstNightChoice - 1);
+    return SkyRandom.RandRange(FirstNightChoice, SkyChoiceCount);
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEROutdoorSkyRollTest,"EclipseRecoil.Maps.OutdoorSkyRoll",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FEROutdoorSkyRollTest::RunTest(const FString&)
+{
+    for(const auto& Entry:ERMaps::All())
+        if(Entry.InRotation)TestTrue(Entry.Label,EROutdoorBackdrop::IsOutdoorMap(FString(Entry.Package)));
+    // Hold the UUID timestamp fixed and vary only the random tail.
+    int32 Day=0,Night=0;
+    for(uint32 Tail=0;Tail<100000;++Tail)
+    {
+        const uint32 Seed=LightingSeedFromGuid(FGuid(1234,0x7000,0x80000000u,Tail));
+        const int32 Sky=RandomSkyChoice(Seed);
+        if(Seed==0 || Sky<1 || Sky>SkyChoiceCount)return false;
+        if(EROutdoorBackdrop::IsNight(Sky))++Night;
+        else if(Sky<=PanoramaCount)++Day;
+    }
+    AddInfo(FString::Printf(TEXT("Sky draws: day=%d sunset=%d night=%d"),Day,100000-Day-Night,Night));
+    TestTrue(TEXT("58 percent day"),FMath::Abs(Day-58000)<100);
+    TestTrue(TEXT("14 percent night"),FMath::Abs(Night-14000)<100);
+    return true;
+}
+#endif
 
 FEROutdoorLighting EROutdoorBackdrop::ChooseLighting(const UWorld& World)
 {
@@ -259,18 +306,8 @@ FEROutdoorLighting EROutdoorBackdrop::ChooseLighting(const UWorld& World)
     if (World.GetNetMode() == NM_Client || !IsOutdoorMap(World)) return Lighting;
     Lighting.Seed = RollLightingSeed();
     Lighting.SkyChoice = SelectedOfflineSky(World);
-    if (Lighting.SkyChoice > 0) return Lighting;
+    if (Lighting.SkyChoice == 0) Lighting.SkyChoice = RandomSkyChoice(Lighting.Seed);
 
-    FRandomStream SkyRandom(int32(Lighting.Seed));
-    const int32 Roll = SkyRandom.RandHelper(100);
-    constexpr int32 DayPercent = 58;
-    constexpr int32 SunsetPercent = 28;
-    if (Roll < DayPercent)
-        Lighting.SkyChoice = SkyRandom.RandRange(1, PanoramaCount);
-    else if (Roll < DayPercent + SunsetPercent)
-        Lighting.SkyChoice = SkyRandom.RandRange(PanoramaCount + 1, FirstNightChoice - 1);
-    else
-        Lighting.SkyChoice = SkyRandom.RandRange(FirstNightChoice, SkyChoiceCount);
     return Lighting;
 }
 

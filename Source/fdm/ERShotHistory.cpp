@@ -1,4 +1,5 @@
 #include "ERShotHistory.h"
+#include "EROperatorHitVolumes.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -65,6 +66,9 @@ bool FERShotHistory::TracePose(USkeletalMeshComponent* Body,FHitResult& Hit,cons
 {
     const double Length=FVector::Distance(Start,End);
     if(Length<UE_SMALL_NUMBER)return false;
+    static const FName OperatorName(TEXT("SK_TacticalOperator"));
+    const auto* MeshAsset=Body->GetSkeletalMeshAsset();
+    const bool Operator=MeshAsset && MeshAsset->GetFName()==OperatorName;
     // Exact intersections win over forgiving edges, so tolerance cannot steal a chest hit for the head.
     for(int32 Pass=0;Pass<(Margin>0 ? 2:1);++Pass)
     {
@@ -75,6 +79,28 @@ bool FERShotHistory::TracePose(USkeletalMeshComponent* Body,FHitResult& Hit,cons
             if(!Instance || !Instance->IsValidBodyInstance())continue;
             const FTransform Current=Instance->GetUnrealWorldTransform();
             const FTransform Historical=Pose && Pose->Num()==Body->Bodies.Num() ? (*Pose)[I]:Current;
+            const auto* Volume=Operator ? EROperatorHitVolumes::Find(Body->GetBoneName(Instance->InstanceBoneIndex),I):nullptr;
+            if(Volume)
+            {
+                double Fraction;
+                FVector LocalNormal,LocalContact;
+                if(!EROperatorHitVolumes::Intersect(*Volume,Historical.InverseTransformPositionNoScale(Start),
+                    Historical.InverseTransformVectorNoScale(End-Start),Pass==0 ? 0.:Margin,Fraction,LocalNormal,LocalContact) ||
+                    Fraction*Length>Nearest)continue;
+                const FVector Normal=Historical.TransformVectorNoScale(LocalNormal);
+                const FVector Point=Historical.TransformPositionNoScale(LocalContact);
+                Hit=FHitResult(Body->GetOwner(),Body,Point,Normal);
+                Hit.bBlockingHit=true;
+                Hit.bStartPenetrating=Fraction==0;
+                Hit.BoneName=Volume->Bone;
+                Hit.Time=float(Fraction);
+                Hit.Location=Start+(End-Start)*Fraction;
+                Hit.ImpactPoint=Point;
+                Hit.TraceStart=Start;Hit.TraceEnd=End;
+                Nearest=Fraction*Length;Hit.Distance=float(Nearest);
+                Found=true;
+                continue;
+            }
             const auto ToCurrent=[&](const FVector& P){return Current.TransformPositionNoScale(Historical.InverseTransformPositionNoScale(P));};
             FHitResult Candidate;
             const bool FoundBody=Pass==0 ? Instance->LineTrace(Candidate,ToCurrent(Start),ToCurrent(End),Query.bTraceComplex,Query.bReturnPhysicalMaterial):

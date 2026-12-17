@@ -6,6 +6,7 @@
 #include "ERLoadoutProbe.h"
 #include "ERFieldClothingProbe.h"
 #include "ERClaymore.h"
+#include "ERGrenadeExplosion.h"
 #include "ERLoadout.h"
 #include "EROnline.h"
 #include "ERLobbyProbe.h"
@@ -120,6 +121,11 @@ bool AERGameState::IsPreMatchCountdown() const
 {
     return !bLobby && CountdownEndServerTime > 0 && GetMatchState() == MatchState::WaitingToStart;
 }
+void AERGameState::MulticastClaymoreDetonation_Implementation(FVector_NetQuantize Position, TSubclassOf<AERGrenadeExplosion> Effect)
+{
+    AERGrenadeExplosion::PlayHE(GetWorld(),Position,Effect);
+}
+
 void AERGameState::MulticastKillFeed_Implementation(const FERKillFeedEntry& Entry)
 {
     if (GetNetMode() == NM_DedicatedServer) return;

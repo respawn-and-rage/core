@@ -1,9 +1,35 @@
 #include "ERShotHistory.h"
+#include "EROperatorHitVolumes.h"
 #include "ERShotTrace.h"
 #include "Engine/World.h"
 #include "Components/BoxComponent.h"
 #include "Misc/AutomationTest.h"
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEROperatorVolumeTest,"EclipseRecoil.Weapons.OperatorVolumes",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FEROperatorVolumeTest::RunTest(const FString&)
+{
+    using namespace EROperatorHitVolumes;
+    const auto* Head=Find(TEXT("head"),0);
+    if(!TestNotNull(TEXT("Head resolves after a body reorder"),Head))return false;
+    TestNull(TEXT("Unknown bones use the physics asset"),Find(TEXT("unmapped"),3));
+    FVector Normal,Contact;
+    double T=0;
+    TestTrue(TEXT("Upper helmet is part of the exact head"),Intersect(*Head,{17,-40,0},{0,80,0},0,T,Normal,Contact));
+    TestTrue(TEXT("Entry on near side"),T>0 && T<.5 && Normal.Y<0);
+    TestFalse(TEXT("Solid cover ends segment before helmet"),Intersect(*Head,{17,-40,0},{0,10,0},2,T,Normal,Contact));
+    TestFalse(TEXT("Clear above helmet"),Intersect(*Head,{24,-40,0},{0,80,0},2,T,Normal,Contact));
+    FVolume Box{};
+    for(auto& Slab:Box.Bounds)Slab={-100,100};
+    for(int32 I=0;I<3;++I)Box.Bounds[I]={-5,5};
+    TestFalse(TEXT("Parallel miss without edge allowance"),Intersect(Box,{-20,6,6},{40,0,0},0,T,Normal,Contact));
+    TestTrue(TEXT("Rounded edge within allowance"),Intersect(Box,{-20,6,6},{40,0,0},2,T,Normal,Contact));
+    TestTrue(TEXT("Contact on actual corner"),Contact.Equals(FVector(-5,5,5),.001));
+    TestTrue(TEXT("Entry distance bounded by margin"),FMath::IsNearlyEqual(T*40,15.-FMath::Sqrt(2.),.002));
+    TestFalse(TEXT("Expanded box corner outside radius"),Intersect(Box,{-20,6.6,6.6},{40,0,0},2,T,Normal,Contact));
+    TestTrue(TEXT("Starting inside reports immediate contact"),Intersect(Box,{0,0,0},{2,1,1},0,T,Normal,Contact) && T==0);
+    return !HasAnyErrors();
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERShotHistoryTest,"EclipseRecoil.Weapons.ShotHistory",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FERShotHistoryTest::RunTest(const FString&)

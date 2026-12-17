@@ -91,6 +91,11 @@ geometry. Source maps, scripts and textures stay outside the project.
   rule is not. Exhausted retries fail closed. Destruction may open lines later.
 - Walkable decks, roofs and treads use solid surfaces with matching visible and collision
   geometry. Detailed art never provides a walkable surface.
+- Protect exposed stair landings and switchbacks with approximately 1 m high guards.
+  Leave the stair mouth and any continuation open. Keep at least 1 m of usable width
+  through passages. Shared furniture and Alleys crate placement reject gaps between
+  15 cm and 1 m, allowing tight construction seams. Spawn screens reserve a 1 m
+  corridor along protected routes, including stairs, and on pocket exits.
 - **Few, large pieces.** Every destructible panel is at least one draw call and one collision
   body. Build floors, walls and covers from the largest panels the design allows (a run of
   planks is one board; split only around openings and wells). Small repeated details such as
@@ -124,7 +129,7 @@ geometry. Source maps, scripts and textures stay outside the project.
   Both types of through passage reserve the full walk for the furniture pass
   and require suitable ground at both ends on each half. Other options include
   a **terrace** (fixed 140cm platform, at least 12m from every
-  start: seven 20cm rises at the back, a 90cm parapet with a gap in front, and two timber crates
+  start: seven 20cm rises at the back, a 1 m guard at the stair landing, a 90cm parapet with a gap in front, and two timber crates
   of 45 and 95cm on the flank that can be jumped, or shot away), **boulders**, or a **cover
   group**. At most two pairs of each large kind, three of boulders, the one built least going
   first, and 2–10 pairs in all by arena area. Boulders are three rocks side by side with flat tops
@@ -182,7 +187,9 @@ geometry. Source maps, scripts and textures stay outside the project.
 When an offline, hosted or dedicated match loads Central Building, Alleys, Fire Training, Village, Town,
 Rocky, Ruins, Wall, Twbb, City, Little Town, Ramelle, Turnpike or Depot with a random sky,
 it chooses standard daylight (58%), sunset (28%) or night (14%),
-then picks a panorama from that group. The choice replicates to joining clients
+then picks a panorama from that group. The authority draws once per map load using
+the random tail of a fresh GUID, independently of the layout seed and map identity.
+The choice replicates to joining clients
 and persists through arena regeneration. Standard lighting uses the authored lights and the full Atmospheric
 Skybox palette. Sunset picks a FreeStylized panorama, with warm direct light at
 19.25° elevation, cool skylight and a dedicated fill for the first-person rig.
@@ -384,7 +391,7 @@ and map-palette setup scripts apply to archived pre-catalog recipes.
 ## Verify
 
 `preview-map-sizing.py --verify-seeds 512`, `test-lobby.py --industrial --map-sizing`,
-`test-map-playability.py`, `test-map-selection.py`. Native: `EclipseRecoil.Maps.*`, `EclipseRecoil.Destruction.SharedMapThemes`.
+`test-map-playability.py`, `test-map-selection.py`. Native: `EclipseRecoil.Maps.OutdoorSkyRoll`, `EclipseRecoil.Maps.*`, `EclipseRecoil.Destruction.SharedMapThemes`.
 `EclipseRecoil.Maps.Interiors` covers the shared open-ground and furniture passes on every template. Every template meets the same
 bar: 516 seeds natively, several physical seeds with real capsules, a real pawn on stairs and doors,
 damage, regeneration, and initial plus late client snapshots.

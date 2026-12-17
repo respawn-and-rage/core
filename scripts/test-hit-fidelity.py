@@ -12,6 +12,7 @@ from client_shutdown import settle_clients
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--lag',type=int,nargs='*',help='One-way PktLag values in ms: run two peers instead of geometry')
+parser.add_argument('--zones',action='store_true',help='Audit head/neck agreement and export four silhouette views per pose')
 parser.add_argument('--map',default='L_Depot')
 parser.add_argument('--jitter',type=int,default=0,help='Packet lag variance in ms on both peers')
 parser.add_argument('--loss',type=int,default=0,help='Outgoing packet loss percent on both peers')
@@ -21,6 +22,8 @@ parser.add_argument('--tracer-strafe',action='store_true',help='Render and audit
 parser.add_argument('--presentation',action='store_true',help='Use a visible Metal client and audit the server view against presented frames')
 parser.add_argument('--visible-target',action='store_true',help='Track a running character in an unobstructed lane with the Metal client')
 args=parser.parse_args()
+if args.zones and (args.lag is not None or args.fire_input or args.tracer_strafe):
+    parser.error('--zones requires the geometry probe')
 if args.visible_target:args.presentation=True
 if args.presentation and (args.fire_input or args.tracer_strafe or not args.lag):
     parser.error('--presentation needs --lag with one or more delays and the tracking probe')
@@ -75,9 +78,11 @@ def compare_scene(clientlog,hostlog,shots,rewound):
         print(f'head_lateral {name} cm: {spread(lateral)} median {statistics.median(lateral):.2f}')
 
 def geometry():
-    path=logs/f'hit-fidelity-{args.map}.log'
+    prefix='hit-zones' if args.zones else 'hit-fidelity'
+    path=logs/f'{prefix}-{args.map}.log'
+    extra=['-ERHitZones'] if args.zones else []
     with path.open('w') as out:
-        code=subprocess.run(base+[travel+'?Name=Fidelity','-ERHitFidelityProbe'],stdout=out,stderr=subprocess.STDOUT,timeout=420).returncode
+        code=subprocess.run(base+[travel+'?Name=Fidelity','-ERHitFidelityProbe']+extra,stdout=out,stderr=subprocess.STDOUT,timeout=420).returncode
     text=path.read_text(errors='replace').splitlines()
     pose=[fields(l) for l in text if 'ER_HIT_FIDELITY_POSE' in l]
     view=[fields(l) for l in text if 'ER_HIT_FIDELITY_VIEW' in l]
@@ -95,6 +100,9 @@ def geometry():
         print(f'  missed% {spread([number(r,"missed_pct") for r in cells])}  phantom% {spread([number(r,"phantom_pct") for r in cells])}')
         print(f'  margin3 missed {spread([number(r,"margin3_missed") for r in cells])} phantom {spread([number(r,"margin3_phantom") for r in cells])}  margin5 missed {spread([number(r,"margin5_missed") for r in cells])} phantom {spread([number(r,"margin5_phantom") for r in cells])}')
         print(f'  deep_miss% {spread([number(r,"deep_miss_pct") for r in cells])}  deep_phantom% {spread([number(r,"deep_phantom_pct") for r in cells])}  feet_missed% {spread([number(r,"feet_missed_pct") for r in cells])}')
+    if args.zones and complete:
+        from hit_zones import report
+        report(logs,pose,view)
     # Bodies must follow the rendered bones in every state; soles touch flat floors when still.
     bodies=bool(pose) and all(number(r,'body_max_cm')<1 for r in pose)
     soles=bool(pose) and all(number(r,'sole_gap')>=-1 if r['posture']=='prone' else abs(number(r,'sole_gap'))<1 for r in pose if r['moving']=='0')

@@ -1,6 +1,6 @@
 # Weapons
 
-**Code:** `ERWeapon.h/.cpp` (`UERWeaponData`, `AERWeapon`, `AERProjectile`), `ERWeaponBallistics.h`, `ERShotTrace`, `ERShotHistory`, `ERShotEffects`, `ERWounds`, `ERWorldWeaponPose`, `ERLoadout`; fire entry point in `ERCharacter`.
+**Code:** `ERWeapon.h/.cpp` (`UERWeaponData`, `AERWeapon`, `AERProjectile`), `ERWeaponBallistics.h`, `ERShotTrace`, `ERShotHistory`, `EROperatorHitVolumes.h`, `ERShotEffects`, `ERWounds`, `ERWorldWeaponPose`, `ERLoadout`; fire entry point in `ERCharacter`.
 
 ## Add or change a weapon
 
@@ -64,9 +64,13 @@ CS2 seeds or spray paths: never claim CS2 parity.
 ## Damage
 
 - Bullets: server anatomical traces with a 2cm edge tolerance, used only if no exact body
-  intersection exists on that target. Exact hits retain their anatomical zone. Bodies remain
-  smaller than some clothing and boots; the tolerance trades fewer visible misses for a small
-  margin outside the figure.
+  intersection exists on that target. Exact hits retain their anatomical zone. The Tactical Operator uses
+  bone-local convex volumes in `EROperatorHitVolumes.h` for direct weapon traces.
+  The bounds approximate the animated LOD0 silhouette including the helmet
+  and shoulder clothing. The server clips segments against 13 pairs of
+  planes and checks rounded edge contacts against the same distance limit.
+  The physics asset supplies the transforms and remains the fallback for
+  other meshes and unlisted bones. Ragdoll shapes and movement are independent.
   `UERPostureMesh` pushes its procedural pose to the physics bodies and records server poses.
   In rendered Mac games, trigger presses use the most recent Metal presentation
   before the input event. Held fire refreshes the sample each frame. Other
@@ -106,7 +110,7 @@ CS2 seeds or spray paths: never claim CS2 parity.
   Projectile launches use the selected aim and keep their flight time. Timed
   throws and placements retain their separate input paths.
   Wounds map the historical contact back onto the current bone.
-  Queries transform rays into each body's current frame without moving live bodies. History
+  Queries transform rays into bone space without moving live bodies. History
   resets across mesh changes, death and large teleports; missing history falls back to current
   bodies. A bounded ring retains pose allocations, and a synchronous cartridge shares its target
   list and interpolated poses across view, pellet and penetration queries. Alive state and current
@@ -319,10 +323,21 @@ Always `test-reference-weapons.py` (`--render` for viewmodels), then as relevant
 and iron aim per slot, written to `Saved/Testing/FPSPoses`),
 `test-arsenal.py`, `test-scopes.py --render`, `test-world-poses.py`, `test-network.py --shot-feedback`,
 `test-hit-fidelity.py` (rendered figure against hit bodies; `--lag 0 25 50` for two-peer shot timing).
-Native: `EclipseRecoil.Weapons.ReferenceBallistics`, `EclipseRecoil.Weapons.ShotHistory`. Saved assets: `verify_sketchfab_weapons.py`.
+Native: `EclipseRecoil.Weapons.OperatorVolumes`, `EclipseRecoil.Weapons.ReferenceBallistics`, `EclipseRecoil.Weapons.ShotHistory`. Saved assets: `verify_sketchfab_weapons.py`.
 Transport: `EclipseRecoil.Network.FireInput`, `EclipseRecoil.Weapons.ShotContext`,
 `test-hit-fidelity.py --fire-input --lag 0 50 100`, and
 `test-hit-fidelity.py --fire-input --lag 50 --jitter 20 --loss 5 --client-fps 20`.
+Use `python3 scripts/test-hit-fidelity.py --zones` for front, side, diagonal
+and rear silhouette checks. `Saved/Testing/HitZones/zones.csv` counts 2 cm
+grid cells. Head and neck visibility is approximated by at least 50% combined
+skin weight at the nearest triangle. The trace uses the production edge
+tolerance. Center is the rounded centroid of the visible head and neck,
+left blank if it falls outside the mask. Core cells are the last nonempty layer after repeated
+eight-neighbor erosion of the visible head. The top gap compares the two highest rows,
+which may be in different columns. Shoulder counts use visible non-head
+surface points within 14 cm of either upper arm joint. The `shoulder_legacy` column
+traces the same points against the physics asset with the same margin.
+These are geometry checks without weapon occlusion, material opacity, world cover or network delay.
 Use `test-hit-fidelity.py --presentation --lag 30 --client-fps 20` with the Mac
 client visible to compare displayed frames with accepted movement references.
 Use `--visible-target --lag 30 --client-fps 20` to keep the runner on screen

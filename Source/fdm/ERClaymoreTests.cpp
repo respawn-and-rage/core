@@ -121,6 +121,8 @@ bool FERClaymoreLifecycleTest::RunTest(const FString&)
     Gun->Data->Payload=EERPayload::Bullet;
     const FPointDamageEvent BulletHit;
     Target->LastHitDirection=FVector::ZeroVector;
+    TestEqual(TEXT("Non-bullet damage is ignored"),B->TakeDamage(1,BulletHit,nullptr,nullptr),0.f);
+    TestTrue(TEXT("Ignored damage leaves the mine armed"),B->State==EERClaymoreState::Armed);
     B->TakeDamage(1,BulletHit,nullptr,Gun);
     TestTrue(TEXT("Bullet detonates armed mine"),B->State==EERClaymoreState::Terminal);
     const FVector BlastDirection=(Target->GetActorLocation()-B->GetActorLocation()).GetSafeNormal();

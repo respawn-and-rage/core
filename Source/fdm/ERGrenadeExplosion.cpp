@@ -1,6 +1,7 @@
 #include "ERGrenadeExplosion.h"
 #include "ERProceduralMap.h"
 #include "ERShotEffects.h"
+#include "ERSmokeCloud.h"
 #include "EngineUtils.h"
 #include "ERPerformanceSettings.h"
 #include "Kismet/GameplayStatics.h"
@@ -159,6 +160,19 @@ USoundBase* AERGrenadeExplosion::SelectSound(UWorld* World, const FVector& Posit
         return It->WaterExplosionSound ? It->WaterExplosionSound.Get() : DefaultSound;
     }
     return DefaultSound;
+}
+
+void AERGrenadeExplosion::PlayHE(UWorld* World, const FVector& Position, TSubclassOf<AERGrenadeExplosion> EffectClass)
+{
+    for(TActorIterator<AERSmokeCloud> It(World);It;++It)
+        It->AddShot(Position-FVector(0,0,60),Position+FVector(0,0,60),400.f,12.f);
+    if(!EffectClass || World->GetNetMode()==NM_DedicatedServer)return;
+
+    TArray<AERGrenadeExplosion*> Bursts;
+    for(TActorIterator<AERGrenadeExplosion> It(World);It;++It)Bursts.Add(*It);
+    Bursts.Sort([](const AERGrenadeExplosion& A,const AERGrenadeExplosion& B){return A.GetGameTimeSinceCreation()>B.GetGameTimeSinceCreation();});
+    while(Bursts.Num()>=8) { Bursts[0]->Destroy();Bursts.RemoveAt(0); }
+    World->SpawnActor<AERGrenadeExplosion>(EffectClass,Position,FRotator::ZeroRotator);
 }
 
 void AERGrenadeExplosion::BeginPlay()

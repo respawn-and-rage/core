@@ -10,6 +10,8 @@
 #include "ERWeapon.h"
 #include "ERMenuPreview.h"
 #include "EngineUtils.h"
+#include "Engine/DamageEvents.h"
+#include "ERGrenadeExplosion.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Net/UnrealNetwork.h"
@@ -137,14 +139,14 @@ void AERLoadoutProbe::Tick(float Delta)
         if(Phase<15) { SpawnKit(Phase);return; }
         Host->ServerSetLoadout("invalid","invalid");
         Check(Host->GetPlayerState<AERPlayerState>()->LoadoutPreset==FName("rifleman") && Host->GetPlayerState<AERPlayerState>()->LoadoutVariant==FName("offense"),TEXT("invalid_fallback"));
-        // Real server firing path: one shell, eight traces and one accepted shot.
+        // Real server firing path: one shell, the configured pellet count and one accepted shot.
         SpawnKit(0);Phase=16;
         auto* ShotCharacter=CastChecked<AERCharacter>(Host->GetPawn());
         Host->SetControlRotation(FRotator(80,0,0));
         auto* Shotgun=ShotCharacter->Weapon.Get();const int32 BeforeAmmo=Shotgun->MagazineAmmo;
         const uint32 BeforeShots=Shotgun->AuthorizedShotCount;
         ShotCharacter->ServerStartFire();ShotCharacter->ServerStopFire();
-        Check(Shotgun->MagazineAmmo==BeforeAmmo-1 && Shotgun->LastShotTraceCount==8 && Shotgun->AuthorizedShotCount==BeforeShots+1,TEXT("shotgun_runtime8_pellets_one_shell_one_shot"));
+        Check(Shotgun->MagazineAmmo==BeforeAmmo-1 && Shotgun->LastShotTraceCount==Shotgun->Tuned()->Pellets && Shotgun->AuthorizedShotCount==BeforeShots+1,TEXT("shotgun_runtime_pellets_one_shell_one_shot"));
         if(FParse::Param(FCommandLine::Get(),TEXT("ERPlayerTeamProbe")))
         {
             auto* PS=Client->GetPlayerState<AERPlayerState>();
@@ -365,6 +367,21 @@ bool AERLoadoutProbe::TickMines()
         MinePlacementPending=false;
         AERClaymore* NewMine=nullptr;for(TActorIterator<AERClaymore> It(GetWorld());It;++It)if(It->SessionOwner==PS)NewMine=*It;
         Check(NewMine!=nullptr,TEXT("attribution_mine_placement"));if(!NewMine)return true;
+        // A bullet can detonate an arming mine before it has a client actor channel.
+        // Keep this blast above the arena, outside the live mine's chain range.
+        auto* ShotMine=GetWorld()->SpawnActor<AERClaymore>(NewMine->GetActorLocation()+FVector(0,0,1500),FRotator::ZeroRotator);
+        Check(ShotMine!=nullptr,TEXT("shot_mine_spawn"));
+        if(ShotMine)
+        {
+            ShotMine->BlastEffect=NewMine->BlastEffect;
+            for(const auto& Gun:C->Inventory)
+                if(Gun && Gun->Tuned() && Gun->Tuned()->Payload==EERPayload::Bullet)
+                {
+                    ShotMine->TakeDamage(1,FPointDamageEvent(),Host,Gun.Get());
+                    break;
+                }
+            Check(ShotMine->State==EERClaymoreState::Terminal,TEXT("shot_mine_detonation"));
+        }
         Mines.Add(NewMine);MineWaitUntil=Now+2.3;MineStep=11;return false;
     }
     if(MineStep==11)

@@ -7,6 +7,9 @@
 #include "ERMovement.h"
 #include "ERPostureMesh.h"
 #include "ERWeapon.h"
+#include "ERWeaponBallistics.h"
+#include "Rendering/SkinWeightVertexBuffer.h"
+#include "BoneWeights.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -120,6 +123,30 @@ void AERHitFidelityProbe::Measure()
     TArray<bool> Collapsed;Collapsed.SetNumZeroed(Local.Num());
     for(int32 I=0;I<Local.Num();++I){Collapsed[I]=Local[I].IsNearlyZero(.001f);World[I]=Frame.TransformPosition(FVector(Local[I]));}
     TArray<uint32> Indices;LOD.MultiSizeIndexContainer.GetIndexBuffer(Indices);
+    // Approximate the visible damage zone using the skinning weights of
+    // the nearest triangle, independently of the physics asset.
+    TArray<float> HeadWeights;
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERHitZones")))
+    {
+        HeadWeights.SetNumZeroed(Local.Num());
+        const auto* Weights=Body->GetSkinWeightBuffer(0);
+        const int32 Neck=Ref.FindBoneIndex(TEXT("neck_01"));
+        TArray<bool> InHead;
+        for(int32 I=0;I<Ref.GetNum();++I)
+            InHead.Add(ERWeaponBallistics::ZoneForBone(Ref.GetBoneName(I))==ERWeaponBallistics::EHitZone::Head ||
+                (Neck!=INDEX_NONE && Ref.BoneIsChildOf(I,Neck)));
+        for(const auto& Section:LOD.RenderSections)
+            for(uint32 Vertex=0;Vertex<Section.NumVertices;++Vertex)
+            {
+                const uint32 BufferVertex=Section.GetVertexBufferIndex()+Vertex;
+                for(uint32 Influence=0;Influence<Weights->GetMaxBoneInfluences();++Influence)
+                {
+                    const auto Weight=Weights->GetBoneWeight(BufferVertex,Influence);
+                    if(Weight && InHead[Section.BoneMap[Weights->GetBoneIndex(BufferVertex,Influence)]])
+                        HeadWeights[Section.BaseVertexIndex+Vertex]+=Weight*UE::AnimationCore::InvMaxRawBoneWeightFloat;
+                }
+            }
+    }
     TArray<uint32> Triangles;double Lowest=DBL_MAX;
     TArray<USceneComponent*> Parts;Body->GetChildrenComponents(false,Parts);
     for(const auto& Section:LOD.RenderSections)
@@ -142,6 +169,12 @@ void AERHitFidelityProbe::Measure()
         const auto& Points=Resource.VertexBuffers.PositionVertexBuffer;
         if(!Points.GetVertexData())continue;
         const int32 First=World.Num();
+        if(!HeadWeights.IsEmpty())
+        {
+            const bool OnHead=ERWeaponBallistics::ZoneForBone(Gear->GetAttachSocketName())==ERWeaponBallistics::EHitZone::Head;
+            HeadWeights.AddZeroed(Points.GetNumVertices());
+            if(OnHead)for(int32 I=First;I<HeadWeights.Num();++I)HeadWeights[I]=1.f;
+        }
         for(uint32 I=0;I<Points.GetNumVertices();++I)World.Add(Gear->GetComponentTransform().TransformPosition(FVector(Points.VertexPosition(I))));
         TArray<uint32> GearIndices;Resource.IndexBuffer.GetCopy(GearIndices);
         for(const uint32 I:GearIndices)Triangles.Add(First+I);
@@ -208,16 +241,25 @@ void AERHitFidelityProbe::Measure()
         Bottom.Z-FloorZ,M->CurrentFloor.FloorDist,Lowest-FloorZ,Body->GetRelativeLocation().Z);
     const bool bImage=Slot==4;
     const FVector Feet(Actor.X,Actor.Y,bFloor ? FloorZ:Bottom.Z);
-    MeasureView(World,Triangles,FVector::YAxisVector,TEXT("front"),Feet,bImage);
-    MeasureView(World,Triangles,FVector::XAxisVector,TEXT("side"),Feet,bImage);
+    MeasureView(World,Triangles,HeadWeights,FVector::YAxisVector,TEXT("front"),Feet,bImage);
+    MeasureView(World,Triangles,HeadWeights,FVector::XAxisVector,TEXT("side"),Feet,bImage);
+    if(!HeadWeights.IsEmpty())
+    {
+        MeasureView(World,Triangles,HeadWeights,FVector(1,1,0).GetSafeNormal(),TEXT("diagonal"),Feet,false);
+        MeasureView(World,Triangles,HeadWeights,-FVector::YAxisVector,TEXT("back"),Feet,false);
+    }
 }
-void AERHitFidelityProbe::MeasureView(const TArray<FVector>& World,const TArray<uint32>& Triangles,FVector Across,const TCHAR* ViewName,const FVector& Feet,bool bImage)
+void AERHitFidelityProbe::MeasureView(const TArray<FVector>& World,const TArray<uint32>& Triangles,const TArray<float>& HeadWeights,FVector Across,const TCHAR* ViewName,const FVector& Feet,bool bImage)
 {
     auto* Body=Subject->GetMesh();
     const FVector Along=FVector::CrossProduct(Across,FVector::UpVector);
     const auto ToGrid=[&](const FVector& P){return FVector2D((FVector::DotProduct(P-Feet,Across)+HitProbeWidth*HitProbeCellSize*.5)/HitProbeCellSize,((P-Feet).Z+20)/HitProbeCellSize);};
     const auto Index=[](int32 X,int32 Y){return Y*HitProbeWidth+X;};
     TArray<bool> Visible,Hit;Visible.SetNumZeroed(HitProbeWidth*HitProbeHeight);Hit.SetNumZeroed(HitProbeWidth*HitProbeHeight);
+    const bool Zones=!HeadWeights.IsEmpty();
+    TArray<double> Depth;
+    TArray<uint8> Cells;
+    if(Zones){Depth.Init(-DBL_MAX,Visible.Num());Cells.SetNumZeroed(Visible.Num());}
     for(int32 T=0;T<Triangles.Num();T+=3)
     {
         const FVector2D A=ToGrid(World[Triangles[T]]),B=ToGrid(World[Triangles[T+1]]),C=ToGrid(World[Triangles[T+2]]);
@@ -228,9 +270,20 @@ void AERHitFidelityProbe::MeasureView(const TArray<FVector>& World,const TArray<
         {
             const double PX=X+.5,PY=Y+.5;
             const double U=((B.X-PX)*(C.Y-PY)-(B.Y-PY)*(C.X-PX))/Area,V=((C.X-PX)*(A.Y-PY)-(C.Y-PY)*(A.X-PX))/Area;
-            if(U>=0 && V>=0 && U+V<=1)Visible[Index(X,Y)]=true;
+            if(U<0 || V<0 || U+V>1)continue;
+            const int32 Cell=Index(X,Y);
+            Visible[Cell]=true;
+            if(!Zones)continue;
+            const uint32 IA=Triangles[T],IB=Triangles[T+1],IC=Triangles[T+2];
+            const double D=FVector::DotProduct(World[IA]*U+World[IB]*V+World[IC]*(1-U-V),Along);
+            if(D<=Depth[Cell])continue;
+            Depth[Cell]=D;
+            Cells[Cell]=HeadWeights[IA]*U+HeadWeights[IB]*V+HeadWeights[IC]*(1-U-V)>=.5 ? 2:1;
         }
     }
+    const FVector Left=Body->GetBoneLocation(TEXT("upperarm_l"));
+    const FVector Right=Body->GetBoneLocation(TEXT("upperarm_r"));
+    int32 Shoulder=0,ShoulderHit=0,ShoulderLegacy=0,ShoulderHead=0;
     int32 Both=0,VisibleOnly=0,HitOnly=0,FeetVisible=0,FeetMissed=0;
     int32 Margin3Missed=0,Margin3Phantom=0,Margin5Missed=0,Margin5Phantom=0;
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ERHitFidelityRay),false);
@@ -241,11 +294,36 @@ void AERHitFidelityProbe::MeasureView(const TArray<FVector>& World,const TArray<
         Hit[Index(X,Y)]=CastChecked<UERPostureMesh>(Body)->ShotHistory.Trace(Body,Ray,Point+Along*500,Point-Along*500,Query,
             GetWorld()->GetTimeSeconds(),FERShotHistory::EdgeTolerance);
         const bool V=Visible[Index(X,Y)],H=Hit[Index(X,Y)];
+        if(Zones && H)
+            Cells[Index(X,Y)]+=ERWeaponBallistics::ZoneForBone(Ray.BoneName)==ERWeaponBallistics::EHitZone::Head ? 6:3;
         Both+=V && H;VisibleOnly+=V && !H;HitOnly+=H && !V;
         if(V && Y*HitProbeCellSize-20<20){++FeetVisible;FeetMissed+=!H;}
         FHitResult Sweep;
-        const bool Near3=H || Body->SweepComponent(Sweep,Point+Along*500,Point-Along*500,FQuat::Identity,FCollisionShape::MakeSphere(3.f));
-        const bool Near5=Near3 || Body->SweepComponent(Sweep,Point+Along*500,Point-Along*500,FQuat::Identity,FCollisionShape::MakeSphere(5.f));
+        if(Zones && V && Cells[Index(X,Y)]%3==1)
+        {
+            const FVector Surface=Point+Along*(Depth[Index(X,Y)]-Point.Dot(Along));
+            if(FMath::Min(FVector::DistSquared(Surface,Left),FVector::DistSquared(Surface,Right))<=FMath::Square(14.))
+            {
+                ++Shoulder;
+                ShoulderHit+=H;
+                ShoulderHead+=Cells[Index(X,Y)]==7;
+                // The physics bodies are unchanged, providing a paired baseline.
+                for(const auto* Instance:Body->Bodies)
+                {
+                    if(!Instance || !Instance->IsValidBodyInstance())continue;
+                    if(Instance->LineTrace(Sweep,Point+Along*500,Point-Along*500,false,false) ||
+                        Instance->Sweep(Sweep,Point+Along*500,Point-Along*500,FQuat::Identity,
+                            FCollisionShape::MakeSphere(FERShotHistory::EdgeTolerance),false))
+                    {++ShoulderLegacy;break;}
+                }
+            }
+        }
+        const auto WithMargin=[&](float Margin)
+        {
+            return CastChecked<UERPostureMesh>(Body)->ShotHistory.TracePose(Body,Sweep,Point+Along*500,Point-Along*500,Query,nullptr,Margin);
+        };
+        const bool Near3=H || WithMargin(3.f);
+        const bool Near5=Near3 || WithMargin(5.f);
         Margin3Missed+=V && !Near3;Margin3Phantom+=Near3 && !V;Margin5Missed+=V && !Near5;Margin5Phantom+=Near5 && !V;
     }
     // A band of 3 cells (6cm) separates honest capsule fit from a shifted hit volume.
@@ -255,10 +333,25 @@ void AERHitFidelityProbe::MeasureView(const TArray<FVector>& World,const TArray<
     for(int32 I=0;I<HitProbeWidth*HitProbeHeight;++I){DeepMiss+=Visible[I] && !NearHit[I];DeepPhantom+=Hit[I] && !NearVisible[I];}
     const int32 Shown=FMath::Max(1,Both+VisibleOnly);
     const int32 Hits=FMath::Max(1,Both+HitOnly);
-    UE_LOG(LogTemp,Display,TEXT("ER_HIT_FIDELITY_VIEW sample=%d skin=%d slot=%d posture=%s moving=%d view=%s visible_cells=%d hit_cells=%d missed_pct=%.1f phantom_pct=%.1f deep_miss_pct=%.1f deep_phantom_pct=%.1f feet_visible=%d feet_missed_pct=%.1f margin3_missed=%.1f margin3_phantom=%.1f margin5_missed=%.1f margin5_phantom=%.1f"),
+    UE_LOG(LogTemp,Display,TEXT("ER_HIT_FIDELITY_VIEW sample=%d skin=%d slot=%d posture=%s moving=%d view=%s visible_cells=%d hit_cells=%d missed_pct=%.1f phantom_pct=%.1f deep_miss_pct=%.1f deep_phantom_pct=%.1f feet_visible=%d feet_missed_pct=%.1f margin3_missed=%.1f margin3_phantom=%.1f margin5_missed=%.1f margin5_phantom=%.1f shoulder=%d shoulder_hit=%d shoulder_legacy=%d shoulder_head=%d"),
         Sample,SkinOf(Sample),SlotOf(Sample),PostureName(PostureOf(Sample)),Moving(),ViewName,Both+VisibleOnly,Both+HitOnly,
         100.f*VisibleOnly/Shown,100.f*HitOnly/Hits,100.f*DeepMiss/Shown,100.f*DeepPhantom/Hits,FeetVisible,100.f*FeetMissed/FMath::Max(1,FeetVisible),
-        100.f*Margin3Missed/Shown,100.f*Margin3Phantom/Shown,100.f*Margin5Missed/Shown,100.f*Margin5Phantom/Shown);
+        100.f*Margin3Missed/Shown,100.f*Margin3Phantom/Shown,100.f*Margin5Missed/Shown,100.f*Margin5Phantom/Shown,Shoulder,ShoulderHit,ShoulderLegacy,ShoulderHead);
+    if(Zones)
+    {
+        // Base three digits encode visible and traced zones (empty/body/head).
+        FString Grid;
+        Grid.Reserve(Cells.Num()+HitProbeHeight);
+        for(int32 Y=HitProbeHeight-1;Y>=0;--Y)
+        {
+            for(int32 X=0;X<HitProbeWidth;++X)Grid.AppendChar(TCHAR('0'+Cells[Index(X,Y)]));
+            Grid.AppendChar(TCHAR(10));
+        }
+        const FString File=FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/HitZones/%02d-%s.txt"),Sample,ViewName);
+        IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true);
+        if(!FFileHelper::SaveStringToFile(Grid,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+            UE_LOG(LogTemp,Error,TEXT("ER_HIT_FIDELITY_FAIL cannot save %s"),*File);
+    }
     if(!bImage)return;
     TArray<FColor> Pixels;Pixels.SetNumUninitialized(HitProbeWidth*HitProbeHeight);
     for(int32 Y=0;Y<HitProbeHeight;++Y)for(int32 X=0;X<HitProbeWidth;++X)

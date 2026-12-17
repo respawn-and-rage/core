@@ -368,7 +368,15 @@ bool BuildVillage(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERPr
         }
         MirrorConstruction=true;
         if(L.VillageAccessFlights.IsEmpty())L.VillageAccessFlights.Add(L.StairRoutes.Num());
-        for(float X:{-1.f,0.f,1.f})Stairs({BX+X*(W*.34f+100),BY-D*.5f,0},Z,170,0);
+        const float OuterStair=W*.34f+100,Front=BY-D*.5f;
+        for(float X:{-OuterStair,0.f,OuterStair})Stairs({BX+X,Front,0},Z,170,0);
+        // Keep all three 2 m stair mouths open. The opposite block has the same edge.
+        for(float Side:{-1.f,1.f})
+        {
+            Wood({BX+Side*OuterStair*.5f,Front+5,Z+50},{OuterStair-200,10,100});
+            const float Return=W*.5f-OuterStair-100;
+            Wood({BX+Side*(W-Return)*.5f,Front+5,Z+50},{Return,10,100});
+        }
     }
     MirrorConstruction=true;
     // Each spawn has two genuine elevated structures: a rear firing gallery
@@ -379,6 +387,8 @@ bool BuildVillage(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERPr
     Deck(0,GalleryY,GalleryWidth,GalleryDepth,GalleryHeight);
     L.VillageAccessFlights.Add(L.StairRoutes.Num());
     for(float X:{-GalleryStairX,GalleryStairX})Stairs({X,GalleryFront,0},GalleryHeight,150,180);
+    for(float Side:{-1.f,1.f})
+        Wood({Side*(GalleryWidth*.5f-5),GalleryY+5,GalleryHeight+50},{10,GalleryDepth-10,100});
     if(L.VillageBaseVariant==1)
     {
         for(float DX:{-1.f,1.f})for(float DY:{-1.f,1.f})Wood({DX*(GalleryWidth*.5f-20),GalleryY+DY*(GalleryDepth*.5f-20),GalleryHeight+130},{20,20,260});

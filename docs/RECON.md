@@ -14,6 +14,8 @@ visible contacts: never derive enemy markers by enumerating client pawns.
   two head/torso samples: sample player poses once and evaluate each target once per
   observing team; owner snapshots reuse the result without exposing the other team's
   visibility.
+- A skull enters a team's snapshot only while a player or drone sees its centre.
+  The server applies the same sight cone, range, geometry and smoke checks as for players.
 - Terrain fog is traced in a slice on every server tick (`ExploreFog`): one grid pass per
   0.25s and at most one trace per two cells, never a whole pass in a single frame.
 - Contacts expire on lost sight (1s HUD stale timeout); terrain persists within a round. Late

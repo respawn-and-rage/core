@@ -214,6 +214,11 @@ void AERClaymore::Detonate()
     if(State==EERClaymoreState::Armed && GetWorld()->GetTimeSeconds()>=ExpiresAt) { Terminate();return; }
     State=EERClaymoreState::Triggered;ForceNetUpdate();
     const FVector Position=GetActorLocation();
+    // The mine can disappear during damage callbacks or before its first net update.
+    if(auto* GS=GetWorld()->GetGameState<AERGameState>())
+        GS->MulticastClaymoreDetonation(Position,BlastEffect);
+    else if(GetNetMode()==NM_Standalone)
+        AERGrenadeExplosion::PlayHE(GetWorld(),Position,BlastEffect);
     // Snapshot exposure before damage callbacks and structural changes.
     const auto ReachesExplosive=[&](const AActor& TargetActor)
     {
@@ -241,7 +246,6 @@ void AERClaymore::Detonate()
         float Damage=ERWeaponBallistics::GrenadeDamage(PeakDamage,FVector::Distance(GetActorLocation(),T->GetActorLocation()),0,DamageRadius);
         UGameplayStatics::ApplyPointDamage(T,Damage,Direction,H,Controller,this,UDamageType::StaticClass());
     }
-    MulticastDetonation(BlastEffect);
     if(State==EERClaymoreState::Triggered)
     {
         FERBlockExplosionProfile Structure;
@@ -263,8 +267,8 @@ float AERClaymore::TakeDamage(float Amount,const FDamageEvent& Event,AController
     const auto* Round=Cast<AERProjectile>(Causer);
     const auto* GunData=Gun?Gun->Tuned():nullptr;
     const bool bBullet=(GunData && GunData->Payload==EERPayload::Bullet) || (Round && Round->Payload==EERPayload::Bullet);
-    if(bBullet && Event.IsOfType(FPointDamageEvent::ClassID))Detonate();
-    else Terminate();
+    if(!bBullet || !Event.IsOfType(FPointDamageEvent::ClassID))return 0;
+    Detonate();
     return Amount;
 }
 void AERClaymore::RemoveFor(UWorld* World,AERPlayerState* Owner)
@@ -285,14 +289,4 @@ void AERClaymore::EndPlay(const EEndPlayReason::Type Reason)
 {
     if(HasAuthority() && bCounted && IsValid(SessionOwner)) { SessionOwner->ActiveClaymores=FMath::Max(0,SessionOwner->ActiveClaymores-1);SessionOwner->ForceNetUpdate();bCounted=false; }
     Super::EndPlay(Reason);
-}
-
-void AERClaymore::MulticastDetonation_Implementation(TSubclassOf<AERGrenadeExplosion> Effect)
-{
-    if(GetNetMode()==NM_DedicatedServer || !Effect)return;
-    TArray<AERGrenadeExplosion*> Bursts;
-    for(TActorIterator<AERGrenadeExplosion> It(GetWorld());It;++It)Bursts.Add(*It);
-    Bursts.Sort([](const AERGrenadeExplosion& A,const AERGrenadeExplosion& B){return A.GetGameTimeSinceCreation()>B.GetGameTimeSinceCreation();});
-    while(Bursts.Num()>=8) { Bursts[0]->Destroy();Bursts.RemoveAt(0); } // Cosmetic bursts only; never remove a mine.
-    if(auto* Burst=GetWorld()->SpawnActor<AERGrenadeExplosion>(Effect,GetActorLocation(),GetActorRotation()))Burst->SetActorScale3D(FVector(.25f));
 }

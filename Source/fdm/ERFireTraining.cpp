@@ -219,11 +219,12 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
     Timber(BX0+12,BY1-12,false,BX1-BX0-24,0,280,{{SpawnX-BX0-12,140,0,220}});
     if(Killhouse || Sugarcane)
     {
-        Timber(BX0+110,BY0+390,false,BX1-BX0-220,0,280,{});
+        // Both returns inside the 12 cm timber shell leave 118 cm clear.
+        Timber(BX0+130,BY0+390,false,BX1-BX0-260,0,280,{});
         // Free-standing returns shield the thin board joints at the front
         // corners from diagonal views. Leave the central doorway and gates clear.
         for(float Side:{-1.f,1.f})
-            Box({SpawnX+Side*305,BY1+45,225},{400,20,450},EERBlockMaterial::Concrete,false);
+            Box({SpawnX+Side*285,BY1+45,225},{360,20,450},EERBlockMaterial::Concrete,false);
     }
     Slab(BX0,BX1,BY0,BY1,DeckZ);
     const float BaseLadderY=BY1-150;
@@ -235,6 +236,13 @@ bool BuildFireTraining(const UERMapTemplate& T,int32 Seed,int32 Attempt,TArray<F
         Rail(X-5,X,BY0+5,BaseLadderY-85,DeckZ);
         Rail(X-5,X,BaseLadderY+85,BY1-5,DeckZ);
         // Walk out of the room, dogleg through either protected court gate.
+        if(Killhouse || Sugarcane)
+        {
+            // Reserve the entire dogleg from the spawn rows around the screen.
+            const float AisleX=SpawnX+Side*229;
+            L.RoomAccessRoutes.Add({{SpawnX,BY0+300,100},{AisleX,BY0+300,100},
+                {AisleX,BY1-120,100},{SpawnX,BY1-120,100}});
+        }
         const float GateX=SpawnX+Side*410;
         L.RoomAccessRoutes.Add({{SpawnX,BY1-120,100},{SpawnX,BY1+120,100},
             {GateX,BY1+120,100},{GateX,YFront,100}});

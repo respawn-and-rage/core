@@ -107,10 +107,10 @@ FFeature Terrace(M Material,float Sink)
     FFeature F;F.Name=TEXT("Ground.Terrace");F.Half={300,250};F.Slope=10;
     const float Top=140;
     F.Parts.Add({FBox(FVector(-150,-250,-Sink),FVector(200,250,Top)),M::Concrete,2,{}});
-    F.Parts.Add({FBox(FVector(-300,-150,-Sink),FVector(-150,250,Top)),M::Concrete,2,{}});
+    F.Parts.Add({FBox(FVector(-300,-130,-Sink),FVector(-150,250,Top)),M::Concrete,2,{}});
     F.Parts.Add({FBox(FVector(200,50,-Sink),FVector(300,250,Top)),M::Concrete,2,{}});
     for(int32 Step=0;Step<6;++Step)
-        F.Parts.Add({FBox(FVector(-300+Step*25.f,-250,-Sink),FVector(-275+Step*25.f,-150,20.f*(Step+1))),M::Concrete,2,{}});
+        F.Parts.Add({FBox(FVector(-300+Step*25.f,-250,-Sink),FVector(-275+Step*25.f,-130,20.f*(Step+1))),M::Concrete,2,{}});
     F.Parts.Add({FBox(FVector(200,-150,-Sink),FVector(300,-50,45)),M::Wood,0,{}});
     F.Parts.Add({FBox(FVector(200,-50,-Sink),FVector(300,50,95)),M::Wood,0,{}});
     for(float Side:{-1.f,1.f})
@@ -118,6 +118,8 @@ FFeature Terrace(M Material,float Sink)
         F.Parts.Add({FBox(FVector(Side>0 ? 60.f:-300.f,230,Top),FVector(Side>0 ? 300.f:-60.f,250,Top+90)),Material,3,{}});
         F.Parts.Add({FBox(FVector(Side>0 ? 280.f:-300.f,130,Top),FVector(Side>0 ? 300.f:-280.f,230,Top+90)),Material,3,{}});
     }
+    // A continuous return along the exposed side of the stair landing.
+    F.Parts.Add({FBox(FVector(-150,-250,Top),FVector(200,-230,Top+100)),Material,3,{}});
     F.Entry={{-450,-200,100},{-345,-200,100}};
     return F;
 }

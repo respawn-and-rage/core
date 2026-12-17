@@ -11,6 +11,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERInteriorsTest,"EclipseRecoil.Maps.Interiors"
 bool FERInteriorsTest::RunTest(const FString&)
 {
     FERBlockRoomConfig B;
+    const FBox2D Wall({-20,-100},{0,100});
+    TestFalse(TEXT("Flush furniture allowed"),ERLayoutQueries::NarrowGap(Wall,{{3,0},{80,100}}));
+    TestTrue(TEXT("Reject a 99 cm pinch"),ERLayoutQueries::NarrowGap(Wall,{{99,0},{180,100}}));
+    TestFalse(TEXT("Accept a metre aisle"),ERLayoutQueries::NarrowGap(Wall,{{100,0},{180,100}}));
     bool SawCornerLookout=false,SawSplitCourt=false;
     for(const FString& Template:ERMapTestTemplates())
     {

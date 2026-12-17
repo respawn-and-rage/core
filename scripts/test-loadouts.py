@@ -13,7 +13,9 @@ parser.add_argument('--layout-only',action='store_true',help='Capture one Player
 parser.add_argument('--width',type=int,default=1440)
 parser.add_argument('--height',type=int,default=1000)
 parser.add_argument('--mines',action='store_true')
+parser.add_argument('--mine-audio',action='store_true',help='Render the remote client and check Claymore audio playback')
 args=parser.parse_args()
+if args.mine_audio and not (args.network and args.mines):parser.error('--mine-audio requires --network --mines')
 project=Path(__file__).resolve().parents[1]
 editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 logs=project/'Saved/Testing';logs.mkdir(parents=True,exist_ok=True)
@@ -44,7 +46,10 @@ try:
         if host.poll() is not None or time.monotonic()>deadline:raise RuntimeError('Host did not listen: '+str(hostlog))
         time.sleep(.2)
     files.append(clientlog.open('w'))
-    client=subprocess.Popen(common+['127.0.0.1:17825?Name=LoadoutClient','-game','-ini:Game:[RespawnAndRage.Loadout.smg]:Reserve=999','-nullrhi','-ExecCmds=t.MaxFPS 60'],stdout=files[-1],stderr=subprocess.STDOUT);processes.append(client)
+    client_flags=common+['-nullrhi']
+    if args.mine_audio:
+        client_flags=[flag for flag in common if flag!='-nosound']+['-windowed','-ResX=1280','-ResY=720']
+    client=subprocess.Popen(client_flags+['127.0.0.1:17825?Name=LoadoutClient','-game','-ini:Game:[RespawnAndRage.Loadout.smg]:Reserve=999','-ExecCmds=t.MaxFPS 60'],stdout=files[-1],stderr=subprocess.STDOUT);processes.append(client)
     host.wait(timeout=300)
     server=hostlog.read_text(errors='replace');remote=clientlog.read_text(errors='replace')
     print('\n'.join(line for line in server.splitlines() if 'ER_LOADOUT_' in line))
@@ -54,6 +59,16 @@ try:
     if args.player_team:
         success &= 'ER_PLAYER_TEAM_COMPLETE result=PASS' in server and 'ER_PLAYER_TEAM_REMOTE result=PASS' in remote
     if args.mines:
+        # One shot during arming and one proximity trigger. Expired mines must stay silent.
+        for side,log in [('host',server),('client',remote)]:
+            bursts=log.count('ER_GRENADE_BURST system=P_ER_CompactHE ')
+            sounds=log.count('ER_GRENADE_AUDIO sound=S_ER_GrenadeExplosion ')
+            print('ER_LOADOUT_MINES',side,'bursts',bursts,'sounds',sounds)
+            success &= bursts==sounds==2
+        if args.mine_audio:
+            started=remote.count('ER_GRENADE_AUDIO sound=S_ER_GrenadeExplosion started=1 spatial=1 concurrency=1')
+            print('ER_LOADOUT_MINES remote_audio_started',started)
+            success &= started==2
         success &= 'ER_LOADOUT_MINES_REMOTE absolute_deadlines=PASS' in remote and 'ER_LOADOUT_MINES staggered_expiry_death_respawn_variant=PASS' in server
     if args.render:
         captures=all((logs/'Loadouts'/f'{"Clothing" if args.clothing or args.drongo_masks else "Loadout"}_{i}.png').exists() and (logs/'Loadouts'/f'{"Clothing" if args.clothing or args.drongo_masks else "Loadout"}_{i}.png').stat().st_mtime>=capture_started for i in (range(10,16) if args.drongo_masks else range(28) if args.clothing else [3] if args.layout_only else range(14)));print('ER_LOADOUT_CAPTURES',captures);success &= captures

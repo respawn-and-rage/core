@@ -7,6 +7,7 @@
 #include "ERMenuScene.h"
 #include "ERPostureMesh.h"
 #include "ERSkull.h"
+#include "ERServerSettings.h"
 #include "ERGameplayMessages.h"
 #include "Animation/AnimInstance.h"
 #include "Components/CapsuleComponent.h"
@@ -529,8 +530,10 @@ bool AERLobbyProbe::TickSkullHunt(AERPlayerController& PC, const AERGameState& S
         if (PS->GetPlayerName() == TEXT("LobbyClient2")) Rivals[1] = Cast<AERCharacter>(Remote->GetPawn());
     }
     if (!HostPawn || !HostStats || !Rivals[0] || !Rivals[1] || !State.IsMatchInProgress() || Now < Deadline) return false;
+    const float MaxHealth = ERServer::Get(GetWorld(), "Health.Max");
     if (Phase == 82)
     {
+        Check(FMath::IsNearlyEqual(Rivals[1]->Health->Health, .5f * MaxHealth), TEXT("friendly_skull_no_heal"));
         const auto* AllyStats = Rivals[1]->GetPlayerState<AERPlayerState>();
         Check(!Skull && State.OmegaScore == 0 && AllyStats && AllyStats->Skulls == 0, TEXT("friendly_skull_denied_without_points"));
     }
@@ -546,11 +549,13 @@ bool AERLobbyProbe::TickSkullHunt(AERPlayerController& PC, const AERGameState& S
         Check(static_cast<bool>(Skull), TEXT("enemy_kill_drops_skull"));
         if (Failed) return true;
         auto* Collector = Phase == 81 ? Rivals[1] : HostPawn;
+        Collector->Health->Health = .5f * MaxHealth;
         const FVector Target = Skull->GetActorLocation() + FVector(0, 0, Collector->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 21);
         Check(Collector->TeleportTo(Target, Collector->GetActorRotation(), false, true), TEXT("collector_steps_onto_skull"));
     }
     if (Phase == 84)
     {
+        Check(FMath::IsNearlyEqual(HostPawn->Health->Health, .7f * MaxHealth, .001f), TEXT("enemy_skull_heals_twenty_percent"));
         Check(!Skull && State.AlphaScore == 1 && HostStats->Skulls == 1 && HostStats->Kills == 2, TEXT("enemy_skull_scores_once"));
         auto* Mode = GetWorld()->GetAuthGameMode<AERGameMode>();
         for (auto* Rival : Rivals)

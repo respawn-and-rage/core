@@ -26,6 +26,6 @@ private:
     void TickFireInputClient(class AERCharacter* Me);
     void Configure();
     void Measure();
-    void MeasureView(const TArray<FVector>& World,const TArray<uint32>& Triangles,FVector Across,const TCHAR* ViewName,const FVector& Feet,bool bImage);
+    void MeasureView(const TArray<FVector>& World,const TArray<uint32>& Triangles,const TArray<float>& HeadWeights,FVector Across,const TCHAR* ViewName,const FVector& Feet,bool bImage);
     bool Moving() const;
 };

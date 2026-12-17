@@ -65,6 +65,8 @@ Top right, 30-unit inset, heading-up with a fixed 40m radius, centred 26m ahead 
 frame from local controller yaw. A static mipmapped 1024px bird capture is taken after generation,
 gated on the local geometry epoch; it shows roofs and ignores later destruction. Five drone icons
 sit below it, plus fixed-bearing triangles for enemy and home spawn sides.
+Skull Hunt drops use upright team-coloured skulls with dark outlines and eye sockets,
+drawn behind players without a heading line. [Recon](RECON.md) controls visibility.
 Circle tessellation is cached. A summed-area fog mask merges fully explored interior squares
 into larger quads; boundary cells retain clipping and feathering, and unknown cells stay hidden.
 

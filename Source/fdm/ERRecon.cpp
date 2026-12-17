@@ -2,6 +2,7 @@
 #include "ERCharacter.h"
 #include "ERBotController.h"
 #include "ERCorpse.h"
+#include "ERSkull.h"
 #include "ERPlayerController.h"
 #include "ERProceduralMap.h"
 #include "ERWeapon.h"
@@ -237,6 +238,11 @@ void AERReconDirector::ConfigureMap()
         Procedural = *It; SourceMapEpoch = It->GetMapEpoch();
         const FVector Size = It->GetLayout().ArenaSize;
         Bounds = FBox(FVector(-Size.X*.5,-Size.Y*.5,0), FVector(Size.X*.5,Size.Y*.5,Size.Z)).TransformBy(It->GetActorTransform());
+    }
+    else if (TActorIterator<AERBlockRoom> Room(GetWorld()); Room)
+    {
+        // Authored levels such as Depot also gate the minimap on replicated geometry.
+        SourceMapEpoch = Room->GetMapEpoch();
     }
     if (!Bounds.IsValid)
     {
@@ -478,6 +484,25 @@ void AERReconDirector::UpdateVisibility()
         if (Teams[Index].Drone.IsValid()) Observers[Index].Add({Teams[Index].Drone->GetActorLocation(),FVector::ForwardVector,true});
     // Sight depends on the team, never on the receiving controller. Keep one
     // observation per team/target; personalize only the self marker afterwards.
+    const auto Sees = [&](const FObserver& Source, const FVector& Target)
+    {
+        return ERRecon::InSightCone(Source.Eye,Source.Forward,Target,Source.Drone ? DroneRange:PlayerRange,Source.Drone,PlayerAngle) &&
+            SightClear(Source.Eye,Target,Query,Clouds);
+    };
+    TArray<FERReconContact> VisibleSkulls[2];
+    for (TActorIterator<AERSkull> It(GetWorld()); It; ++It)
+    {
+        const FVector Target = It->GetActorLocation();
+        for (int32 Index=0; Index<2; ++Index)
+        {
+            if (!Observers[Index].ContainsByPredicate([&](const FObserver& Source) { return Sees(Source,Target); })) continue;
+            auto& Contact = VisibleSkulls[Index].AddDefaulted_GetRef();
+            Contact.Position = Target;
+            Contact.Team = It->GetVictimTeam();
+            Contact.Skull = true;
+            ERRecon::Explore(Teams[Index].Explored,WorldCell(Target));
+        }
+    }
     TBitArray<> VisiblePlayers[2];
     for(auto& Visible:VisiblePlayers)Visible.Init(false,Players.Num());
     for(int32 Index=0;Index<2;++Index)
@@ -487,10 +512,8 @@ void AERReconDirector::UpdateVisibility()
             bool Visible=false;
             for(const auto& Source:Observers[Index])
             {
-                for(const FVector& Target:{Sample.Head,FVector(Sample.Contact.Position)})
-                    if(ERRecon::InSightCone(Source.Eye,Source.Forward,Target,Source.Drone ? DroneRange:PlayerRange,Source.Drone,PlayerAngle) &&
-                        SightClear(Source.Eye,Target,Query,Clouds)){Visible=true;break;}
-                if(Visible)break;
+                Visible = Sees(Source,Sample.Head) || Sees(Source,Sample.Contact.Position);
+                if (Visible) break;
             }
             if(Visible)
             {
@@ -509,6 +532,7 @@ void AERReconDirector::UpdateVisibility()
         {
             const int32 Index=TeamIndex(PS->Team);
             Snapshot.Explored=Teams[Index].Explored;
+            Snapshot.Contacts=VisibleSkulls[Index];
             Snapshot.Remaining=Remaining(PS->Team); Snapshot.Airborne=Teams[Index].Drone.IsValid(); Snapshot.NextLaunch=Teams[Index].NextLaunch;
             for(int32 PlayerIndex=0;PlayerIndex<Players.Num();++PlayerIndex)
             {
@@ -537,7 +561,7 @@ void AERReconDirector::Tick(float DeltaSeconds)
     if (HasAuthority())
     {
         uint32 Epoch=0;
-        if (TActorIterator<AERProceduralMap> It(GetWorld()); It) Epoch=It->GetMapEpoch();
+        if (TActorIterator<AERBlockRoom> It(GetWorld()); It) Epoch=It->GetMapEpoch();
         if (SourceMapEpoch != Epoch) ConfigureMap();
         ExploreFog(DeltaSeconds);
         const double Now=ServerTime(GetWorld());

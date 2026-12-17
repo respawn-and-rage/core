@@ -27,6 +27,7 @@ struct FERReconContact
     UPROPERTY() EERTeam Team = EERTeam::None;
     UPROPERTY() bool Self = false;
     UPROPERTY() bool Drone = false;
+    UPROPERTY() bool Skull = false;
 };
 
 // One atomic owner-only snapshot: enemies never enter another team's radar feed

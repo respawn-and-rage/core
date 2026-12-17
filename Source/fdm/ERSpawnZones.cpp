@@ -8,6 +8,7 @@
 namespace
 {
 using ERLayoutQueries::FLayoutSolids;
+const FVector PassageMargin(ERLayoutQueries::PassageWidth*.5,ERLayoutQueries::PassageWidth*.5,93);
 struct FSpawnPocket
 {
     FTransform Frame;
@@ -45,7 +46,7 @@ struct FSpawnSpace
     }
     bool Clear(FVector A,FVector B) const
     {
-        const FVector Margin(35,35,93);
+        const FVector& Margin=PassageMargin;
         for(const auto* Set:{&Excluded,&WallFaces})for(const auto& Box:*Set)
             if(FMath::LineBoxIntersection(Box.ExpandBy(Margin),A,B,B-A))return false;
         const FVector WA=Layout.WaterFrame.UnrotateVector(A),WB=Layout.WaterFrame.UnrotateVector(B);
@@ -55,7 +56,7 @@ struct FSpawnSpace
         const FBox Sweep=(FBox(ForceInit)+A+B).ExpandBy(FVector(Margin.X,Margin.Y,0));
         for(const auto& Box:Slopes)
             if(Box.Max.Z>Feet+25 && Box.Min.Z<Head && Sweep.Min.X<Box.Max.X && Sweep.Max.X>Box.Min.X && Sweep.Min.Y<Box.Max.Y && Sweep.Max.Y>Box.Min.Y)return false;
-        return Solids.PawnClearWorld(A,B);
+        return Solids.PawnClearWorld(A,B,Margin);
     }
     bool Floor(FVector P) const
     {
@@ -139,6 +140,7 @@ bool ERProcedural::BuildSpawnZones(int32 Seed,FERProceduralLayout& L,const FERCe
     const FQuat Facing=FRotator(0,Forward.Rotation().Yaw-90,0).Quaternion();
     TArray<TArray<FVector>> Paths=L.RoomAccessRoutes;Paths.Append(L.CrossingRoutes);Paths.Append(L.DistrictRoutes);Paths.Append(L.VillagePassages);Paths.Append(L.VillageSideBypasses);Paths.Append(L.Routes);
     TArray<TArray<FVector>> ProtectedPaths=Paths;
+    ProtectedPaths.Append(L.StairRoutes);ProtectedPaths.Append(L.GroundRoutes);
     ProtectedPaths.Append(L.VillageWaterCrossings);
     if(!L.VillageFord.IsEmpty())ProtectedPaths.Add(L.VillageFord);
     for(const auto& Cover:L.CoverSites)if(!Cover.Entry.Equals(Cover.Hide,.01))ProtectedPaths.Add({Cover.Entry,Cover.Hide});
@@ -201,7 +203,7 @@ bool ERProcedural::BuildSpawnZones(int32 Seed,FERProceduralLayout& L,const FERCe
                 if(Fits)++WallFits;
                 // Do not silently obstruct a previously validated route with a screen.
                 for(const auto& Path:ProtectedPaths)for(int32 I=1;I<Path.Num() && Fits;++I)for(const auto& Box:Bounds)
-                    if(FMath::LineBoxIntersection(Box.ExpandBy(FVector(35,35,93)),Path[I-1],Path[I],Path[I]-Path[I-1])){Fits=false;break;}
+                    if(FMath::LineBoxIntersection(Box.ExpandBy(PassageMargin),Path[I-1],Path[I],Path[I]-Path[I-1])){Fits=false;break;}
                 if(!Fits)return false;
                 ++RouteFits;
                 const FVector LocalJoin=Frame.InverseTransformPosition(Join);
@@ -216,8 +218,8 @@ bool ERProcedural::BuildSpawnZones(int32 Seed,FERProceduralLayout& L,const FERCe
                 }
                 // The route must clear its own new walls as well as the old district.
                 for(int32 I=1;I<Exit.Num() && Fits;++I)for(const auto& Box:Bounds)
-                    if(FMath::LineBoxIntersection(Box.ExpandBy(FVector(35,35,93)),Exit[I-1],Exit[I],Exit[I]-Exit[I-1]) ||
-                       FMath::LineBoxIntersection(Box.ExpandBy(FVector(35,35,93)),Paired(Exit[I-1],Mirror),Paired(Exit[I],Mirror),Paired(Exit[I]-Exit[I-1],Mirror)))
+                    if(FMath::LineBoxIntersection(Box.ExpandBy(PassageMargin),Exit[I-1],Exit[I],Exit[I]-Exit[I-1]) ||
+                       FMath::LineBoxIntersection(Box.ExpandBy(PassageMargin),Paired(Exit[I-1],Mirror),Paired(Exit[I],Mirror),Paired(Exit[I]-Exit[I-1],Mirror)))
                     {Fits=false;break;}
                 for(int32 I=0;I<Exit.Num();++I)
                 {
@@ -234,11 +236,11 @@ bool ERProcedural::BuildSpawnZones(int32 Seed,FERProceduralLayout& L,const FERCe
                 // Newly accepted pockets also exclude the next one's walls and route.
                 bool Conflict=false;
                 for(const auto& Pocket:Pockets)for(const auto& Box:Bounds)for(int32 I=1;I<Pocket.Exit.Num();++I)
-                    Conflict|=FMath::LineBoxIntersection(Box.ExpandBy(FVector(35,35,93)),Pocket.Exit[I-1],Pocket.Exit[I],Pocket.Exit[I]-Pocket.Exit[I-1]);
+                    Conflict|=FMath::LineBoxIntersection(Box.ExpandBy(PassageMargin),Pocket.Exit[I-1],Pocket.Exit[I],Pocket.Exit[I]-Pocket.Exit[I-1]);
                 for(const auto& Pocket:Pockets)for(int32 W=0;W<3;++W)
                 {
                     const auto& Other=PocketShapes[Pocket.Shape];const FBox Box=FBox(Other.WallCenters[W]-Other.WallSizes[W]*.5,Other.WallCenters[W]+Other.WallSizes[W]*.5).TransformBy(Pocket.Frame);
-                    for(int32 I=1;I<Exit.Num();++I)Conflict|=FMath::LineBoxIntersection(Box.ExpandBy(FVector(35,35,93)),Exit[I-1],Exit[I],Exit[I]-Exit[I-1]);
+                    for(int32 I=1;I<Exit.Num();++I)Conflict|=FMath::LineBoxIntersection(Box.ExpandBy(PassageMargin),Exit[I-1],Exit[I],Exit[I]-Exit[I-1]);
                 }
                 if(Conflict)return false;
                 return true;

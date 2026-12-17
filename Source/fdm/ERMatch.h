@@ -133,6 +133,7 @@ public:
     bool IsPreMatchCountdown() const;
     // Every machine keeps the last kills it received for the HUD feed.
     TArray<FERKillFeedEntry> KillFeed;
+    UFUNCTION(NetMulticast, Reliable) void MulticastClaymoreDetonation(FVector_NetQuantize Position, TSubclassOf<class AERGrenadeExplosion> Effect);
     UFUNCTION(NetMulticast, Reliable) void MulticastKillFeed(const FERKillFeedEntry& Entry);
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

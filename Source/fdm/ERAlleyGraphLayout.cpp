@@ -1487,10 +1487,18 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         // Two opposing flights share a full-width turning landing.
         const auto Local=[&](double X,double Y){return Center+FVector2D(X,Y)*S;};
         Brick(Local(0,300),{400,200},0,PlazaTop*.5);
-        // Classic turns across the landing. Stop the divider at the last
-        // riser so a standing player can pass between it and the parapet.
-        const double DividerLength=Plan.Asymmetric ? 600.:500.;
-        Panel(Local(0,200.-DividerLength*.5),{12,DividerLength},0,PlazaTop+90,EERBlockMaterial::Brick,true);
+        // Keep the guards inside the slot. The gallery behind it is exactly 1 m deep.
+        const double TurnTop=PlazaTop*.5;
+        Brick(Local(0,394),{400,12},TurnTop,TurnTop+100);
+        for(double Side:{-1.,1.})
+        {
+            Brick(Local(Side*194,294),{12,188},TurnTop,TurnTop+100);
+            Panel(Local(Side*194,44),{12,688},PlazaTop,PlazaTop+100,EERBlockMaterial::Brick,true);
+        }
+        Panel(Local(0,394),{400,12},PlazaTop,PlazaTop+100,EERBlockMaterial::Brick,true);
+        // Close only the descending void at the threshold. Leave the arriving flight open.
+        Panel(Local(-97,-306),{182,12},PlazaTop,PlazaTop+100,EERBlockMaterial::Brick,true);
+        Panel(Local(0,-50),{12,500},0,PlazaTop+100,EERBlockMaterial::Brick,true);
         // Complete the floor at the entrance end of the stair opening.
         const int32 FirstThreshold=L.Panels.Num();
         Panel(Local(0,-350),{400,100},BrickBottom,PlazaTop,EERBlockMaterial::Brick,true);
@@ -1545,7 +1553,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         for(const double X:{-680.,680.})
             Panel(FVector2D(BaseX+X,Y+(Plan.Asymmetric ? -400.:520.))*S,{110,110},0,190,EERBlockMaterial::Wood,true);
         for(int32 I=0;I<Plan.Halls.Num();I+=2)
-            Panel(Plan.Halls[I+Side]*100.+FVector2D(325,410)*S,{110,110},0,130,EERBlockMaterial::Wood,true);
+            Panel(Plan.Halls[I+Side]*100.+FVector2D(350,450)*S,{100,100},0,130,EERBlockMaterial::Wood,true);
         // Keep the central strip clear. Place paired cover inside the
         // guaranteed plaza and outer court footprints, away from stairs.
         Panel(Plan.SquareCenter*100.+Plan.PlazaCover*(100.*S),{110,110},PlazaTop,PlazaTop+195,EERBlockMaterial::Wood,true);
@@ -1677,10 +1685,16 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
     const auto ClearCrate=[&](FVector2D At,double Z,double Height)
     {
         const FBox Bounds(FVector(At-FVector2D(49),Z+1),FVector(At+FVector2D(49),Z+Height+205));
+        const FBox2D Footprint(At-FVector2D(48),At+FVector2D(48));
+        const auto Crowded=[&](const FBox& Other)
+        {
+            return Other.Max.Z>=Bounds.Min.Z && Other.Min.Z<=Bounds.Max.Z &&
+                (Other.Intersect(Bounds) || ERLayoutQueries::NarrowGap(Footprint,FBox2D(FVector2D(Other.Min),FVector2D(Other.Max))));
+        };
         for(const auto& Piece:L.FixedPieces)
-            if(!Piece.VisualOnly && FBox(FVector(-50),FVector(50)).TransformBy(Piece.Transform).Intersect(Bounds))return false;
+            if(!Piece.VisualOnly && Crowded(FBox(FVector(-50),FVector(50)).TransformBy(Piece.Transform)))return false;
         for(const auto& Piece:L.Panels)
-            if(FBox(FVector::ZeroVector,Piece.Size).TransformBy(Piece.Transform).Intersect(Bounds))return false;
+            if(Crowded(FBox(FVector::ZeroVector,Piece.Size).TransformBy(Piece.Transform)))return false;
         for(const auto* Routes:{&L.Routes,&L.StairRoutes,&L.GroundRoutes,&L.DistrictRoutes,&L.CrossingRoutes})
             for(const auto& Route:*Routes)
                 for(int32 I=1;I<Route.Num();++I)

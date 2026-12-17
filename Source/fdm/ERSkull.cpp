@@ -88,7 +88,13 @@ void AERSkull::Tick(float DeltaSeconds)
         {
             if (auto* CollectorController = Cast<AERPlayerController>(Character->GetController()); CollectorController && PickupSound)
                 CollectorController->ClientPlaySkullPickup(PickupSound);
-            if (PS->Team != VictimTeam) Mode->CollectSkull(*PS, DroppedBy);
+            if (PS->Team != VictimTeam)
+            {
+                const float MaxHealth = ERServer::Get(GetWorld(), "Health.Max");
+                auto& HP = Character->Health->Health;
+                HP = FMath::Min(MaxHealth, HP + .2f * MaxHealth);
+                Mode->CollectSkull(*PS, DroppedBy);
+            }
         }
         return;
     }

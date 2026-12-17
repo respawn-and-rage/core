@@ -1,6 +1,7 @@
 #include "ERReconProbe.h"
 #include "GameFramework/HUD.h"
 #include "ERRecon.h"
+#include "ERSkull.h"
 #include "ERCharacter.h"
 #include "ERWeapon.h"
 #include "ERPlayerController.h"
@@ -47,7 +48,7 @@ void AERReconProbe::ClientStep()
     if (!ClientValidated && Now>=ClientFireAt && (Phase==2 || Phase==3 || Phase==4 || Phase==5 || Phase==6 || Phase==7 || Phase==8 || Phase==9))
     {
         const auto& S=PC->Recon->Snapshot; bool Seen=false;
-        for (const auto& C:S.Contacts) Seen|=!C.Drone && C.Team!=S.Team;
+        for (const auto& C:S.Contacts) Seen|=!C.Drone && !C.Skull && C.Team!=S.Team;
         const bool Expected=Phase==6 || Phase==8 ? false : Phase==4 ? S.Team==EERTeam::Omega : true;
         const bool Good=S.Epoch && S.Team==PC->GetPlayerState<AERPlayerState>()->Team && Seen==Expected;
         UE_LOG(LogTemp,Display,TEXT("ER_RECON_CLIENT_%s sightings phase=%d seen=%d expected=%d"),Good?TEXT("PASS"):TEXT("FAIL"),Phase,Seen,Expected);
@@ -135,6 +136,15 @@ void AERReconProbe::Tick(float DeltaSeconds)
             PC->SetControlRotation(PC==Enemy?FRotator(0,180,0):FRotator::ZeroRotator);
             PC->ClientSetRotation(PC->GetControlRotation());
         }
+        const FTransform Drop(FVector(1100,-1100,46));
+        auto* Skull = GetWorld()->SpawnActorDeferred<AERSkull>(GetWorld()->GetAuthGameMode<AERGameMode>()->SkullClass, Drop);
+        Check(Skull != nullptr,TEXT("spawn_recon_skull"));
+        if (Skull)
+        {
+            Skull->VictimTeam = EERTeam::Omega;
+            Skull->SpawnTime = Now;
+            Skull->FinishSpawning(Drop);
+        }
         Cover=GetWorld()->SpawnActor<AActor>();
         auto* Box=NewObject<UBoxComponent>(Cover); Cover->SetRootComponent(Box); Cover->AddInstanceComponent(Box);
         Box->SetBoxExtent(FVector(40,500,250)); Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -147,12 +157,24 @@ void AERReconProbe::Tick(float DeltaSeconds)
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Testing/Recon10_DebrisAir.png"),false,false);
         CapturedDebris=true;
     }
+    if (Phase == 3 && Now >= Deadline-1.25 && Host->GetControlRotation().Vector().X > 0)
+    {
+        // Let the screenshot capture the forward view before turning away.
+        Host->SetControlRotation(FRotator(0,180,0));
+        Host->ClientSetRotation(Host->GetControlRotation());
+    }
     if (Now<Deadline) return;
     auto HasEnemy=[&](AERPlayerController* PC)
     {
-        for (const auto& Contact:PC->Recon->Snapshot.Contacts) if (!Contact.Drone && Contact.Team!=PC->GetPlayerState<AERPlayerState>()->Team) return true;
+        for (const auto& Contact:PC->Recon->Snapshot.Contacts) if (!Contact.Drone && !Contact.Skull && Contact.Team!=PC->GetPlayerState<AERPlayerState>()->Team) return true;
         return false;
     };
+    if (Phase >= 1 && Phase <= 5)
+    {
+        const bool Seen = Host->Recon->Snapshot.Contacts.ContainsByPredicate([](const FERReconContact& C)
+            { return C.Skull && C.Team == EERTeam::Omega; });
+        Check(Seen == (Phase == 2 || Phase == 3 || Phase == 5),TEXT("skull_requires_player_or_drone_sight"));
+    }
     switch (Phase)
     {
     case 100:
@@ -185,7 +207,6 @@ void AERReconProbe::Tick(float DeltaSeconds)
         Check(FVector::Distance(Host->GetPawn()->GetActorLocation(),Enemy->GetPawn()->GetActorLocation())>3900,TEXT("visible_enemy_beyond_old_30m_limit"));
         if (FApp::CanEverRender()) Check(Recon->LastDrawnEnemies>0,TEXT("enemy_marker_actually_drawn"));
         SavedFog=Host->Recon->Snapshot.Explored;
-        Host->SetControlRotation(FRotator(0,180,0)); Host->ClientSetRotation(Host->GetControlRotation());
         if (FApp::CanEverRender()) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Testing/Recon02_Minimap.png"),false,false);
         Advance(3,1.5); break;
     case 3:

@@ -4,6 +4,14 @@
 // Shared, read-only collision queries before a physical world exists.
 namespace ERLayoutQueries
 {
+inline constexpr double PassageWidth=100.;
+// Allow flush seams and small construction gaps, but no apparent aisle too narrow to use.
+inline bool NarrowGap(const FBox2D& A,const FBox2D& B)
+{
+    const FVector2D Gap=FVector2D::Max(FVector2D::ZeroVector,FVector2D::Max(A.Min-B.Max,B.Min-A.Max));
+    return Gap.SizeSquared()>FMath::Square(15.) && Gap.SizeSquared()<FMath::Square(PassageWidth);
+}
+
 struct FLayoutSolids
 {
     struct FSolid{FTransform Frame;FVector Half;FBox Bounds;bool bPawn,bSight,bWalkableTop;};
@@ -74,9 +82,8 @@ struct FLayoutSolids
     }
     // Standing capsule clearance with its margin in world axes: a rolled panel (a deck
     // or beam) keeps the full vertical margin rather than the margin of its local axes.
-    bool PawnClearWorld(FVector A,FVector B) const
+    bool PawnClearWorld(FVector A,FVector B,FVector Margin=FVector(35,35,93)) const
     {
-        const FVector Margin(35,35,93);
         return !Solids.ContainsByPredicate([&](const FSolid& S)
         {
             if(!S.bPawn)return false;

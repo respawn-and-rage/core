@@ -30,6 +30,7 @@ public:
     static bool AssignDebrisMaterials(USkeletalMesh* Mesh, UMaterialInterface* Surface, UMaterialInterface* Side);
     UFUNCTION(BlueprintCallable, Category="Respawn & Rage|Editor")
     static bool ConfigureCompactBurst(UParticleSystem* System);
+    static void PlayHE(UWorld* World, const FVector& Position, TSubclassOf<AERGrenadeExplosion> EffectClass);
     static void PrecacheEffect(TSubclassOf<AERGrenadeExplosion> EffectClass);
     static USoundBase* SelectSound(UWorld* World, const FVector& Position, USoundBase* DefaultSound,
         class UNiagaraSystem*& WaterSystem, FVector& WaterSurface);

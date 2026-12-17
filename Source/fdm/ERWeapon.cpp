@@ -1131,25 +1131,13 @@ void AERProjectile::MulticastDetonate_Implementation(FVector_NetQuantize Positio
 {
     bImpacted=true;bHeld=false;
     ShotTarget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    if(Kind==EERPayload::HE || Kind==EERPayload::LaunchedHE || Kind==EERPayload::Rocket)
-        for(TActorIterator<AERSmokeCloud> It(GetWorld());It;++It)
-            It->AddShot(FVector(Position)-FVector(0,0,60),FVector(Position)+FVector(0,0,60),400.f,12.f);
     Visual->SetVisibility(false);
     if(Kind==EERPayload::Smoke && SmokeCloudClass) { Effect->SetVisibility(false); return; }
-    if ((Kind == EERPayload::HE || Kind == EERPayload::LaunchedHE) && GrenadeExplosionClass)
+    if(Kind==EERPayload::HE || Kind==EERPayload::LaunchedHE || Kind==EERPayload::Rocket)
     {
-        Effect->SetVisibility(false);
-        if (GetNetMode() != NM_DedicatedServer)
-        {
-            // A separate local actor outlives the projectile's 300ms cleanup.
-            // It has no collision, replication or gameplay damage of its own.
-            TArray<AERGrenadeExplosion*> Bursts;
-            for (TActorIterator<AERGrenadeExplosion> It(GetWorld()); It; ++It) Bursts.Add(*It);
-            Bursts.Sort([](const AERGrenadeExplosion& A, const AERGrenadeExplosion& B) { return A.GetGameTimeSinceCreation() > B.GetGameTimeSinceCreation(); });
-            while (Bursts.Num() >= 8) { Bursts[0]->Destroy(); Bursts.RemoveAt(0); }
-            GetWorld()->SpawnActor<AERGrenadeExplosion>(GrenadeExplosionClass, FVector(Position), FRotator::ZeroRotator);
-        }
-        return;
+        const auto BurstClass=Kind==EERPayload::Rocket ? TSubclassOf<AERGrenadeExplosion>() : GrenadeExplosionClass;
+        AERGrenadeExplosion::PlayHE(GetWorld(),Position,BurstClass);
+        if(BurstClass) { Effect->SetVisibility(false); return; }
     }
     Effect->SetWorldLocation(FVector(Position) + (Kind == EERPayload::Smoke ? FVector(0,0,160) : FVector::ZeroVector));
     Effect->SetMaterial(0, Kind == EERPayload::Smoke ? SmokeMaterial : ExplosionMaterial);

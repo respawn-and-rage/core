@@ -56,7 +56,9 @@ their respective studies. Unsized editor recipes retain the original builder.
 The native generator needs no external source files at runtime. It targets
 1,300 m² per team-size unit. The 3v3 bases have a longitudinal separation of 76 m. Main streets get an extra 105 cm per side
 before area fitting and snapping to the one-metre grid. Each 8 × 10 m stair hall
-contains two opposing flights of 16 steps with a shared landing. The generator
+contains two opposing flights of 16 steps with a shared landing. One-metre brick
+guards line the three exposed edges of the turn and the upper opening, including
+the drop over the first flight. The stair exit and the gallery behind the well stay open. The generator
 counts overlapping storeys once, and retries disconnected or out-of-budget layouts.
 The study drawings show the intended topology. Runtime landings, widths, spawn
 screens and rejected seeds can differ. Each stair occupies an opening in the upper

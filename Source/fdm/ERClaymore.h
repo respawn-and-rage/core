@@ -16,7 +16,6 @@ public:
     UPROPERTY(Replicated) TObjectPtr<class AERPlayerState> SessionOwner;
     UPROPERTY(ReplicatedUsing=OnRep_DeviceMesh) TObjectPtr<class UStaticMesh> DeviceMesh;
     UFUNCTION() void OnRep_DeviceMesh();
-    UFUNCTION(NetMulticast,Unreliable) void MulticastDetonation(TSubclassOf<class AERGrenadeExplosion> Effect);
     UPROPERTY() TSubclassOf<class AERGrenadeExplosion> BlastEffect;
     UPROPERTY(Replicated) uint8 PlacedTeam = 0;
     UPROPERTY(Replicated) EERClaymoreState State = EERClaymoreState::Arming;

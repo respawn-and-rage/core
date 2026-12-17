@@ -153,6 +153,22 @@ void AERReconDirector::DrawMinimap(AERHUD* HUD, AERPlayerController* PC)
         // merely because its outlined marker would overlap the circular edge.
         if (Distance>Radius-9*Scale) P=Center+(P-Center)*((Radius-9*Scale)/Distance);
         const auto Ink=ERRecon::TeamColor(Contact.Team);
+        if (Contact.Skull)
+        {
+            // Upright silhouette and jaw, independent of the map heading.
+            const FVector2D Cranium = P - FVector2D(0,1.5)*Scale;
+            const auto Black = FLinearColor::Black;
+            Circle(Cranium,7.5f*Scale,Black);
+            HUD->DrawRect(Black,P.X-5*Scale,P.Y,10*Scale,8*Scale);
+            Circle(Cranium,6*Scale,Ink);
+            HUD->DrawRect(Ink,P.X-3.5f*Scale,P.Y,7*Scale,6.5f*Scale);
+            for (float Side : {-1.f,1.f})
+            {
+                Circle(P+FVector2D(Side*2.4,-1)*Scale,2.1f*Scale,Black,.65f);
+                HUD->DrawLine(P.X+Side*1.25f*Scale,P.Y+4*Scale,P.X+Side*1.25f*Scale,P.Y+7*Scale,Black,Scale);
+            }
+            continue;
+        }
         if (Contact.Drone)
         {
             for (const FVector2D D : {FVector2D(1,1),FVector2D(1,-1)}) HUD->DrawLine(P.X-D.X*4*Scale,P.Y-D.Y*4*Scale,P.X+D.X*4*Scale,P.Y+D.Y*4*Scale,Ink,1.7f*Scale);
