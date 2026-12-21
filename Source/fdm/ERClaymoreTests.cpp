@@ -118,7 +118,12 @@ bool FERClaymoreLifecycleTest::RunTest(const FString&)
     Target->Health->ProtectionEndServerTime=0;
     auto* Gun=W->SpawnActor<AERWeapon>();
     Gun->Data=NewObject<UERWeaponData>(Gun);
+    Gun->Data->Payload=EERPayload::Claymore;
+    Gun->OnRep_Data();
+    TestTrue(TEXT("A replicated mine enables placement updates"),Gun->IsActorTickEnabled());
     Gun->Data->Payload=EERPayload::Bullet;
+    Gun->OnRep_Data();
+    TestFalse(TEXT("Returning to a firearm stops placement updates"),Gun->IsActorTickEnabled());
     const FPointDamageEvent BulletHit;
     Target->LastHitDirection=FVector::ZeroVector;
     TestEqual(TEXT("Non-bullet damage is ignored"),B->TakeDamage(1,BulletHit,nullptr,nullptr),0.f);

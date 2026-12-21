@@ -20,6 +20,11 @@ struct FView : FERFireView
 #endif
 };
 
+bool EnterExclusive(UWorld* World, const FString& BenchmarkDisplay = FString());
+#if WITH_EDITOR
+bool HasPresenterLibrary();
+#endif
+void AuditWindow(UWorld* World);
 bool Start(UWorld* World);
 void Stop(UWorld* World);
 void Record(AERPlayerController* PC, AERCharacter* Player, AERCharacter* Target);

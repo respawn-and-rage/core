@@ -200,7 +200,7 @@ private:
     int32 LobbyMatchTeamSize = 0;
     int32 MaxHumanPlayers = ERServer::DefaultMaxPlayers;
     TWeakObjectPtr<class AERProceduralMap> PreparedSpawnMap;
-    uint32 PreparedSpawnEpoch = MAX_uint32;
+    uint32 PreparedLayoutRevision = MAX_uint32;
     int32 PreparedSpawnSeed = 0;
     void PrepareTeamStarts();
     AERTeamPlayerStart* ChooseScoredStart(EERTeam Team,const TArray<AERTeamPlayerStart*>& Clear);

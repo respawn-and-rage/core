@@ -222,6 +222,7 @@ private:
     bool CanFight() const;
     bool bClaymoreDeposited = false;
     void UpdateClaymorePlacement();
+    void RefreshPlacementTick();
     void EndClaymorePlacement();
     void TryFire();
     void FinishReload();

@@ -18,10 +18,17 @@ class FERResolutionState final : public IDynamicResolutionState
     float SampleSeconds=0, LastGpuMs=0;
     bool Enabled=false;
     float Min=.4f,Max=1;
+    float ReducedOutput=1;
     double NextAudit=0;
     DynamicRenderScaling::TMap<float> Fractions(float Fraction) const
     {DynamicRenderScaling::TMap<float> Values;Values.SetAll(1.f);Values[GDynamicPrimaryResolutionFraction]=Fraction;return Values;}
 public:
+    float SceneOutputScale(FIntPoint Viewport)
+    {
+        ReducedOutput=ERPerformance::Get().ReducedOutputScale(Viewport);
+        if(Policy.OutputScale!=1.f && ReducedOutput!=Policy.OutputScale) Policy.SetOutputScale(1.f);
+        return Enabled ? Policy.OutputScale : 1.f;
+    }
     virtual void ResetHistory() override
     {
         Policy.Reset();
@@ -68,24 +75,31 @@ public:
         if(Count>0)
         {
             LastGpuMs=TotalMs/Count;
-            if(Settings.Automatic) Policy.Update(SampleSeconds,LastGpuMs,Min,Max);
+            if(Settings.Automatic) Policy.Update(SampleSeconds,LastGpuMs,Min,Max,float(Settings.ResolutionTargetFPS()),ReducedOutput);
             SampleSeconds=0;
         }
 #if !UE_BUILD_SHIPPING
         if(Audit && FPlatformTime::Seconds()>NextAudit)
         {
             NextAudit=FPlatformTime::Seconds()+1;
-            UE_LOG(LogTemp,Display,TEXT("ER_RENDER_POLICY gpu=%.2f filtered=%.2f fraction=%.3f direction=%d pending=%.2f stable=%.2f hold=%.2f"),LastGpuMs,Policy.FilteredMs,Policy.Fraction,Policy.Direction,Policy.PendingSeconds,Policy.StableSeconds,Policy.HoldSeconds);
+            UE_LOG(LogTemp,Display,TEXT("ER_RENDER_POLICY gpu=%.2f filtered=%.2f fraction=%.3f direction=%d pending=%.2f stable=%.2f hold=%.2f target=%d output_scale=%.3f"),
+                LastGpuMs,Policy.FilteredMs,Policy.Fraction,Policy.Direction,Policy.PendingSeconds,Policy.StableSeconds,Policy.HoldSeconds,
+                Settings.Automatic ? Settings.ResolutionTargetFPS() : 0,Policy.OutputScale);
         }
 #endif
     }
 };
+TWeakPtr<FERResolutionState> InstalledGovernor;
+}
+float ERSceneOutputScale(FIntPoint Viewport)
+{
+    const auto State=InstalledGovernor.Pin();
+    return State ? State->SceneOutputScale(Viewport) : 1.f;
 }
 void ERInstallResolutionGovernor()
 {
-    static TWeakPtr<IDynamicResolutionState> Installed;
-    if(!GEngine || !GDynamicRHI || GUsingNullRHI || Installed.IsValid())return;
-    auto State=MakeShared<FERResolutionState>();Installed=State;
+    if(!GEngine || !GDynamicRHI || GUsingNullRHI || InstalledGovernor.IsValid())return;
+    auto State=MakeShared<FERResolutionState>();InstalledGovernor=State;
     GEngine->ChangeDynamicResolutionStateAtNextFrame(State);
-    UE_LOG(LogTemp,Display,TEXT("ER_RENDER_GOVERNOR target=60 tolerance=56..66 delay=3s stable=2s hold=4s"));
+    UE_LOG(LogTemp,Display,TEXT("ER_RENDER_GOVERNOR delay=3s stable=2s hold=4s"));
 }

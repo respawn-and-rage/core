@@ -18,13 +18,14 @@ void AERGameMode::PrepareTeamStarts()
     TActorIterator<AERProceduralMap> Map(GetWorld());
     if (Map)
     {
-        if (PreparedSpawnMap == *Map && PreparedSpawnEpoch == Map->GetMapEpoch() && PreparedSpawnSeed == Map->LayoutConfig.Seed) return;
+        if (PreparedSpawnMap == *Map && PreparedLayoutRevision == Map->GetLayoutRevision() && PreparedSpawnSeed == Map->LayoutConfig.Seed) return;
         FERProceduralLayout InitialLayout;
         const FERProceduralLayout* Layout = &Map->GetLayout();
-        // HandleStartingNewPlayer may run before the map actor's BeginPlay.
-        // Build at most once per seed/epoch, then reuse the real layout metadata.
-        if (Map->GetMapEpoch() == 0)
+        // Only early starts without a live layout need a provisional build.
+        // A ready standalone arena already has validated spawn transforms.
+        if (!Map->IsMapReady())
         {
+            if (Map->HasActorBegunPlay() || Map->GetLayoutRevision() != 0) return;
             Map->ResolveMapCandidate();
             if (!ERProcedural::Build(Map->LayoutConfig, Map->Config, InitialLayout, Map->CellSettings)) return;
             Layout = &InitialLayout;
@@ -65,7 +66,7 @@ void AERGameMode::PrepareTeamStarts()
             }
         if (SpawnMemory) SpawnMemory->Reset();
         PreparedSpawnMap = *Map;
-        PreparedSpawnEpoch = Map->GetMapEpoch();
+        PreparedLayoutRevision = Map->GetLayoutRevision();
         PreparedSpawnSeed = Map->LayoutConfig.Seed;
         return;
     }

@@ -56,7 +56,9 @@ void SpawnBulletHole(UWorld* World, UMaterialInterface* Material, const FVector&
 
 AERWeapon::AERWeapon()
 {
-    PrimaryActorTick.bCanEverTick=true;PrimaryActorTick.TickInterval=.05f;
+    PrimaryActorTick.bCanEverTick=true;
+    PrimaryActorTick.bStartWithTickEnabled=false;
+    PrimaryActorTick.TickInterval=.05f;
     bReplicates = true; bNetUseOwnerRelevancy = true;
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
     ProjectileClass = AERProjectile::StaticClass();
@@ -73,11 +75,19 @@ const UERWeaponData* AERWeapon::Tuned() const
     return Self->TunedData;
 }
 void AERWeapon::RefreshTuning() { TunedData=nullptr;TuningSource=nullptr; }
-void AERWeapon::OnRep_Data() { RefreshTuning(); }
+void AERWeapon::RefreshPlacementTick()
+{
+    const bool bMine = Data && Data->Payload == EERPayload::Claymore;
+    if (!bMine && PlacementGhost) PlacementGhost->SetVisibility(false);
+    // Firing, reload and accuracy recovery run independently of this actor tick.
+    SetActorTickEnabled(bMine || (HasAuthority() && bPlacingClaymore));
+}
+void AERWeapon::OnRep_Data() { RefreshTuning(); RefreshPlacementTick(); }
 void AERWeapon::BeginPlay()
 {
     Super::BeginPlay();
     if (!Data) Data = NewObject<UERWeaponData>(this);
+    RefreshPlacementTick();
     if (const auto* Character = Cast<AERCharacter>(GetOwner()))
         UERShotEffects::Prewarm(GetWorld(), ImpactSystem, Character->Camera->GetComponentLocation());
     if (ProjectileClass)
@@ -345,6 +355,7 @@ void AERWeapon::StartFire()
         const auto* GS=GetWorld()->GetGameState<AERGameState>();
         ClaymorePlacementStarted=GS?GS->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
         bPlacingClaymore=true;bClaymoreDeposited=false;
+        RefreshPlacementTick();
         Movement->StopMovementImmediately();Movement->bProneWanted=false;C->Crouch();
         ClearScope();ForceNetUpdate();
         return;
@@ -372,6 +383,7 @@ void AERWeapon::EndClaymorePlacement()
 {
     if(!bPlacingClaymore)return;
     bPlacingClaymore=false;
+    RefreshPlacementTick();
     if(auto* C=Cast<AERCharacter>(GetOwner()))C->UnCrouch();
     ForceNetUpdate();
 }

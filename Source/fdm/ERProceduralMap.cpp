@@ -673,6 +673,7 @@ bool AERProceduralMap::ValidateGeneratedCollision() const
 }
 void AERProceduralMap::OnGenerationFinished()
 {
+    ++LayoutRevision;
     if(!PlayabilityDraft.IsValid())return;
     const FString Directory=FPaths::ProjectSavedDir()/TEXT("Testing/MapPlayability");
     ERPlayability::Save(*PlayabilityDraft,Directory);

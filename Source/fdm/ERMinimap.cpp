@@ -8,6 +8,8 @@
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "CanvasItem.h"
+#include "CanvasTypes.h"
+#include "BatchedElements.h"
 #include "GlobalRenderResources.h"
 #include "Misc/CommandLine.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -17,20 +19,36 @@ namespace
 constexpr int32 DiscSegments=128;
 struct FDiscGeometry
 {
-    FVector2D Points[DiscSegments+1],Normals[DiscSegments];
+    FVector2D Points[DiscSegments],Normals[DiscSegments];
     float Limit=FMath::Cos(PI/DiscSegments);
     FDiscGeometry()
     {
-        for(int32 I=0;I<=DiscSegments;++I)
+        for(int32 I=0;I<DiscSegments;++I)
         {
             const float Angle=I*2*PI/DiscSegments;
             Points[I]=FVector2D(FMath::Cos(Angle),FMath::Sin(Angle));
-            if(I<DiscSegments)
-            {
-                const float Mid=(I+.5f)*2*PI/DiscSegments;
-                Normals[I]=FVector2D(FMath::Cos(Mid),FMath::Sin(Mid));
-            }
+            const float Mid=(I+.5f)*2*PI/DiscSegments;
+            Normals[I]=FVector2D(FMath::Cos(Mid),FMath::Sin(Mid));
         }
+    }
+};
+
+// Reacquire after canvas draws so icons, terrain and contact outlines stay ordered.
+struct FMinimapBatch
+{
+    const FTexture* Texture;
+    FBatchedElements* Elements;
+    FHitProxyId HitId;
+    explicit FMinimapBatch(FCanvas& Canvas, const FTexture* Image=GWhiteTexture)
+        : Texture(Image), Elements(Canvas.GetBatchedElements(FCanvas::ET_Triangle,nullptr,Image,SE_BLEND_Translucent)),
+          HitId(Canvas.GetHitProxyId()) {}
+    int32 Vertex(const FVector2D& P, const FLinearColor& Ink, FVector2f UV=FVector2f::ZeroVector) const
+    {
+        return Elements->AddVertexf(FVector4f(float(P.X),float(P.Y),0,1),UV,Ink,HitId);
+    }
+    void Triangle(int32 A,int32 B,int32 C) const
+    {
+        Elements->AddTriangle(A,B,C,Texture,SE_BLEND_Translucent);
     }
 };
 }
@@ -38,7 +56,7 @@ struct FDiscGeometry
 void AERReconDirector::DrawMinimap(AERHUD* HUD, AERPlayerController* PC)
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(ERRecon_Minimap);
-    if (!HUD || !HUD->Canvas || !PC->Recon || PC->IsBlockMapLoading()) return;
+    if (!HUD || !HUD->Canvas || !HUD->Canvas->Canvas || !PC || !PC->Recon || PC->IsBlockMapLoading()) return;
     for (TActorIterator<AERBlockRoom> It(GetWorld()); It; ++It)
         if (!It->IsMapReady() || It->GetMapEpoch()!=Frame.GeometryEpoch) return;
     const auto& Data = PC->Recon->Snapshot;
@@ -65,27 +83,28 @@ void AERReconDirector::DrawMinimap(AERHUD* HUD, AERPlayerController* PC)
     // Fog and the cached bird image retain their shared world-space grid.
     // Rotate every displayed position around the disc using the same basis.
     auto Orient = [&](const FVector2D& P) { return FVector2D(Cos*P.X+Sin*P.Y,-Sin*P.X+Cos*P.Y); };
-    TArray<FCanvasUVTri> CircleTriangles;CircleTriangles.Reserve(DiscSegments*3);
     auto Circle = [&](FVector2D At,float R,FLinearColor Ink,float Feather=1.f)
     {
         Feather*=Scale;
-        CircleTriangles.Reset();auto& Tris=CircleTriangles;
-        auto Add = [&](FVector2D A,FLinearColor CA,FVector2D B,FLinearColor CB,FVector2D C,FLinearColor CC)
-        {
-            FCanvasUVTri Tri;
-            Tri.V0_Pos=A; Tri.V1_Pos=B; Tri.V2_Pos=C;
-            Tri.V0_UV=Tri.V1_UV=Tri.V2_UV=FVector2D::ZeroVector;
-            Tri.V0_Color=CA; Tri.V1_Color=CB; Tri.V2_Color=CC; Tris.Add(Tri);
-        };
+        // Subsample the same unit disc for small markers (under 0.25 px chord error).
+        const int32 Segments=R>=Radius ? DiscSegments : R<=12 ? 16 : R<=48 ? 32 : R<=192 ? 64 : DiscSegments;
+        const FMinimapBatch Batch(*Canvas->Canvas);
         const auto Clear=Ink.CopyWithNewOpacity(0);
-        for (int32 I=0; I<DiscSegments; ++I)
+        const int32 Middle=Batch.Vertex(At,Ink);
+        int32 Inner[DiscSegments], Outer[DiscSegments];
+        for (int32 I=0; I<Segments; ++I)
         {
-            const FVector2D DA=Disc.Points[I],DB=Disc.Points[I+1];
-            const FVector2D IA=At+DA*(R-Feather), IB=At+DB*(R-Feather), OA=At+DA*R, OB=At+DB*R;
-            Add(At,Ink,IA,Ink,IB,Ink);
-            Add(IA,Ink,OA,Clear,OB,Clear); Add(IA,Ink,OB,Clear,IB,Ink);
+            const FVector2D D=Disc.Points[I*(DiscSegments/Segments)];
+            Inner[I]=Batch.Vertex(At+D*(R-Feather),Ink);
+            Outer[I]=Batch.Vertex(At+D*R,Clear);
         }
-        FCanvasTriangleItem Item(Tris,GWhiteTexture); Item.BlendMode=SE_BLEND_Translucent; Canvas->DrawItem(Item);
+        for (int32 I=0; I<Segments; ++I)
+        {
+            const int32 J=(I+1)%Segments;
+            Batch.Triangle(Middle,Inner[I],Inner[J]);
+            Batch.Triangle(Inner[I],Outer[I],Outer[J]);
+            Batch.Triangle(Inner[I],Outer[J],Inner[J]);
+        }
     };
     // A feathered circular shadow, followed by an antialiased dark frame.
     Circle(Center+FVector2D(0,4)*Scale,Radius+17*Scale,FLinearColor(0,0,0,.5),16);
@@ -93,7 +112,8 @@ void AERReconDirector::DrawMinimap(AERHUD* HUD, AERPlayerController* PC)
     Circle(Center,Radius,FLinearColor(.015,.021,.028,1),1.25);
     const bool HasImage = CapturedEpoch == Frame.Epoch && BirdView && BirdView->GetResource();
     const FTexture* Texture=HasImage ? BirdView->GetResource() : GWhiteTexture;
-    TArray<FCanvasUVTri> Tiles;Tiles.Reserve(1024);
+    const FMinimapBatch Tiles(*Canvas->Canvas,Texture);
+    const float Shade=HasImage ? .85f : .22f;
     // Transform the existing world fog grid into the local fixed-scale view,
     // then clip terrain and fog together. UVs still address the whole-map capture.
     MinimapFog.Update(Data.Explored);
@@ -105,10 +125,14 @@ void AERReconDirector::DrawMinimap(AERHUD* HUD, AERPlayerController* PC)
         TArray<FVector2D,TInlineAllocator<16>> Polygon;
         Polygon.Append({ToView(FVector2D(X,Y)),ToView(FVector2D(X+Step,Y)),ToView(FVector2D(X+Step,Y+Step)),ToView(FVector2D(X,Y+Step))});
         bool Inside=true; for (const auto& P:Polygon) Inside &= P.SizeSquared()<=.997;
+        const FVector2D Min=Polygon[0], Max=Polygon[2];
         if (!Inside) for (int32 Edge=0; Edge<DiscSegments && Polygon.Num(); ++Edge)
         {
             const FVector2D Normal=Disc.Normals[Edge];
             const float Limit=Disc.Limit;
+            // Clipping only shrinks the tile. Skip planes containing its original bounds.
+            const FVector2D Furthest(Normal.X>0 ? Max.X:Min.X,Normal.Y>0 ? Max.Y:Min.Y);
+            if (FVector2D::DotProduct(Furthest,Normal)<=Limit) continue;
             TArray<FVector2D,TInlineAllocator<16>> Clipped;
             for (int32 I=0; I<Polygon.Num(); ++I)
             {
@@ -119,19 +143,21 @@ void AERReconDirector::DrawMinimap(AERHUD* HUD, AERPlayerController* PC)
             }
             Polygon=MoveTemp(Clipped);
         }
-        for (int32 I=1; I+1<Polygon.Num(); ++I)
+        if (Polygon.Num()<3) return;
+        const auto TileVertex = [&](const FVector2D& P)
         {
-            FCanvasUVTri Tri;
-            Tri.V0_Pos=Center+Orient(Polygon[0])*Radius; Tri.V1_Pos=Center+Orient(Polygon[I])*Radius; Tri.V2_Pos=Center+Orient(Polygon[I+1])*Radius;
-            Tri.V0_UV=ToUV(Polygon[0]); Tri.V1_UV=ToUV(Polygon[I]); Tri.V2_UV=ToUV(Polygon[I+1]);
-            const float Shade=HasImage ? .85f : .22f;
-            const auto EdgeInk = [&](const FVector2D& P)
-            { return FLinearColor(Shade,Shade,Shade,FMath::Clamp((1.f-P.Size())*Radius/(1.25f*Scale),0.f,1.f)); };
-            Tri.V0_Color=EdgeInk(Polygon[0]); Tri.V1_Color=EdgeInk(Polygon[I]); Tri.V2_Color=EdgeInk(Polygon[I+1]);
-            Tiles.Add(Tri);
+            const float Alpha=FMath::Clamp((1.f-P.Size())*Radius/(1.25f*Scale),0.f,1.f);
+            return Tiles.Vertex(Center+Orient(P)*Radius,FLinearColor(Shade,Shade,Shade,Alpha),FVector2f(ToUV(P)));
+        };
+        const int32 First=TileVertex(Polygon[0]);
+        int32 Previous=TileVertex(Polygon[1]);
+        for (int32 I=2; I<Polygon.Num(); ++I)
+        {
+            const int32 Next=TileVertex(Polygon[I]);
+            Tiles.Triangle(First,Previous,Next);
+            Previous=Next;
         }
     });
-    if (Tiles.Num()) { FCanvasTriangleItem Item(Tiles,Texture); Item.BlendMode=SE_BLEND_Translucent; Canvas->DrawItem(Item); }
     auto Project = [&](const FVector& Position)
     {
         const FVector P=(Position-ViewCenter)/ViewSpan;
@@ -179,15 +205,11 @@ void AERReconDirector::DrawMinimap(AERHUD* HUD, AERPlayerController* PC)
         {
             ++LastDrawnEnemies;
             Circle(P,8*Scale,FLinearColor(.95,.95,.95,1)); Circle(P,6.7f*Scale,FLinearColor::Black);
-            TArray<FCanvasUVTri> Diamond;
-            for (int32 I=0;I<2;++I)
-            {
-                FCanvasUVTri Tri;
-                Tri.V0_Pos=P+FVector2D(0,I?-5.2:5.2)*Scale; Tri.V1_Pos=P+FVector2D(I?5.2:-5.2,0)*Scale; Tri.V2_Pos=P+FVector2D(I?-5.2:5.2,0)*Scale;
-                Tri.V0_UV=Tri.V1_UV=Tri.V2_UV=FVector2D::ZeroVector; Tri.V0_Color=Tri.V1_Color=Tri.V2_Color=Ink;
-                Diamond.Add(Tri);
-            }
-            FCanvasTriangleItem Item(Diamond,GWhiteTexture); Item.BlendMode=SE_BLEND_Translucent; Canvas->DrawItem(Item);
+            const FMinimapBatch Diamond(*Canvas->Canvas);
+            const int32 Left=Diamond.Vertex(P-FVector2D(5.2,0)*Scale,Ink);
+            const int32 Right=Diamond.Vertex(P+FVector2D(5.2,0)*Scale,Ink);
+            Diamond.Triangle(Diamond.Vertex(P+FVector2D(0,5.2)*Scale,Ink),Left,Right);
+            Diamond.Triangle(Diamond.Vertex(P-FVector2D(0,5.2)*Scale,Ink),Right,Left);
         }
         else { Circle(P,(Contact.Self?7:5.5)*Scale,FLinearColor::Black); Circle(P,(Contact.Self?5.2:4.2)*Scale,Ink); }
         const float Angle=FMath::DegreesToRadians(Yaw);
@@ -199,43 +221,40 @@ void AERReconDirector::DrawMinimap(AERHUD* HUD, AERPlayerController* PC)
         LastHUDSample=Data.SampleTime;
         UE_LOG(LogTemp,Display,TEXT("ER_RECON_HUD epoch=%u team=%d enemies_drawn=%d age=%.2f view_yaw=%.1f"),Frame.Epoch,int32(Data.Team),LastDrawnEnemies,Now-Data.SampleTime,ViewYaw);
     }
-    TArray<FCanvasUVTri> Rim;Rim.Reserve(DiscSegments*4);
+    const FMinimapBatch Rim(*Canvas->Canvas);
+    int32 Rings[3][DiscSegments];
+    for (int32 Band=0; Band<3; ++Band)
+    {
+        const float R=Radius+(Band-1)*1.5f*Scale;
+        const auto Tint=Color.CopyWithNewOpacity(Band==1 ? .75f : 0.f);
+        for (int32 I=0; I<DiscSegments; ++I)
+            Rings[Band][I]=Rim.Vertex(Center+Disc.Points[I]*R,Tint);
+    }
     for (int32 I=0; I<DiscSegments; ++I)
     {
-        const FVector2D DA=Disc.Points[I],DB=Disc.Points[I+1];
+        const int32 J=(I+1)%DiscSegments;
         for (int32 Band=0; Band<2; ++Band)
         {
-            const float Inner=Radius+(-1.5f+Band*1.5f)*Scale, Outer=Inner+1.5f*Scale;
-            const auto CI=Color.CopyWithNewOpacity(Band ? .75f : 0.f), CO=Color.CopyWithNewOpacity(Band ? 0.f : .75f);
-            FCanvasUVTri T;
-            T.V0_Pos=Center+DA*Inner; T.V1_Pos=Center+DA*Outer; T.V2_Pos=Center+DB*Outer;
-            T.V0_Color=CI; T.V1_Color=T.V2_Color=CO; Rim.Add(T);
-            T.V1_Pos=T.V2_Pos; T.V2_Pos=Center+DB*Inner; T.V2_Color=CI; Rim.Add(T);
+            Rim.Triangle(Rings[Band][I],Rings[Band+1][I],Rings[Band+1][J]);
+            Rim.Triangle(Rings[Band][I],Rings[Band+1][J],Rings[Band][J]);
         }
     }
-    FCanvasTriangleItem RimItem(Rim,GWhiteTexture); RimItem.BlendMode=SE_BLEND_Translucent; Canvas->DrawItem(RimItem);
     // Fixed respawn-facing bearing, never a tracker of enemy pawns or current player position.
     const auto* Character=Cast<AERCharacter>(PC->GetPawn());
     const float SpawnYaw=Character?Character->SpawnFacingYaw:(Data.Team==EERTeam::Alpha?0.f:180.f);
     const FVector2D BearingDirection=FERHUDLayout::SpawnBearing(SpawnYaw,ViewYaw);
     const auto EnemyColor=ERRecon::TeamColor(Data.Team==EERTeam::Alpha?EERTeam::Omega:EERTeam::Alpha);
     const FVector2D BearingTangent(-BearingDirection.Y,BearingDirection.X);
-    FCanvasUVTri BearingTriangle;
-    BearingTriangle.V0_Pos=Center+BearingDirection*(Radius+23*Scale);
-    BearingTriangle.V1_Pos=Center+BearingDirection*(Radius+13*Scale)+BearingTangent*5*Scale;
-    BearingTriangle.V2_Pos=Center+BearingDirection*(Radius+13*Scale)-BearingTangent*5*Scale;
-    BearingTriangle.V0_UV=BearingTriangle.V1_UV=BearingTriangle.V2_UV=FVector2D::ZeroVector;
-    BearingTriangle.V0_Color=BearingTriangle.V1_Color=BearingTriangle.V2_Color=EnemyColor.CopyWithNewOpacity(.95f);
-    TArray<FCanvasUVTri> BearingTriangles;BearingTriangles.Add(BearingTriangle);
-    // Mirror across the disc center to mark the player's own spawn side.
-    FCanvasUVTri HomeTriangle=BearingTriangle;
-    HomeTriangle.V0_Pos=2*Center-BearingTriangle.V0_Pos;
-    HomeTriangle.V1_Pos=2*Center-BearingTriangle.V1_Pos;
-    HomeTriangle.V2_Pos=2*Center-BearingTriangle.V2_Pos;
-    HomeTriangle.V0_Color=HomeTriangle.V1_Color=HomeTriangle.V2_Color=Color.CopyWithNewOpacity(.95f);
-    BearingTriangles.Add(HomeTriangle);
-    FCanvasTriangleItem BearingItem(BearingTriangles,GWhiteTexture);
-    BearingItem.BlendMode=SE_BLEND_Translucent;Canvas->DrawItem(BearingItem);
+    for (float Side : {1.f,-1.f})
+    {
+        const auto Ink=(Side>0 ? EnemyColor:Color).CopyWithNewOpacity(.95f);
+        const FVector2D Base=Center+BearingDirection*((Radius+13*Scale)*Side);
+        const FVector2D HalfWidth=BearingTangent*(5*Scale*Side);
+        const int32 Tip=Rim.Vertex(Center+BearingDirection*((Radius+23*Scale)*Side),Ink);
+        const int32 A=Rim.Vertex(Base+HalfWidth,Ink);
+        const int32 B=Rim.Vertex(Base-HalfWidth,Ink);
+        Rim.Triangle(Tip,A,B);
+    }
     if(HUD->DroneIcon && HUD->DroneIcon->GetResource())
     {
         const float Height=24*Scale,Width=Height*(1008.f/913.f),Gap=6*Scale;

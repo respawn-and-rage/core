@@ -45,6 +45,60 @@ bool FERResolutionTest::RunTest(const FString&)
         Update(0);Update(500);
         TestEqual(TEXT("Missing and outlier samples do not move the scale"),P.Fraction,Settled);
         TestTrue(TEXT("Automatic scale changes are at least 130 ms apart"),ChangesAreSpaced);
+        FERResolutionPolicy Competitive;
+        const auto Run90=[&](float Seconds,float Ms)
+        {
+            for(int32 I=0;I<FMath::RoundToInt(Seconds/Dt);++I)
+                Competitive.Update(Dt,Ms,.4f,1.f,90.f);
+        };
+        Run90(6,1000.f/85);
+        TestEqual(TEXT("Competitive tolerates 85 FPS"),Competitive.Fraction,1.f);
+        Run90(2,1000.f/75);
+        TestEqual(TEXT("Competitive rejects short overloads"),Competitive.Fraction,1.f);
+        Run90(3,1000.f/75);
+        TestTrue(TEXT("Competitive adapts when a 60 FPS target would hold"),Competitive.Fraction<1.f);
+        Competitive.Reset();
+        for(int32 I=0;I<FMath::RoundToInt(15.f/Dt);++I)
+            Competitive.Update(Dt,20.f*Competitive.Fraction*Competitive.Fraction,.4f,1.f,90.f);
+        TestTrue(TEXT("Competitive reaches the 90 FPS GPU budget"),
+            Competitive.Fraction>.68f && Competitive.Fraction<.78f && Competitive.Direction==0);
+        Run90(10,8.f);
+        TestTrue(TEXT("Competitive recovers with sustained headroom"),Competitive.Fraction>.85f);
+        Run90(12,25);
+        TestEqual(TEXT("Competitive can reach its primary floor"),Competitive.Fraction,.4f);
+        TestEqual(TEXT("Competitive keeps full history under sustained load"),Competitive.OutputScale,1.f);
+        {
+            FERResolutionPolicy Output;
+            constexpr float Reduced=900.f/1080.f;
+            const auto Sustain=[&](float Seconds,float Ms)
+            {
+                for(int32 I=0;I<FMath::RoundToInt(Seconds/Dt);++I)
+                    Output.Update(Dt,Ms,.4f,1.f,60.f,Reduced);
+            };
+            Output.Fraction=.4f;
+            Sustain(2,25);
+            TestEqual(TEXT("Short overload keeps the full history"),Output.OutputScale,1.f);
+            Sustain(2,25);
+            TestEqual(TEXT("Sustained overload trims history"),Output.OutputScale,Reduced);
+            Sustain(8,25);
+            // Scaling down and back can round by one float ULP.
+            constexpr float ScaleTolerance=1.e-7f;
+            TestEqual(TEXT("History reduction preserves internal pixels"),Output.Fraction*Output.OutputScale,.4f,ScaleTolerance);
+            Sustain(2,5);
+            TestEqual(TEXT("Short headroom cannot toggle history"),Output.OutputScale,Reduced);
+            FERResolutionPolicy Resized=Output;
+            Resized.Update(Dt,5,.4f,1.f,60.f);
+            TestEqual(TEXT("A smaller viewport restores normal history"),Resized.OutputScale,1.f);
+            TestEqual(TEXT("Resize restores the original primary fraction"),Resized.Fraction,.4f,ScaleTolerance);
+            FERResolutionPolicy Switched=Output;
+            Switched.Update(Dt,25,.4f,1.f,90.f);
+            TestEqual(TEXT("Switching from reduced Balanced to Competitive restores full history"),Switched.OutputScale,1.f);
+            TestEqual(TEXT("Switching preserves internal pixels"),Switched.Fraction,.4f,ScaleTolerance);
+            Sustain(18,5);
+            TestEqual(TEXT("Sustained headroom restores full history"),Output.OutputScale,1.f);
+            Output.Reset();
+            TestEqual(TEXT("Reset restores default history"),Output.OutputPendingSeconds,0.f);
+        }
     }
     return true;
 }

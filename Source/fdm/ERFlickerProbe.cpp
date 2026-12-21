@@ -144,12 +144,21 @@ static void CaptureHistory(AERProceduralMap& Map,APlayerController& PC,int32& St
 void ERTickFlickerProbe(AERProceduralMap& Map,APlayerController& PC,int32& Step)
 {
     if(Step<0)return;
-    constexpr int32 Warmup=48,Frames=72;
-    const int32 Pass=Step/(Warmup+Frames),Frame=Step%(Warmup+Frames)-Warmup;
     if(Step==0){FApp::SetFixedDeltaTime(1./60.);FApp::SetUseFixedTimeStep(true);}
     FString Asset;
     if(FParse::Value(FCommandLine::Get(),TEXT("ERGhostMesh="),Asset)){CaptureHistory(Map,PC,Step,Asset);return;}
-    if(Pass>=6){FPlatformMisc::RequestExitWithStatus(false,0);return;}
+    // Let the automatic preset settle in motion before any screenshot readback.
+    // Repeat the divider strafe and capture its middle 36 frames at full display size.
+    const bool Adaptive=FParse::Param(FCommandLine::Get(),TEXT("ERFlickerAdaptive"));
+    constexpr int32 Frames=72;
+    const int32 Warmup=Adaptive ? 7*2*Frames+18 : 48;
+    const int32 Pass=Adaptive ? 3 : Step/(Warmup+Frames);
+    const int32 Frame=Adaptive ? Step-Warmup : Step%(Warmup+Frames)-Warmup;
+    if(Pass>=6 || (Adaptive && Frame>=36)){FPlatformMisc::RequestExitWithStatus(false,0);return;}
+    // The spawn can trigger a lower output size than the divider. Keep the
+    // transition into the divider view separate from screenshot readback.
+    const int32 SpawnFrames=Adaptive && FParse::Param(FCommandLine::Get(),TEXT("ERFlickerWarmStart")) ? 960:0;
+    if(Step<SpawnFrames){++Step;return;}
     const auto& L=Map.GetLayout();
     FVector Eye,Target;
     if(Pass<2)
@@ -173,12 +182,12 @@ void ERTickFlickerProbe(AERProceduralMap& Map,APlayerController& PC,int32& Step)
         Target=FVector(0,0,3500);
         Eye=Target+FVector(380,-950,170);
     }
-    if(Frame==-Warmup)
+    if(Frame==-Warmup+SpawnFrames)
     {
         auto& Settings=ERPerformance::Get();
         Settings.SelectPreset(FParse::Param(FCommandLine::Get(),TEXT("ERFlickerCompetitive")) ?
             ERPerformance::EPreset::Competitive:ERPerformance::EPreset::Balanced);
-        Settings.Automatic=0;
+        if(!Adaptive)Settings.Automatic=0;
         Settings.AA=(Pass==0 || Pass==2) ? 2:0;
         Settings.Apply();
         if(Pass>=4 && !Overlap(Map,Pass==4,Target))
@@ -189,12 +198,14 @@ void ERTickFlickerProbe(AERProceduralMap& Map,APlayerController& PC,int32& Step)
         if(auto* HUD=PC.GetHUD())HUD->bShowHUD=false;
         UE_LOG(LogTemp,Display,TEXT("ER_FLICKER pass=%d AA=%d GI=%d eye=%s target=%s"),Pass,Settings.AA,Settings.GI,*Eye.ToString(),*Target.ToString());
     }
-    const double Offset=FMath::Max(Frame,0)-35.5;
+    const int32 Phase=Step%(2*Frames);
+    const int32 ViewFrame=Adaptive ? FMath::Min(Phase,2*Frames-1-Phase) : FMath::Max(Frame,0);
+    const double Offset=ViewFrame-35.5;
     const bool Strafe=Pass==2 || Pass==3;
     const FQuat View=(Target-Eye).Rotation().Quaternion()*FRotator(0,Strafe ? 0.:Offset*.09,0).Quaternion();
     if(Strafe)Eye+=View.GetAxisY()*(Offset*3.);
     PC.GetViewTarget()->SetActorLocationAndRotation(Eye,View);
     if(Frame>=0)
-        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/Flicker-%d-%03d.png"),Pass,Frame),false,false);
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/Flicker-%d-%03d.png"),Pass,ViewFrame),false,false);
     ++Step;
 }

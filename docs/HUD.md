@@ -67,8 +67,10 @@ gated on the local geometry epoch; it shows roofs and ignores later destruction.
 sit below it, plus fixed-bearing triangles for enemy and home spawn sides.
 Skull Hunt drops use upright team-coloured skulls with dark outlines and eye sockets,
 drawn behind players without a heading line. [Recon](RECON.md) controls visibility.
-Circle tessellation is cached. A summed-area fog mask merges fully explored interior squares
-into larger quads; boundary cells retain clipping and feathering, and unknown cells stay hidden.
+The frame, contacts and terrain use indexed canvas triangles with shared vertices.
+Small markers subsample the cached unit circle according to their pixel radius.
+A summed-area fog mask merges fully explored interior squares into larger quads.
+Boundary cells retain clipping and feathering, and unknown cells stay hidden.
 
 ## Verify
 

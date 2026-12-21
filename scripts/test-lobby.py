@@ -46,7 +46,13 @@ children, handles = [], []
 def launch(role, extra, user=None):
     handle = (out / (role + '.log')).open('w')
     handles.append(handle)
-    process = subprocess.Popen(common + ['/Game/EclipseRecoil/Maps/L_MainMenu', '-UserDir=' + str(out / ('user-' + (user or role)))] + extra, stdout=handle, stderr=subprocess.STDOUT)
+    command = common + ['/Game/EclipseRecoil/Maps/L_MainMenu', '-UserDir=' + str(out / ('user-' + (user or role)))] + extra
+    if role == 'focus':
+        # A shell-launched binary can start on an inactive macOS Space.
+        # Use Launch Services for this foreground test, as for a Finder launch.
+        command = ['/usr/bin/open', '-n', '-W', '--stdout', handle.name,
+                   '-a', str(exe.parents[2]), '--args', *command[1:], '-Seconds=45']
+    process = subprocess.Popen(command, stdout=handle, stderr=subprocess.STDOUT)
     children.append(process)
     return process
 

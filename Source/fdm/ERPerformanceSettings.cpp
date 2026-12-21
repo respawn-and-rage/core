@@ -2,6 +2,7 @@
 #include "EROutdoorBackdrop.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/CommandLine.h"
 
 namespace ERPerformance
 {
@@ -14,8 +15,34 @@ void Set(const TCHAR* Name, float Value)
     if(auto* Variable=IConsoleManager::Get().FindConsoleVariable(Name))
         Variable->Set(Value,ECVF_SetByGameOverride);
 }
+// Remove only our override when switching back. Keep the platform's underlying
+// scalability values, including the exact shadow settings used by Balanced.
+void OverrideBudget(const TCHAR* Name, bool Enabled, float Value)
+{
+    static const FName Tag(TEXT("ERPerformanceBudget"));
+    if(auto* Variable=IConsoleManager::Get().FindConsoleVariable(Name))
+    {
+        if(Enabled) Variable->Set(Value,ECVF_SetByGameOverride,Tag);
+        else Variable->Unset(ECVF_SetByGameOverride,Tag);
+    }
+}
 }
 FSettings& Get() { static FSettings Settings; return Settings; }
+bool UseGpuOptimizations()
+{
+#if UE_BUILD_SHIPPING
+    return true;
+#else
+    static const bool Enabled=!FParse::Param(FCommandLine::Get(),TEXT("ERBaselineGPU"));
+    return Enabled;
+#endif
+}
+float FSettings::ReducedOutputScale(FIntPoint Viewport) const
+{
+    if(!Automatic || AA!=0 || !UseGpuOptimizations() || Viewport.X<3840 || Viewport.Y<2160) return 1.f;
+    if(BalancedBudget()) return 900.f/1080.f;
+    return 1.f;
+}
 void FSettings::Load()
 {
     if(!GConfig->GetInt(Section,TEXT("Defaults"),Defaults,GGameUserSettingsIni))
@@ -25,7 +52,7 @@ void FSettings::Load()
     }
     Defaults=FMath::Clamp(Defaults,0,1);
     GConfig->GetInt(Section,TEXT("Automatic"),Automatic,GGameUserSettingsIni);
-    Automatic=FMath::Clamp(Automatic,0,1);
+    Automatic=FMath::Clamp(Automatic,0,Auto90);
     GConfig->GetInt(Section,TEXT("Scale"),Scale,GGameUserSettingsIni);
     Scale=FMath::Clamp(Scale,1,100);
     // Old presets saved TAAU as AA=2. Move those profiles to stabilized TSR once,
@@ -72,6 +99,8 @@ void FSettings::Save() const
 }
 void FSettings::Apply() const
 {
+    const bool Competitive=UseGpuOptimizations() && CompetitiveBudget();
+    const bool Balanced=UseGpuOptimizations() && BalancedBudget();
     // Keep Balanced's light reach, fog and shadow coverage on every
     // profile. Changing the shadow group itself also changes which lights reach a room.
     Set(TEXT("sg.GlobalIlluminationQuality"),GI);
@@ -80,6 +109,10 @@ void FSettings::Apply() const
     // Keep the full budget for new surfaces and invalidations. Only spread
     // background material recaptures of existing Lumen pages over more frames.
     Set(TEXT("r.LumenScene.SurfaceCache.CardCaptureRefreshFraction"),Effects < 3 ? .03125f : .125f);
+    // Medium GI uses the irradiance field in UE 5.8. Keep its spatial resolution
+    // and full-resolution short-range occlusion, with less work per frame.
+    OverrideBudget(TEXT("r.Lumen.IrradianceFieldGather.NumProbesToTraceBudget"),Balanced && GI!=0,80);
+    OverrideBudget(TEXT("r.Lumen.ScreenProbeGather.ShortRangeAO.HorizonSearch.StepsPerSlice"),Balanced && GI!=0,2);
 #if WITH_EDITOR
     // Standalone -game uses the editor binary, including its fullscreen
     // missing-sky-pixels diagnostic. Keep it available in the actual editor.
@@ -90,11 +123,15 @@ void FSettings::Apply() const
     Set(TEXT("sg.ShadowQuality"),2);
     Set(TEXT("r.ShadowQuality"),5);
     Set(TEXT("r.Shadow.DistanceScale"),1);
+    // Keep all three sky directions and the sun. Sample their soft shadows
+    // with fewer rays only on Competitive's low-shadow, non-Lumen path.
+    OverrideBudget(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"),Competitive && Shadows==1 && !GI,4);
     const int32 DynamicReflections=GI ? Reflections:FMath::Min(Reflections,1);
     Set(TEXT("sg.ReflectionQuality"),DynamicReflections==2 ? 3:1);
     Set(TEXT("sg.PostProcessQuality"),PostProcess);
+    OverrideBudget(TEXT("r.BloomQuality"),Competitive || Balanced,Competitive ? 3:4);
     Set(TEXT("r.AmbientOcclusionLevels"),-1);
-    Set(TEXT("r.AmbientOcclusionMaxQuality"),100);
+    Set(TEXT("r.AmbientOcclusionMaxQuality"),Competitive ? 25 : Balanced ? 55 : 100);
     Set(TEXT("r.AmbientOcclusionMipLevelFactor"),.6f);
     Set(TEXT("r.AmbientOcclusionRadiusScale"),1.5f);
     Set(TEXT("r.Tonemapper.Quality"),5);
@@ -103,7 +140,8 @@ void FSettings::Apply() const
     Set(TEXT("r.AntiAliasingMethod"),AA==0 ? 4:2);
     Set(TEXT("r.TemporalAA.Upsampling"),AA==1 ? 0:1);
     Set(TEXT("r.TSR.History.ScreenPercentage"),100);
-    Set(TEXT("r.TSR.History.UpdateQuality"),2);
+    Set(TEXT("r.TSR.History.UpdateQuality"),Competitive ? 1:2);
+    OverrideBudget(TEXT("r.TSR.Resurrection"),Competitive || Balanced,0);
     Set(TEXT("r.TSR.ShadingRejection.Flickering"),1);
     Set(TEXT("r.TemporalAA.Quality"),2);
     Set(TEXT("r.Shadow.Virtual.OnePassProjection.MaxLightsPerPixel"),16);
@@ -113,6 +151,7 @@ void FSettings::Apply() const
     Set(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"),Shadows<=2 ? 0.f: -1.5f);
     Set(TEXT("r.ReflectionMethod"),DynamicReflections==2 ? 1:DynamicReflections==1 ? 2:0);
     Set(TEXT("r.SSR.Quality"),Reflections ? 1:0);
+    OverrideBudget(TEXT("r.SSR.MaxRoughness"),Balanced && DynamicReflections==1,.65f);
     // Keep ambient specular fill even when dynamic reflections are disabled.
     Set(TEXT("r.ReflectionEnvironment"),1);
     Set(TEXT("r.DefaultFeature.MotionBlur"),MotionBlur);
@@ -129,6 +168,11 @@ void FSettings::Apply() const
     Set(TEXT("r.Streaming.LimitPoolSizeToVRAM"),1);
     Set(TEXT("r.Streaming.MipBias"),3-Textures);
     Set(TEXT("r.MaxAnisotropy"),Textures==0 ? 1:Textures==1 ? 2:Textures==2 ? 4:8);
+#if !UE_BUILD_SHIPPING
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERPerformanceAudit")))
+        UE_LOG(LogTemp,Display,TEXT("ER_GPU_BUDGET baseline=%d competitive=%d balanced=%d gi=%d shadows=%d"),
+            !UseGpuOptimizations(),Competitive,Balanced,GI,Shadows);
+#endif
 }
 void FSettings::SelectPreset(EPreset Preset)
 {
@@ -137,8 +181,7 @@ void FSettings::SelectPreset(EPreset Preset)
     switch(Preset)
     {
     case EPreset::Competitive:
-        // The automatic governor would spend headroom above 60 FPS on resolution.
-        Automatic=0; Reflections=0;
+        Automatic=Auto90; Reflections=0;
         Shadows=1; Effects=PostProcess=0; Textures=1; FrameCap=3;
         break;
     case EPreset::Performance:

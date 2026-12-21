@@ -579,6 +579,59 @@ void AERCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime)
     const auto* Movement = Cast<UERMovement>(GetCharacterMovement());
     Super::FaceRotation(Movement ? Movement->ConstrainProneRotation(FRotator(0,NewControlRotation.Yaw,0)) : NewControlRotation, DeltaTime);
 }
+void AERCharacter::UpdateFirstPersonRig(float DeltaTime, bool bStowed, bool bOptic, bool bGrenade)
+{
+    const auto* Movement = CastChecked<UERMovement>(GetCharacterMovement());
+    const bool bLowerForApproach = bStowed && !Movement->IsTraversing() && Movement->ShouldLowerWeaponForLedge();
+    const bool bHideStowed = bStowed && !bLowerForApproach;
+    LedgeWeaponLowerBlend = FMath::FInterpConstantTo(LedgeWeaponLowerBlend,
+        bLowerForApproach ? 1.f : 0.f, DeltaTime, 8.f);
+    const double LocalNow=GetWorld()->GetTimeSeconds();
+    const bool bHideGrenade=(Weapon && AppliedWeaponData && AppliedWeaponData->Payload==EERPayload::Claymore && Weapon->MagazineAmmo<=0) || (bGrenade && ((Weapon && Weapon->IsGrenadeHandHidden()) ||
+        (IsLocallyControlled() && ((bLocalGrenadeInputHeld && LocalNow<LocalGrenadeCookDeadline) || LocalNow<LocalGrenadeHideUntil))));
+    const float AimBlend=GetIronAimBlend();
+    FirstPersonBody->SetVisibility(!Health->bDead && !bOptic && AimBlend<.01f);
+    if (AppliedWeaponData)
+    {
+        const FVector Base=FirstPersonBodyBaseLocation+AppliedWeaponData->ViewOffset;
+        FirstPersonBody->SetRelativeLocation(Base);
+        FirstPersonBody->SetRelativeRotation(FirstPersonBodyBaseRotation);
+        if (AimBlend>0 && AppliedWeaponData->ScopeMode==1)
+        {
+            // Shift the complete fitted rig; weapon and both palm contacts stay together.
+            FirstPersonBody->SetRelativeRotation((FQuat(FRotator(AppliedWeaponData->IronSightPitch*AimBlend,0,0))*
+                FirstPersonBodyBaseRotation.Quaternion()).Rotator());
+            FirstPersonBody->UpdateComponentToWorld();
+            const FVector Sight=Camera->GetComponentTransform().InverseTransformPosition(GetIronSightLocation());
+            // Keep the authored aiming anchor on the optical centre at its weapon-specific eye distance.
+            FirstPersonBody->SetRelativeLocation(Base+FVector(AppliedWeaponData->IronSightEyeDistance-Sight.X,-Sight.Y,-Sight.Z-AppliedWeaponData->IronSightDrop)*AimBlend);
+        }
+        if (LedgeWeaponLowerBlend > 0.f)
+        {
+            const float Lower = LedgeWeaponLowerBlend;
+            FirstPersonBody->AddRelativeLocation(FVector(0,0,-14.f*Lower));
+            FirstPersonBody->SetRelativeRotation((FQuat(FRotator(-25.f*Lower,0,0))*
+                FirstPersonBody->GetRelativeRotation().Quaternion()).Rotator());
+        }
+    }
+    FirstPersonRifle->SetVisibility(Weapon && !bOptic && !Health->bDead && !(Movement->bHighClimb || bHideStowed) && !bHideGrenade);
+    FirstPersonSight->SetVisibility(!bOptic && !Health->bDead && !(Movement->bHighClimb || bHideStowed) && AppliedWeaponData && AppliedWeaponData->SightMesh);
+    const bool bHideLeft = Movement->bHighClimb || bHideStowed || (AppliedWeaponData && AppliedWeaponData->bOneHanded && !(Weapon && Weapon->bReloading));
+    if (bLeftArmHidden != bHideLeft)
+    {
+        bLeftArmHidden = bHideLeft;
+        if (bLeftArmHidden) FirstPersonBody->HideBoneByName(TEXT("upperarm_l"), EPhysBodyOp::PBO_None);
+        else FirstPersonBody->UnHideBoneByName(TEXT("upperarm_l"));
+    }
+    const bool bHideRight=bHideGrenade || bHideStowed;
+    if(bRightArmHidden!=bHideRight)
+    {
+        bRightArmHidden=bHideRight;
+        if(bHideRight) FirstPersonBody->HideBoneByName(TEXT("upperarm_r"),EPhysBodyOp::PBO_None);
+        else FirstPersonBody->UnHideBoneByName(TEXT("upperarm_r"));
+    }
+}
+
 void AERCharacter::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
@@ -616,10 +669,6 @@ void AERCharacter::Tick(float DeltaTime)
 #endif
     const auto* Movement = Cast<UERMovement>(GetCharacterMovement());
     const bool bStowed = IsWeaponStowed();
-    const bool bLowerForApproach = bStowed && !Movement->IsTraversing() && Movement->ShouldLowerWeaponForLedge();
-    const bool bHideStowed = bStowed && !bLowerForApproach;
-    LedgeWeaponLowerBlend = FMath::FInterpConstantTo(LedgeWeaponLowerBlend,
-        bLowerForApproach ? 1.f : 0.f, DeltaTime, 8.f);
     if (HasAuthority() && (Movement->bHighClimb || bStowed) && Weapon)
     {
         if(Weapon->bCookingGrenade) Weapon->Cancel();
@@ -628,49 +677,23 @@ void AERCharacter::Tick(float DeltaTime)
     const bool bGrenade=AppliedWeaponData && AERWeapon::IsHandGrenade(AppliedWeaponData->Payload);
     const bool bReadyToThrow=bGrenade && Weapon && Weapon->bCookingGrenade && !Health->bDead;
     GrenadeThrowPoseBlend=FMath::FInterpTo(GrenadeThrowPoseBlend,bReadyToThrow?1.f:0.f,DeltaTime,14.f);
-    const double LocalNow=GetWorld()->GetTimeSeconds();
-    const bool bHideGrenade=(Weapon && AppliedWeaponData && AppliedWeaponData->Payload==EERPayload::Claymore && Weapon->MagazineAmmo<=0) || (bGrenade && ((Weapon && Weapon->IsGrenadeHandHidden()) ||
-        (IsLocallyControlled() && ((bLocalGrenadeInputHeld && LocalNow<LocalGrenadeCookDeadline) || LocalNow<LocalGrenadeHideUntil))));
     if(Weapon)Weapon->UpdateScopeMotion();
     const bool bOptic = !bStowed && Weapon && Weapon->HasOpticalScope() && Weapon->ScopeLevel;
     const bool bIronSights = Weapon && Weapon->ScopeLevel && Weapon->Data && Weapon->Data->ScopeMode == 1;
     const bool bRaise=bIronSights && !Health->bDead && !(Movement->bHighClimb || bStowed);
     IronAimBlend=FMath::FInterpConstantTo(IronAimBlend,bRaise?1.f:0.f,FMath::Min(DeltaTime,.05f),5.f);
-    const float AimBlend=GetIronAimBlend();
-    FirstPersonBody->SetVisibility(!Health->bDead && !bOptic && AimBlend<.01f);
-    if (AppliedWeaponData)
-    {
-        const FVector Base=FirstPersonBodyBaseLocation+AppliedWeaponData->ViewOffset;
-        FirstPersonBody->SetRelativeLocation(Base);
-        FirstPersonBody->SetRelativeRotation(FirstPersonBodyBaseRotation);
-        if (AimBlend>0 && AppliedWeaponData->ScopeMode==1)
-        {
-            // Shift the complete fitted rig; weapon and both palm contacts stay together.
-            FirstPersonBody->SetRelativeRotation((FQuat(FRotator(AppliedWeaponData->IronSightPitch*AimBlend,0,0))*
-                FirstPersonBodyBaseRotation.Quaternion()).Rotator());
-            FirstPersonBody->UpdateComponentToWorld();
-            const FVector Sight=Camera->GetComponentTransform().InverseTransformPosition(GetIronSightLocation());
-            // Keep the authored aiming anchor on the optical centre at its weapon-specific eye distance.
-            FirstPersonBody->SetRelativeLocation(Base+FVector(AppliedWeaponData->IronSightEyeDistance-Sight.X,-Sight.Y,-Sight.Z-AppliedWeaponData->IronSightDrop)*AimBlend);
-        }
-        if (LedgeWeaponLowerBlend > 0.f)
-        {
-            const float Lower = LedgeWeaponLowerBlend;
-            FirstPersonBody->AddRelativeLocation(FVector(0,0,-14.f*Lower));
-            FirstPersonBody->SetRelativeRotation((FQuat(FRotator(-25.f*Lower,0,0))*
-                FirstPersonBody->GetRelativeRotation().Quaternion()).Rotator());
-        }
-    }
-    FirstPersonRifle->SetVisibility(Weapon && !bOptic && !Health->bDead && !(Movement->bHighClimb || bHideStowed) && !bHideGrenade);
+    // Authority uses the raised launcher socket even for remote shooters.
+    // Simulated proxies only need the world rig and shared pose state.
+    const bool bUpdateViewRig = HasAuthority() || IsLocallyControlled();
+    if (bUpdateViewRig) UpdateFirstPersonRig(DeltaTime, bStowed, bOptic, bGrenade);
     WorldRifle->SetVisibility(Weapon && !bStowed && !Health->bDead && (bReadyToThrow || !(Weapon && Weapon->IsGrenadeHandHidden())));
-    FirstPersonSight->SetVisibility(!bOptic && !Health->bDead && !(Movement->bHighClimb || bHideStowed) && AppliedWeaponData && AppliedWeaponData->SightMesh);
     HeldWeaponClearance->SetCollisionEnabled(WorldRifle->GetVisibleFlag() && AppliedWeaponData && AppliedWeaponData->Mesh
         ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
     WorldSight->SetVisibility(!Health->bDead && !bStowed && AppliedWeaponData && AppliedWeaponData->SightMesh);
     UpdateWeaponLight(bStowed || Movement->bHighClimb);
     const double FlashRemaining = MuzzleFlashUntil - GetWorld()->GetTimeSeconds();
     const bool bFlash = FlashRemaining > 0 && !Health->bDead && bNetworkReady && !(Movement->bHighClimb || bStowed);
-    const bool bViewFlash = bFlash && !bOptic;
+    const bool bViewFlash = bUpdateViewRig && bFlash && !bOptic;
     if (FirstPersonMuzzleFlash->GetVisibleFlag() != bViewFlash)
         FirstPersonMuzzleFlash->SetVisibility(bViewFlash, true);
     if (WorldMuzzleFlash->GetVisibleFlag() != bFlash)
@@ -686,20 +709,6 @@ void AERCharacter::Tick(float DeltaTime)
     {
         CameraKick *= ERViewMotion::Retention(Weapon && Weapon->GetScopeRecoilMultiplier()<1.f ? 44.f : 22.f, DeltaTime);
         if (Health->bDead || Movement->bHighClimb || bStowed || CameraKick < .0001f) CameraKick = 0.f;
-    }
-    const bool bHideLeft = Movement->bHighClimb || bHideStowed || (AppliedWeaponData && AppliedWeaponData->bOneHanded && !(Weapon && Weapon->bReloading));
-    if (bLeftArmHidden != bHideLeft)
-    {
-        bLeftArmHidden = bHideLeft;
-        if (bLeftArmHidden) FirstPersonBody->HideBoneByName(TEXT("upperarm_l"), EPhysBodyOp::PBO_None);
-        else FirstPersonBody->UnHideBoneByName(TEXT("upperarm_l"));
-    }
-    const bool bHideRight=bHideGrenade || bHideStowed;
-    if(bRightArmHidden!=bHideRight)
-    {
-        bRightArmHidden=bHideRight;
-        if(bHideRight) FirstPersonBody->HideBoneByName(TEXT("upperarm_r"),EPhysBodyOp::PBO_None);
-        else FirstPersonBody->UnHideBoneByName(TEXT("upperarm_r"));
     }
     // Presentation only: preserve the physical capsule and server eye/muzzle.
     if (IsLocallyControlled())
@@ -2017,6 +2026,7 @@ void AERCharacter::PlayShotPresentation(UERWeaponData* FiredData)
     const FVector FlashScale = bBulletFlash ? FVector(.035, .092 * Length, .030) : FVector(.012, .025, .012);
     for (auto* Flash : {FirstPersonMuzzleFlash.Get(), WorldMuzzleFlash.Get()})
     {
+        if (Flash == FirstPersonMuzzleFlash && !HasAuthority() && !bFirstPerson) continue;
         Flash->SetWorldRotation(Flash->GetAttachParent()->GetComponentQuat() *
             (Data && Data->Mesh ? FRotator(0,-90,0).Quaternion() : FQuat::Identity));
         const bool bViewFlash = Flash == FirstPersonMuzzleFlash;

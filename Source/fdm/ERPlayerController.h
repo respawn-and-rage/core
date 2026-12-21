@@ -87,7 +87,16 @@ public:
     void SaveSkins();
     void SaveLoadout();
     bool bInitialWindowSizeApplied = false;
+#if PLATFORM_MAC && WITH_EDITOR
+    bool HedgehogWSIAtStartup() const { return bHedgehogWSIAtStartup; }
+    bool HedgehogWSINextLaunch() const { return bHedgehogWSINextLaunch; }
+    void SetHedgehogWSINextLaunch(bool bEnabled);
+#endif
 private:
+#if PLATFORM_MAC && WITH_EDITOR
+    bool bHedgehogWSIAtStartup = false;
+    bool bHedgehogWSINextLaunch = false;
+#endif
     bool bQuitRequested = false;
     class FSocket* DiscoverySocket = nullptr;
     FTSTicker::FDelegateHandle DiscoveryTicker;

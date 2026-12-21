@@ -98,9 +98,24 @@
 void ERSetMacGameIcon(const FString& IconPath);
 #endif
 
+#if PLATFORM_MAC && WITH_EDITOR
+void UERGameInstance::SetHedgehogWSINextLaunch(bool bEnabled)
+{
+    bHedgehogWSINextLaunch = bEnabled;
+    GConfig->SetBool(TEXT("EclipseRecoil.Performance"), TEXT("HedgehogWSI"), bEnabled, GGameUserSettingsIni);
+    GConfig->Flush(false, GGameUserSettingsIni);
+}
+#endif
+
 void UERGameInstance::Init()
 {
     Super::Init();
+#if PLATFORM_MAC && WITH_EDITOR
+    // The presenter can be recreated on map travel. Keep its launch preference
+    // separate from the editable value, even before the first match starts.
+    GConfig->GetBool(TEXT("EclipseRecoil.Performance"), TEXT("HedgehogWSI"), bHedgehogWSINextLaunch, GGameUserSettingsIni);
+    bHedgehogWSIAtStartup = bHedgehogWSINextLaunch;
+#endif
     // Apply the game's rendering profile in every executable. Previously these
     // groups only lived in play.command, leaving packaged games at Epic quality.
     auto Quality = Scalability::GetQualityLevels();
@@ -1172,14 +1187,18 @@ void AERPlayerController::UpdateRenderResolution()
     const UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
     if (!Viewport || !Viewport->Viewport) return;
     const FIntPoint Size = Viewport->Viewport->GetSizeXY();
-    if (Size.X <= 0 || Size.Y <= 0 || Size == LastRenderViewport) return;
-    LastRenderViewport = Size;
+    if (Size.X <= 0 || Size.Y <= 0) return;
     // Cap the scene AND temporal history, then spatially upscale to the window.
     // UI keeps the actual viewport resolution. Primary dynamic scaling can reduce
-    // this scene output further when the GPU exceeds the 60 FPS budget.
-    SceneOutputFraction = ERPerformance::Get().Automatic
-        ? FMath::Min(1.f, FMath::Min(1920.f / Size.X, 1080.f / Size.Y))
-        : ERPerformance::Get().Scale / (100.f * ERPerformance::Get().ManualPrimary());
+    // this scene output further when the GPU exceeds the selected frame budget.
+    const auto& Settings = ERPerformance::Get();
+    const float OutputScale = ERSceneOutputScale(Size);
+    const float NextFraction = Settings.Automatic
+        ? OutputScale * FMath::Min(1.f, FMath::Min(1920.f / Size.X, 1080.f / Size.Y))
+        : Settings.Scale / (100.f * Settings.ManualPrimary());
+    if (Size == LastRenderViewport && NextFraction == SceneOutputFraction) return;
+    LastRenderViewport = Size;
+    SceneOutputFraction = NextFraction;
     if (IConsoleVariable* Secondary = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SecondaryScreenPercentage.GameViewport")))
         Secondary->Set(SceneOutputFraction * 100.f, ECVF_SetByGameSetting);
     UE_LOG(LogTemp, Display, TEXT("ER_RENDER_OUTPUT viewport=%dx%d scene_max=%dx%d secondary=%.1f%%"),
@@ -1294,12 +1313,32 @@ void AERPlayerController::UpdateWindowInput()
         if(bInputWindowActive && !Active)if(auto* C=Cast<AERCharacter>(GetPawn()))C->SetFireInputHeld(false);
         InputWindow = Window; InputViewportSize = Size; InputWindowPosition = Position;
         InputWindowMode = Mode; bInputWindowActive = Active;
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+        if (FParse::Param(FCommandLine::Get(), TEXT("ERWindowInputProbe")) || bPerformanceAudit)
+        {
+            UE_LOG(LogTemp, Display, TEXT("ER_SLATE active=%d foreground=%d mode=%d"),
+                FSlateApplication::Get().IsActive(), Window->GetNativeWindow()->IsForegroundWindow(), Mode);
+            ERLabPresentation::AuditWindow(GetWorld());
+        }
+#endif
         InputWindowStableAt = Now;
         bPendingWindowInput = true;
     }
     // macOS applies fullscreen/activation asynchronously. Repair only after the
     // foreground game window settles; never activate it over another application.
     if (!Active || Size.X <= 0 || Size.Y <= 0 || Now - InputWindowStableAt < .25) return;
+#if PLATFORM_MAC
+    // The presenter benchmark switches modes before collecting its first frame
+    // and also needs a borderless control. Normal fullscreen has no extra toggle.
+    if (bPendingWindowInput && Mode == EWindowMode::WindowedFullscreen &&
+        !FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen")))
+    {
+        FString BenchmarkDisplay;
+        if (!FParse::Value(FCommandLine::Get(), TEXT("ERPresentBench="), BenchmarkDisplay) &&
+            ERLabPresentation::EnterExclusive(GetWorld()))
+            return; // settle the new mode before restoring input
+    }
+#endif
     const bool MissingGameCapture = !bMenuOpen && !ViewportClient->Viewport->HasMouseCapture();
     if (!bPendingWindowInput && !MissingGameCapture) return;
     ApplyWindowInputMode();

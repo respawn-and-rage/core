@@ -440,6 +440,8 @@ public:
     void ResolveMapCandidate();
     uint32 GetTemplateGeometryDigest() const;
     const FERProceduralLayout& GetLayout() const { return Layout; }
+    // Also advances offline, where the replication epoch stays zero.
+    uint32 GetLayoutRevision() const { return LayoutRevision; }
     bool IsClimbableRock(const UPrimitiveComponent* Surface,const FVector& WorldPoint) const;
     float WaterDepthAt(const FVector& WorldFeet) const;
     bool PlayWaterImpactAt(const FVector& WorldPosition) const;
@@ -460,6 +462,7 @@ protected:
     virtual SIZE_T GetLayoutBytes() const override;
 private:
     FERProceduralLayout Layout;
+    uint32 LayoutRevision = 0;
     // Opt-in diagnostics: the layout stage needs Panels, which the map then drops.
     TSharedPtr<struct FERPlayabilityReport> PlayabilityDraft;
     TOptional<FIntPoint> SelectedFor; // Seed and team size: the early start preparation shares one selection.

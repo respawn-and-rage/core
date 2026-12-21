@@ -26,6 +26,7 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Widgets/SWindow.h"
 #include "Widgets/Input/SEditableTextBox.h"
 
 AERLobbyProbe::AERLobbyProbe() { bReplicates = true; bAlwaysRelevant = true; PrimaryActorTick.bCanEverTick = true; }
@@ -106,6 +107,9 @@ void AERLobbyProbe::Tick(float DeltaTime)
         if (Phase == 0)
         {
             Check(PC->bInputWindowActive && !PC->bPendingWindowInput, TEXT("startup_foreground_input_settled"));
+#if PLATFORM_MAC
+            Check(Viewport->GetWindow()->GetWindowMode() == EWindowMode::Fullscreen, TEXT("mac_fullscreen_exclusive"));
+#endif
             Check(PC->bMenuOpen && PC->bShowMouseCursor && !Viewport->Viewport->HasMouseCapture(), TEXT("startup_menu_releases_mouse"));
             PC->ERMenu(5);
             Phase = 1; Deadline = Now + 1;
@@ -136,10 +140,21 @@ void AERLobbyProbe::Tick(float DeltaTime)
             PC->ApplyDisplaySize(60);
             Phase = 5; Deadline = Now + 2;
         }
-        else
+        else if (Phase == 5)
         {
             Check(PC->bInputWindowActive && !PC->bPendingWindowInput && PC->bShowMouseCursor &&
                 !Viewport->Viewport->HasMouseCapture(), TEXT("resized_menu_releases_mouse"));
+            Check(Viewport->GetWindow()->GetWindowMode() == EWindowMode::Windowed, TEXT("windowed_mode_restored"));
+            PC->ApplyDisplaySize(100);
+            Phase = 6; Deadline = Now + 3;
+        }
+        else
+        {
+#if PLATFORM_MAC
+            Check(Viewport->GetWindow()->GetWindowMode() == EWindowMode::Fullscreen, TEXT("mac_fullscreen_reentered"));
+#endif
+            Check(PC->bInputWindowActive && !PC->bPendingWindowInput && PC->bShowMouseCursor &&
+                !Viewport->Viewport->HasMouseCapture(), TEXT("fullscreen_menu_recovers_input"));
             UE_LOG(LogTemp, Display, TEXT("ER_WINDOW_INPUT_COMPLETE result=%s"), Failed ? TEXT("FAIL") : TEXT("PASS"));
             FPlatformMisc::RequestExitWithStatus(false, Failed ? 1 : 0);
         }
@@ -180,6 +195,11 @@ void AERLobbyProbe::Tick(float DeltaTime)
         if (Write)
         {
             Check(Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen, TEXT("first_launch_fullscreen"));
+#if PLATFORM_MAC && WITH_EDITOR
+            Check(!GI->HedgehogWSIAtStartup() && !GI->HedgehogWSINextLaunch(), TEXT("hedgehog_defaults_off"));
+            GI->SetHedgehogWSINextLaunch(true);
+            Check(!GI->HedgehogWSIAtStartup() && GI->HedgehogWSINextLaunch(), TEXT("hedgehog_enable_deferred"));
+#endif
             PC->ApplyDisplaySize(60);
             GI->SetSoundVolume(.67f); GI->SetMusicVolume(.27f); GI->SaveMusicVolume();
             GI->SetMouseSensitivity(.36f); GI->SaveMouseSensitivity();
@@ -190,6 +210,11 @@ void AERLobbyProbe::Tick(float DeltaTime)
         {
             Check(GI->MaxPlayers == 23, TEXT("server_capacity_survives_restart"));
             Check(Settings->GetFullscreenMode() == EWindowMode::Windowed, TEXT("saved_window_mode_restored"));
+#if PLATFORM_MAC && WITH_EDITOR
+            Check(GI->HedgehogWSIAtStartup() && GI->HedgehogWSINextLaunch(), TEXT("hedgehog_enabled_after_restart"));
+            GI->SetHedgehogWSINextLaunch(false);
+            Check(GI->HedgehogWSIAtStartup() && !GI->HedgehogWSINextLaunch(), TEXT("hedgehog_disable_deferred"));
+#endif
             const auto Display = PC->GetDisplayResolution();
             Check(Settings->GetScreenResolution() == FIntPoint(FMath::RoundToInt(Display.X * .6f), FMath::RoundToInt(Display.Y * .6f)), TEXT("saved_resolution_restored"));
             Check(FMath::IsNearlyEqual(GI->GetSoundVolume(), .67f) && FMath::IsNearlyEqual(GI->GetMusicVolume(), .27f), TEXT("sound_settings_survive_restart"));

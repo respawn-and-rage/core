@@ -1,13 +1,15 @@
 # Performance settings
 
-**Code:** `ERPerformanceSettings`, `ERResolutionPolicy`.
+**Code:** `ERPerformanceSettings`, `ERResolutionPolicy`, `Mac/ERLabPresentation.mm`,
+`Source/HedgehogWSI/ERHedgehogPresenter.mm`.
 
-Setup → Performance, local and immediate, saved under `EclipseRecoil.Performance`. Native startup
+Setup → Performance saves local preferences under `EclipseRecoil.Performance`.
+Graphics changes apply immediately. The experimental Mac presenter requires a restart. Native startup
 applies the base profile for local and packaged runs; do not restore launcher overrides.
 
 | Preset | Resolution | Dynamic reflections | Shadow resolution | Effects | Post | Textures | Cap |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Competitive | manual 67% | off | low | minimum | low | medium | 144 |
+| Competitive | auto 90 FPS | off | low | minimum | low | medium | 144 |
 | Performance | auto | off | low | low | medium | medium | 90 |
 | **Balanced** (default) | auto | SSR | medium | medium | high | high | 90 |
 | Quality | auto | Lumen | high | high | ultra | ultra | 90 |
@@ -28,29 +30,120 @@ the existing shadowless key gets a weak upward fill on walls and ceilings instea
 Daytime shadows cost GPU time. This approximation cannot reproduce all the indirect
 bounce, local contrast or colour bleeding of Lumen.
 
-Profiles share light reach, fog settings, ambient occlusion controls and tone mapping.
-Maps retain their own exposure. Low and Medium share the same sun shadow resolution
-to limit striping on roofs. Legacy Shadows Off loads as Low. Material quality stays High
-to preserve authored character layers.
+Profiles share light reach, fog settings and tone mapping. Maps retain their own exposure.
+Low and Medium share the same sun shadow resolution to limit striping on roofs.
+Competitive with Low shadows and GI off uses four directional soft-shadow rays for
+the sun and sky fills. Balanced keeps its original shadow sampling, resolution and
+coverage. Legacy Shadows Off loads as Low. Material quality stays High to preserve
+authored character layers.
 
-Presets use TSR with flicker rejection and a 100% output-resolution history. Fresh profiles,
+GPU budgets follow the combination of decorative effects and post processing, including
+custom profiles with the same pair of levels. Balanced and Competitive reduce bloom and
+cap screen-space ambient occlusion quality. Balanced also reduces Lumen irradiance
+probe updates and short-range occlusion steps, and limits SSR to smoother surfaces.
+Indirect light may take longer to settle after a change. Switching away removes
+the matching overrides.
+
+Presets use TSR with flicker rejection and a 100% output-resolution history. Balanced
+and Competitive skip resurrection of older frames. Competitive also uses a cheaper
+history update. Check fine detail and disocclusion in motion. Fresh profiles,
 Set default and legacy Defaults=1 select Balanced. Legacy TAAU profiles move to TSR.
 Spatial TAA and newly selected TAAU remain available. At low internal resolutions even TSR
 can lose thin details during movement.
 
-Automatic resolution uses `ERResolutionPolicy` with a 60 FPS target and a 56–66 FPS
-band. It averages newly completed GPU frames, waits for 3s of sustained load or
+Automatic resolution uses `ERResolutionPolicy`. Competitive targets 90 FPS with
+an 84–99 FPS band. Other presets target 60 FPS with a 56–66 FPS band. The
+frame rate limit is independent of the GPU budget. Selecting a preset updates
+the target. Saved manual settings remain manual until changed.
+The policy averages newly completed GPU frames, waits for 3s of sustained load or
 headroom and keeps at least 130 ms between changes. Larger overloads reduce the
 scale faster. The filter responds faster during adjustments and leaves 0.5 ms
 for presentation. The 4s hold starts only after an adjustment settles.
 The automatic scene output is capped at 1080p and UI stays at viewport resolution.
-`-ERPerformanceAudit` logs it. Lower effect levels bound local debris, decals and block effects and
-disable cloth at minimum. Competitive stays manual because the governor would spend headroom on
-resolution. No FPS figures are guarantees.
+Competitive keeps the full capped TSR output even at minimum primary resolution.
+At 3840×2160 or larger, automatic Balanced TSR can reduce the reconstruction size after at
+least three seconds of overload at minimum primary resolution and any active hold.
+At 16:9 this gives 1600×900 for Balanced. The primary
+percentage rises proportionally to preserve the internal pixel floor. Recovery
+requires three seconds of headroom with primary scale at least 80% of its maximum.
+Manual scales and other upscalers bypass this step. The final display pass stays native.
+`-ERPerformanceAudit` logs the GPU budget, output size and primary fraction.
+Lower effect levels bound local debris, decals and block effects and
+disable cloth at minimum. No FPS figures are guarantees.
+
+On macOS, Fullscreen starts at desktop size and enters exclusive mode once the
+game window is stable and in the foreground. This preserves the Retina mode
+without requesting an exclusive resolution at launch. Windowed sizes remain
+available. The saved fullscreen preference stays `WindowedFullscreen` so that
+Unreal can initialize the correct drawable on restart.
+
+## Experimental Mac presenter
+
+On Apple Silicon, run `bash scripts/build-hedgehog-mac.sh` and
+`scripts/build-editor.command`. The first script verifies a pinned
+[HedgehogWSI](https://github.com/masterhej/HedgehogWSI) archive and builds the
+optional arm64 library and its MIT notice in `Binaries/Mac`. In the standalone
+Mac Development editor runtime, choose **Setup → Performance → Enable HedgehogWSI**
+and restart the game. It defaults to off. Enabling or disabling saves the choice
+immediately for the next launch. Changing maps or graphics presets keeps the
+current session's choice. The command-line flag `-ERHedgehogWSI` forces the
+experiment on for one launch without changing the saved preference.
+The presenter starts when the local player enters gameplay. The log reports
+`ER_HEDGEHOG active=1` on success.
+
+The asynchronous presenter samples a private texture after the Unreal graphics
+queue has completed rendering it. Metal presentation receipts feed the same
+visible-frame history used for aiming. A missing library or unsupported format
+keeps native presentation. Resize or slot timeout returns the current session to
+native presentation. Leave `rhi.Metal.NonBlockingPresent` at zero.
 
 ## Verify
 
 Native: `EclipseRecoil.Menu.PerformancePreferences`, `EclipseRecoil.Player.ResolutionHysteresis`.
+
+For a GPU comparison in Development, alternate launches with and without
+`-ERBaselineGPU` under `-ERPerformanceAudit`. The flag bypasses the GPU budget changes
+and adaptive output reduction for one launch. Both runs include the same CPU optimizations.
+Keep presenter, camera, lighting, seed and display mode fixed. Compare GPU time at
+fixed scale first, then automatic mode after settling. Check `ER_GPU_BUDGET`,
+`ER_RENDER_OUTPUT` and `ER_RENDER_POLICY` alongside frame times and presentation timestamps.
+Include a switch from Competitive back to Balanced when checking soft shadows.
+Pair the timing runs with the separate [TSR flicker check](#tsr-flicker-check)
+for both presets.
+
+Run `python3 scripts/benchmark-hedgehog-mac.py` with both displays connected, or
+select one with `--display internal` or `--display external`. The default is a
+floating 1280×720 window. When the external display is primary, use
+`--display external --fullscreen` for the borderless benchmark control
+(`WindowedFullscreen`). Match its drawable size in a window with
+`--display external --size 5120x2880` on a 5K monitor. Add `--secondary-percent 25`
+to target 1280×720 scene output on that monitor while keeping the UI at 5K.
+`ER_REFRESH` reports Metal display synchronization on the Unreal layer
+(`ue_sync`) and on the layer that presents frames (`output_sync`).
+
+For exclusive fullscreen on the same primary monitor, use
+`--display external --exclusive 5120x2880`. Supply the current desktop size in
+pixels. Unreal's direct fullscreen resolution list can omit Retina modes.
+The benchmark starts borderless, switches the Slate window to `Fullscreen`
+and keeps the original CoreGraphics mode while Unreal owns the display.
+The analyzer checks the window mode, shielding level, drawable dimensions,
+desktop mode ID, refresh rate stability and Metal synchronization.
+
+The benchmark alternates native and Hedgehog presentation in ABBA order with a
+fixed Central Building view, Competitive effects, manual 67% scale and unlimited FPS. Each run samples
+16 seconds after 6 seconds of warm-up by default. Add `--seconds 60 --single-pair`
+for a longer stability check. Use the same options with `--analyze <log directory>`.
+Logs and CSVs go under `Saved/Testing/Hedgehog`.
+Only positive Metal presentation timestamps count toward presented FPS. With
+display sync off, multiple presentations can occur within one refresh cycle.
+Render-to-present time starts at the render thread marker. Acquisition returns
+a drawable for Metal and a private texture slot for Hedgehog. Compare total
+time across presenters. Physical mouse and display response require separate measurement.
+
+Use `python3 scripts/test-aim-tracking.py --hedgehog` to check scoped clicks
+against the frame history from the asynchronous presenter.
+Run `python3 scripts/test-lobby.py --focus` to check Mac fullscreen transitions
+and mouse capture, then `python3 scripts/test-lobby.py --settings` for persistence.
 
 For a visual comparison, hold map seed, sky and camera fixed in Central Building. Switch
 through all presets, allow temporal history to settle and compare a shaded room and the
@@ -71,16 +164,48 @@ Views 8 and 9 look along the two raised passages, 10 looks out and 11 looks back
 from the court. Compare the same crop in each view against preset 2 (Balanced).
 Check both openings and shaded surfaces, as a whole-frame average can hide differences.
 
-For motion, launch the same Central Building layout with `-ERIndustrialMapProbe
--ERFlickerGallery -EROutdoorLightingSeed=42 -RenderOffscreen -windowed -ResX=1280 -ResY=720`.
-Use `-ERFlickerCompetitive` for Competitive instead of Balanced. The standalone probe
+### TSR flicker check
+
+Use the same Development build and Central Building layout
+`/Game/EclipseRecoil/Maps/L_CentralBuilding?MapSeed=8318?MapCrossing=3` for all four runs.
+Start each with `-ERIndustrialMapProbe -ERFlickerGallery -ERPerformanceAudit -EROutdoorLightingSeed=42 -RenderOffscreen -windowed -ResX=1280 -ResY=720`
+and the additional flags below. Leave TSR flicker rejection enabled throughout.
+
+| Preset | Baseline GPU settings | Optimized GPU settings |
+| --- | --- | --- |
+| Balanced | `-ERBaselineGPU` | No extra flags |
+| Competitive | `-ERFlickerCompetitive -ERBaselineGPU` | `-ERFlickerCompetitive` |
+
+The standalone probe
 uses a fixed 60 Hz simulation and 67% scale, warms each view for 48 frames, then writes
-72 consecutive `Saved/Testing/Flicker-<pass>-<frame>.png` images. Move them before
-another run. Passes 0/1 pan across the distant perimeter and 2/3 strafe 3 cm per
+72 consecutive `Saved/Testing/Flicker-<pass>-<frame>.png` images per pass. Archive
+all 432 images and the log separately by preset and GPU settings before each new run.
+Check the `ER_GPU_BUDGET` and `ER_FLICKER` entries for the intended settings and matching views.
+Passes 0/1 pan across the distant perimeter and 2/3 strafe 3 cm per
 frame at 22 m from the divider (TAAU then TSR). Passes 4/5 pan across a controlled
 concrete/brick overlap using TSR, first coplanar and then with the fixed-box render
-margins. Compare aligned crops to separate camera motion from changes in shading.
+margins. Within each preset, compare the same frames and motion-aligned crops across
+the two runs. Report changes in shimmer, lost detail and trails on TSR passes 1, 3
+and 5 separately. Use the TAAU passes and coplanar overlap as controls.
 Screenshot readback makes wall-clock FPS unsuitable for performance comparisons.
+The fixed-scale gallery does not exercise adaptive output. Check motion separately
+in automatic mode on 4K/5K displays during reduction and recovery, recording
+`ER_RENDER_OUTPUT` transitions when they occur.
+
+For a repeatable automatic-mode strafe, add `-ERFlickerAdaptive` to the gallery
+and replace the offscreen and window size flags with the target display settings.
+For Mac exclusive fullscreen on the primary external display, use
+`-Res=1280x720wf -ERLabTiming -ERPresentBench=external -ERBenchExclusive`.
+Start with the same automatic preset as the probe and check `ER_BENCH` and
+`ER_EXCLUSIVE`. The probe repeats the divider strafe for 1,026 simulation frames
+before saving pass 3 frames 018–053 at display resolution. Check the logged
+primary fraction and output size during capture. On the Mac 5K display the
+readback itself can trigger an adjustment near frame 050. Compare frames
+018–045 only if both scales stay stable, and inspect transitions separately.
+Add `-ERFlickerWarmStart` to spend the first 960 of the 1,026 warmup frames
+at the benchmark spawn before moving to the divider. This can exercise the
+Balanced fallback before readback. On Competitive, verify that the capped
+output stays unchanged. Neither sequence guarantees recovery on Balanced.
 
 Add `-ERGhostMesh=<skeletal mesh object path>` to replace the gallery with a
 horizontal sweep against a dark wall. Use `-ERBrightWall` for concrete. The camera

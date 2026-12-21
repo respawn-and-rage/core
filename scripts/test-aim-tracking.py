@@ -18,7 +18,10 @@ mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--clicks", action="store_true", help="Replay scoped clicks on moving targets")
 mode.add_argument("--linear", action="store_true", help="Verify linear and fine mouse input using a temporary profile")
 parser.add_argument("--presentation", action="store_true", help="Test clicks on frames actually presented by Metal in a visible Mac window")
+parser.add_argument("--hedgehog", action="store_true", help="Run the presentation test with the optional HedgehogWSI presenter")
 args = parser.parse_args()
+if args.hedgehog:
+    args.presentation = True
 if args.presentation:
     if args.render or args.linear:
         parser.error("--presentation needs a visible window without screenshot capture")
@@ -31,6 +34,8 @@ logs.mkdir(parents=True, exist_ok=True)
 suffix = "-linear" if args.linear else "-clicks" if args.clicks else ""
 if args.presentation:
     suffix += "-presented"
+if args.hedgehog:
+    suffix += "-hedgehog"
 if args.clicks and args.render:
     suffix += "-metal"
 log = logs / f"aim-tracking-{args.fps}{suffix}.log"
@@ -48,6 +53,8 @@ if args.clicks:
         command.remove("-nullrhi")
         command.remove("-unattended")
         command.extend(["-windowed", "-WinX=160", "-WinY=150", "-ResX=1280", "-ResY=720", "-ERLabTiming"])
+        if args.hedgehog:
+            command.append("-ERHedgehogWSI")
     elif args.render:
         command.append("-RenderOffscreen")
 with tempfile.TemporaryDirectory() as temp, log.open("w") as output:
@@ -79,6 +86,8 @@ text = log.read_text(errors="replace")
 print("\n".join(line for line in text.splitlines() if "ER_TRACKING_" in line))
 print("Log:", log)
 if args.presentation:
+    if args.hedgehog and ("ER_HEDGEHOG active=1" not in text or "ER_HEDGEHOG native fallback" in text):
+        raise SystemExit("HedgehogWSI did not stay active during the test.")
     frames = [(int(i), float(a), float(b), float(c)) for i, a, b, c in re.findall(
         r"ER_PRESENT id=(\d+) start=([\d.]+) .*?acq=([\d.]+) shown=([\d.]+)", text)]
     warmup = min((a for _, a, _, _ in frames if a > 0), default=0) + 2

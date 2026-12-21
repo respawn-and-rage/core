@@ -135,19 +135,21 @@ void AERBotController::Tick(float DeltaTime)
         }
     }
     if (Weapon->MagazineAmmo == 0 || (!Target.IsValid() && Weapon->MagazineAmmo < 10)) BotCharacter->ServerReload();
-    if (Now >= NextPerceptionAt)
+    const bool bScan = Now >= NextPerceptionAt;
+    if (bScan)
     {
         AERCharacter* Nearest = nullptr; float Distance = TNumericLimits<float>::Max();
+        const FVector Origin = BotCharacter->GetActorLocation();
         for (TActorIterator<AERCharacter> It(GetWorld()); It; ++It)
-            if (HasSight(*It))
-            {
-                const float Candidate = FVector::DistSquared(BotCharacter->GetActorLocation(), It->GetActorLocation());
-                if (Candidate < Distance) { Nearest = *It; Distance = Candidate; }
-            }
+        {
+            const float Candidate = FVector::DistSquared(Origin, It->GetActorLocation());
+            if (Candidate < Distance && HasSight(*It)) { Nearest = *It; Distance = Candidate; }
+        }
         if (Nearest != Target.Get()) { Weapon->StopFire(); BurstEndsAt = 0; NextBurstAt = Now+.5; }
         Target = Nearest; NextPerceptionAt = Now+.2;
     }
-    if (!Target.IsValid() || !HasSight(Target.Get()))
+    // The scan already traced the winner this tick. Recheck on every intervening tick.
+    if (!Target.IsValid() || (!bScan && !HasSight(Target.Get())))
     {
         Weapon->StopFire(); BurstEndsAt = 0; Patrol(BotCharacter, DeltaTime); return;
     }

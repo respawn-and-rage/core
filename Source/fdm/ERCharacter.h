@@ -291,6 +291,7 @@ private:
     float IronAimBlend = 0;
     float LedgeWeaponLowerBlend = 0;
     void UpdateWeaponPresentation();
+    void UpdateFirstPersonRig(float DeltaTime, bool bStowed, bool bOptic, bool bGrenade);
     friend class FERClaymoreLifecycleTest;
     FVector LastHitDirection = FVector::ForwardVector;
     FVector DamageViewKick = FVector::ZeroVector;

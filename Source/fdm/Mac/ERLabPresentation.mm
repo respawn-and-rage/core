@@ -19,6 +19,12 @@
 #include "RenderingThread.h"
 #import <QuartzCore/CAMetalLayer.h>
 #import <QuartzCore/CABase.h>
+#if WITH_EDITOR
+#include "IMetalDynamicRHI.h"
+#import "../../HedgehogWSI/ERHedgehogPresenter.h"
+#import <QuartzCore/CADisplayLink.h>
+#include <dlfcn.h>
+#endif
 
 namespace ERLabPresentation
 {
@@ -35,6 +41,16 @@ struct FTimeline
     FShown History[64];
     double Press = 0, Polled = 0;
     int32 PreviousLag = 0;
+#if WITH_EDITOR
+    id<ERHedgehogPresenter> Presenter = nil;
+    struct FAcquisition { FStamp Stamp; double Request, Acquired; };
+    FAcquisition Acquisitions[64]{};
+    bool Benchmark = false;
+    TWeakObjectPtr<AERPlayerController> Pinned;
+    NSInteger PreviousLevel = NSNormalWindowLevel;
+    BOOL IgnoredMouse = NO;
+    ~FTimeline() { [Presenter release]; }
+#endif
 #if !UE_BUILD_SHIPPING
     double TickStart = 0;
     bool Audit = false;
@@ -47,6 +63,39 @@ static FView Views[64];
 static uint64 Ids[64];
 
 static id Monitor;
+
+static void Presented(const FTimelinePtr& State, FStamp S, double Request, double Acquired, double P)
+{
+    if (P > 0)
+    {
+        FScopeLock Lock(&State->Mutex);
+        State->History[S.Frame % 64] = {S.Frame, P};
+    }
+#if !UE_BUILD_SHIPPING
+    if (State->Audit)
+        UE_LOG(LogTemp, Display, TEXT("ER_PRESENT id=%llu start=%.6f rt=%.6f rhi=%.6f req=%.6f acq=%.6f shown=%.6f cb=%.6f"),
+            S.Frame,S.Start,S.Render,S.RHI,Request,Acquired,P,CACurrentMediaTime());
+#endif
+}
+
+#if WITH_EDITOR
+static void CollectFrames(const FTimelinePtr& State)
+{
+    if (!State->Presenter) return;
+    uint64_t Frame;
+    double Shown;
+    while ([State->Presenter takeFrame:&Frame shown:&Shown])
+    {
+        FTimeline::FAcquisition Sample;
+        {
+            FScopeLock Lock(&State->Mutex);
+            Sample = State->Acquisitions[Frame % 64];
+        }
+        if (Frame && Sample.Stamp.Frame == Frame)
+            Presented(State, Sample.Stamp, Sample.Request, Sample.Acquired, Shown);
+    }
+}
+#endif
 }
 
 // A layer owned by the local game window. Its completion blocks only hold
@@ -56,36 +105,74 @@ static id Monitor;
 @public
     ERLabPresentation::FTimelinePtr Clock;
     CAMetalLayer* Original;
+#if WITH_EDITOR
+    BOOL NativeFallback;
+    CADisplayLink* BenchmarkLink;
+    CGDirectDisplayID BenchmarkDisplay;
+    double LastCheck;
+    int32 RefreshCount;
+#endif
 }
 @end
 
 @implementation ERLabMetalLayer
+#if WITH_EDITOR
+- (void)checkRefresh:(CADisplayLink*)link
+{
+    ++RefreshCount;
+    const double Elapsed = link.timestamp - LastCheck;
+    if (Elapsed < 1.) return;
+    if (LastCheck > 0)
+    {
+        CAMetalLayer* Output = self;
+        for (CALayer* Child in self.sublayers)
+            if ([Child isKindOfClass:[CAMetalLayer class]]) Output = (CAMetalLayer*)Child;
+        UE_LOG(LogTemp, Display, TEXT("ER_REFRESH rate=%.2f target_ms=%.3f ue_sync=%d output_sync=%d size=%.0fx%.0f"),
+            RefreshCount / Elapsed, (link.targetTimestamp - link.timestamp) * 1000.,
+            int32(self.displaySyncEnabled), int32(Output.displaySyncEnabled),
+            Output.drawableSize.width, Output.drawableSize.height);
+        if (BenchmarkDisplay)
+        {
+            if (CGDisplayModeRef Current = CGDisplayCopyDisplayMode(BenchmarkDisplay))
+            {
+                UE_LOG(LogTemp, Display, TEXT("ER_EXCLUSIVE display=%u mode_id=%u pixels=%dx%d hz=%.3f"),
+                    BenchmarkDisplay, CGDisplayModeGetIODisplayModeID(Current), int32(CGDisplayModeGetPixelWidth(Current)),
+                    int32(CGDisplayModeGetPixelHeight(Current)), CGDisplayModeGetRefreshRate(Current));
+                CGDisplayModeRelease(Current);
+            }
+        }
+    }
+    RefreshCount = 0;
+    LastCheck = link.timestamp;
+}
+#endif
 - (id<CAMetalDrawable>)nextDrawable
 {
     const auto State = Clock;
     ERLabPresentation::FStamp S;
     { FScopeLock Lock(&State->Mutex); S = State->Pending; }
-#if !UE_BUILD_SHIPPING
     const double Request = CACurrentMediaTime();
+#if WITH_EDITOR
+    if (State->Presenter && !NativeFallback)
+    {
+        id<CAMetalDrawable> Slot = [State->Presenter acquireForLayer:self frame:S.Frame];
+        if (Slot)
+        {
+            FScopeLock Lock(&State->Mutex);
+            State->Acquisitions[S.Frame % 64] = {S, Request, CACurrentMediaTime()};
+            return Slot;
+        }
+        NativeFallback = YES;
+        UE_LOG(LogTemp, Warning, TEXT("ER_HEDGEHOG native fallback after resize or acquisition failure"));
+        dispatch_async(dispatch_get_main_queue(), ^{ [State->Presenter detach]; });
+    }
 #endif
     id<CAMetalDrawable> Drawable = [super nextDrawable];
     if (Drawable && S.Frame)
     {
-#if !UE_BUILD_SHIPPING
         const double Acquired = CACurrentMediaTime();
-#endif
         [Drawable addPresentedHandler:^(id<MTLDrawable> D) {
-            const double P = D.presentedTime;
-            if (P > 0)
-            {
-                FScopeLock Lock(&State->Mutex);
-                State->History[S.Frame % 64] = {S.Frame, P};
-            }
-#if !UE_BUILD_SHIPPING
-            if (State->Audit)
-                UE_LOG(LogTemp, Display, TEXT("ER_PRESENT id=%llu start=%.6f rt=%.6f rhi=%.6f req=%.6f acq=%.6f shown=%.6f cb=%.6f"),
-                    S.Frame,S.Start,S.Render,S.RHI,Request,Acquired,P,CACurrentMediaTime());
-#endif
+            ERLabPresentation::Presented(State, S, Request, Acquired, D.presentedTime);
         }];
     }
     return Drawable;
@@ -106,6 +193,60 @@ static NSWindow* Window(UWorld* World)
     return Slate && Slate->GetNativeWindow() ? (NSWindow*)Slate->GetNativeWindow()->GetOSWindowHandle() : nil;
 }
 
+void AuditWindow(UWorld* World)
+{
+    NSWindow* W = Window(World);
+    MainThreadCall(^{
+        UE_LOG(LogTemp, Display, TEXT("ER_COCOA active=%d key=%d main=%d space=%d other_key=%d visible=%d fullscreen=%d"),
+            int32(NSApp.active), int32(W.keyWindow), int32(W.mainWindow), int32(W.onActiveSpace),
+            int32(NSApp.keyWindow != nil && W != NSApp.keyWindow), int32(W.visible),
+            int32((W.styleMask & NSWindowStyleMaskFullScreen) != 0));
+    });
+}
+
+bool EnterExclusive(UWorld* World, const FString& BenchmarkDisplay)
+{
+    NSWindow* W = Window(World);
+    if (!W || !IsRunningGame() || GIsEditor) return false;
+    const auto SlateWindow = World->GetGameViewport()->GetWindow();
+    if (SlateWindow->GetWindowMode() != EWindowMode::WindowedFullscreen) return false;
+    __block CGDirectDisplayID ScreenID = 0;
+    MainThreadCall(^{
+        if ((W.styleMask & NSWindowStyleMaskFullScreen) != 0)
+            ScreenID = [W.screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
+    });
+    if (!ScreenID || !CGDisplayIsActive(ScreenID)) return false;
+    if (!BenchmarkDisplay.IsEmpty() && (ScreenID != CGMainDisplayID() ||
+        (CGDisplayIsBuiltin(ScreenID) != 0) != (BenchmarkDisplay == TEXT("internal")))) return false;
+    CGDisplayModeRef Desktop = CGDisplayCopyDisplayMode(ScreenID);
+    if (!Desktop) return false;
+
+    // ResizeFrame can replace an unlisted Retina mode with 400x300. Promote
+    // the existing desktop-sized window instead, keeping the saved mode portable.
+    SlateWindow->SetWindowMode(EWindowMode::Fullscreen);
+    FlushRenderingCommands();
+    __block bool Ready = false;
+    MainThreadCall(^{
+        const uint32 DesktopID = CGDisplayModeGetIODisplayModeID(Desktop);
+        const bool Shielded = W.level >= CGShieldingWindowLevel();
+        CGDisplayModeRef Current = CGDisplayCopyDisplayMode(ScreenID);
+        if (Shielded && Current && CGDisplayModeGetIODisplayModeID(Current) != DesktopID)
+        {
+            CGDisplaySetDisplayMode(ScreenID, Desktop, nullptr);
+            CGDisplayModeRelease(Current);
+            Current = CGDisplayCopyDisplayMode(ScreenID);
+        }
+        Ready = Shielded && Current && CGDisplayModeGetIODisplayModeID(Current) == DesktopID;
+        if (Current) CGDisplayModeRelease(Current);
+        UE_LOG(LogTemp, Display, TEXT("ER_DESKTOP display=%u mode_id=%u shielded=%d ready=%d"),
+            ScreenID, DesktopID, int32(Shielded), int32(Ready));
+    });
+    CGDisplayModeRelease(Desktop);
+    if (SlateWindow->GetWindowMode() != EWindowMode::Fullscreen) return false;
+    if (!Ready) SlateWindow->SetWindowMode(EWindowMode::WindowedFullscreen);
+    return Ready;
+}
+
 static void CopySettings(CAMetalLayer* To, CAMetalLayer* From)
 {
     To.device = From.device;
@@ -122,6 +263,42 @@ static void CopySettings(CAMetalLayer* To, CAMetalLayer* From)
     To.presentsWithTransaction = From.presentsWithTransaction;
 }
 
+#if WITH_EDITOR
+static FString PresenterPath()
+{
+    return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Binaries/Mac/libERHedgehog.dylib"));
+}
+
+bool HasPresenterLibrary()
+{
+    return FPaths::FileExists(PresenterPath());
+}
+
+static ERCreatePresenter LoadPresenter()
+{
+    const FString Library = PresenterPath();
+    // Keep the Objective-C classes loaded for the life of the editor process.
+    static void* Handle = dlopen(TCHAR_TO_UTF8(*Library), RTLD_NOW | RTLD_LOCAL);
+    return Handle ? reinterpret_cast<ERCreatePresenter>(dlsym(Handle, "ERCreateHedgehogPresenter")) : nullptr;
+}
+
+static void PositionBenchmark(NSWindow* W, bool BuiltIn)
+{
+    for (NSScreen* Screen in NSScreen.screens)
+    {
+        const uint32 Display = [Screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
+        if ((CGDisplayIsBuiltin(Display) != 0) != BuiltIn) continue;
+        const NSRect Area = Screen.visibleFrame;
+        [W setFrameOrigin:NSMakePoint(NSMaxX(Area) - NSWidth(W.frame), NSMinY(Area))];
+        // Occlusion causes Metal to retire drawables with presentedTime == 0.
+        W.ignoresMouseEvents = YES;
+        W.level = NSFloatingWindowLevel;
+        [W orderFrontRegardless];
+        break;
+    }
+}
+#endif
+
 bool Start(UWorld* World)
 {
     if (Timeline || !IsRunningGame() || World->GetNetMode()==NM_DedicatedServer || !FApp::CanEverRender()) return false;
@@ -132,15 +309,60 @@ bool Start(UWorld* World)
 #if !UE_BUILD_SHIPPING
     State->Audit = FParse::Param(FCommandLine::Get(),TEXT("ERLabTiming"));
 #endif
+#if WITH_EDITOR
+    const auto* GI = World->GetGameInstance<UERGameInstance>();
+    const bool Requested = FParse::Param(FCommandLine::Get(), TEXT("ERHedgehogWSI")) ||
+        (GI && GI->HedgehogWSIAtStartup());
+    ERCreatePresenter Create = Requested && IsRHIMetal() ? LoadPresenter() : nullptr;
+    id<MTLCommandQueue> Queue = nil;
+    if (Create)
+        GetIMetalDynamicRHI()->RHIRunOnQueue([&Queue](MTL::CommandQueue* Native) {
+            Queue = (id<MTLCommandQueue>)Native;
+        }, true);
+    FString DisplayName;
+    const auto SlateWindow = World->GetGameViewport()->GetWindow();
+    State->Benchmark = World->GetNetMode() == NM_Standalone && State->Audit &&
+        FParse::Value(FCommandLine::Get(), TEXT("ERPresentBench="), DisplayName) &&
+        (DisplayName == TEXT("internal") || DisplayName == TEXT("external")) &&
+        World->GetMapName().EndsWith(TEXT("L_CentralBuilding"));
+    const bool Exclusive = State->Benchmark && FParse::Param(FCommandLine::Get(), TEXT("ERBenchExclusive"));
+    if (Exclusive && !EnterExclusive(World, DisplayName)) return false;
+    const EWindowMode::Type Mode = SlateWindow->GetWindowMode();
+#endif
     MainThreadCall(^{
         NSView* V = W.contentView;
         if (![V.layer isKindOfClass:[CAMetalLayer class]]) return;
+#if WITH_EDITOR
+        if (State->Benchmark)
+        {
+            State->PreviousLevel = W.level;
+            State->IgnoredMouse = W.ignoresMouseEvents;
+            if (Mode == EWindowMode::Windowed) PositionBenchmark(W, DisplayName == TEXT("internal"));
+        }
+#endif
         ERLabMetalLayer* Layer = [ERLabMetalLayer new];
         Layer->Clock = State;
         Layer->Original = [(CAMetalLayer*)V.layer retain];
         CopySettings(Layer, Layer->Original);
         Layer.maximumDrawableCount = 2;
         V.layer = Layer;
+#if WITH_EDITOR
+        if (Create) State->Presenter = [Create(Layer, Queue) retain];
+        if (Requested)
+            UE_LOG(LogTemp, Display, TEXT("ER_HEDGEHOG active=%d format=%d"), State->Presenter != nil, int32(Layer.pixelFormat));
+        if (State->Benchmark)
+        {
+            const uint32 Display = [W.screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
+            if (Exclusive) Layer->BenchmarkDisplay = Display;
+            const float Rate = float(W.screen.maximumFramesPerSecond);
+            Layer->BenchmarkLink = [W.screen displayLinkWithTarget:Layer selector:@selector(checkRefresh:)];
+            Layer->BenchmarkLink.preferredFrameRateRange = CAFrameRateRangeMake(Rate, Rate, Rate);
+            [Layer->BenchmarkLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+            UE_LOG(LogTemp, Display, TEXT("ER_BENCH display=%u builtin=%d maxHz=%d size=%.0fx%.0f mode=%d cocoa_fullscreen=%d"),
+                Display, int32(CGDisplayIsBuiltin(Display)), int32(W.screen.maximumFramesPerSecond),
+                Layer.drawableSize.width, Layer.drawableSize.height, int32(Mode), int32((W.styleMask & NSWindowStyleMaskFullScreen) != 0));
+        }
+#endif
         [Layer release];
         Monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown handler:^NSEvent*(NSEvent* Event) {
             if (Event.window == W)
@@ -168,6 +390,13 @@ void Stop(UWorld* World)
     if (!Timeline || LabWorld.Get(true) != World) return;
     NSWindow* W = Window(World);
     FlushRenderingCommands();
+#if WITH_EDITOR
+    if (AERPlayerController* PC = Timeline->Pinned.Get())
+    {
+        PC->SetIgnoreLookInput(false);
+        PC->SetIgnoreMoveInput(false);
+    }
+#endif
     MainThreadCall(^{
         [NSEvent removeMonitor:Monitor];
         Monitor = nil;
@@ -175,6 +404,15 @@ void Stop(UWorld* World)
         if ([V.layer isKindOfClass:[ERLabMetalLayer class]])
         {
             ERLabMetalLayer* Layer = (ERLabMetalLayer*)V.layer;
+#if WITH_EDITOR
+            [Layer->BenchmarkLink invalidate];
+            if (Layer->Clock->Benchmark)
+            {
+                W.level = Layer->Clock->PreviousLevel;
+                W.ignoresMouseEvents = Layer->Clock->IgnoredMouse;
+            }
+            [Layer->Clock->Presenter detach];
+#endif
             CopySettings(Layer->Original, Layer);
             V.layer = Layer->Original;
         }
@@ -204,6 +442,18 @@ void Record(AERPlayerController* PC, AERCharacter* Player, AERCharacter* Target)
     if (!Timeline || !PC->PlayerCameraManager || PC->GetViewTarget()!=Player || !Player->Weapon) return;
     const uint64 Id = GFrameCounter;
     const auto State = Timeline;
+#if WITH_EDITOR
+    CollectFrames(State);
+    if (State->Benchmark && !State->Pinned.IsValid())
+    {
+        // Central Building seed 8318, same unobstructed spawn for both paths.
+        PC->SetIgnoreLookInput(true);
+        PC->SetIgnoreMoveInput(true);
+        Player->SetActorLocationAndRotation(FVector(-972.3,1774.1,94.7), FRotator(0,-90,0));
+        PC->SetControlRotation(FRotator(0,-90,0));
+        State->Pinned = PC;
+    }
+#endif
 #if !UE_BUILD_SHIPPING
     const double StartTime = State->TickStart;
 #else
@@ -263,6 +513,9 @@ const FView* Visible(const AERCharacter* Player, bool Press)
 {
     if (!Timeline || !Player || Player->GetWorld()!=LabWorld.Get() || !Player->IsLocallyControlled() ||
         !Player->Weapon) return nullptr;
+#if WITH_EDITOR
+    CollectFrames(Timeline);
+#endif
     const FView* View;
     {
         FScopeLock Lock(&Timeline->Mutex);

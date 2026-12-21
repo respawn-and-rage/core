@@ -1,6 +1,11 @@
 #include "ERLoadout.h"
 #include "ERPlayerController.h"
 #include "ERPerformanceSettings.h"
+#if PLATFORM_MAC && WITH_EDITOR
+#include "Mac/ERLabPresentation.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#endif
 #include "EROnline.h"
 #include "ERMatch.h"
 #include "ERMatchGraph.h"
@@ -832,7 +837,7 @@ void AERPlayerController::ShowMenu(bool bShow)
             auto Action=Columns(Panel);
             auto Preset=[this,Settings,Action](const TCHAR* Label,ERPerformance::EPreset Choice)
             { Add(Action(), Button(Label, [this,Settings,Choice]() { Settings->ApplyPreset(Choice); ResetRenderResolution(); OpenMenuPage(8); return FReply::Handled(); })); };
-            Preset(TEXT("Competitive preset · max FPS"),ERPerformance::EPreset::Competitive);
+            Preset(TEXT("Competitive preset · target 90 FPS"),ERPerformance::EPreset::Competitive);
             Preset(TEXT("Performance preset"),ERPerformance::EPreset::Performance);
             Preset(TEXT("Balanced preset"),ERPerformance::EPreset::Balanced);
             Preset(TEXT("Quality preset"),ERPerformance::EPreset::Quality);
@@ -841,7 +846,8 @@ void AERPlayerController::ShowMenu(bool bShow)
             Field=Columns(Panel);
             auto Option=[Field,Apply](const FString& Label,TArray<FString> Labels,int32* Value)
             { Choice(Field(),Label,Labels,[Value]() { return *Value; },[Value,Apply](int32 I) { *Value=I; Apply(); }); };
-            Option(TEXT("Internal resolution"),{TEXT("Manual"),TEXT("Automatic · 60 FPS / max 1080p")},&Settings->Automatic);
+            Option(TEXT("Internal resolution"),{TEXT("Manual"),TEXT("Automatic · 60 FPS / max 1080p"),
+                TEXT("Automatic · 90 FPS / max 1080p")},&Settings->Automatic);
             auto Scale=Field();
             Add(Scale,SNew(STextBlock).Font(MenuFont(24)).Text_Lambda([Settings]() { return FText::FromString(FString::Printf(TEXT("Manual internal scale · %d%%"),Settings->Scale)); }));
             Add(Scale,SNew(SSlider).MinValue(1).MaxValue(100).StepSize(1)
@@ -861,8 +867,29 @@ void AERPlayerController::ShowMenu(bool bShow)
             Option(TEXT("Post processing · bloom and lens effects"),{TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Ultra")},&Settings->PostProcess);
             Option(TEXT("Frame rate limit"),{TEXT("60"),TEXT("90"),TEXT("120"),TEXT("144"),TEXT("Unlimited")},&Settings->FrameCap);
             Option(TEXT("Textures · choose according to GPU memory"),{TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Ultra")},&Settings->Textures);
-            Add(Panel,Text(TEXT("Changes apply immediately and are saved. Texture streaming uses the hardware memory budget. Gameplay smoke remains unchanged."),20));
+            Add(Panel,Text(TEXT("These graphics settings apply immediately. Texture streaming uses the hardware memory budget. Gameplay smoke remains unchanged."),20));
             Add(Panel,Button(TEXT("Reset Automatic Resolution"),[this]() { ResetRenderResolution(); return FReply::Handled(); }));
+#if PLATFORM_MAC && WITH_EDITOR
+            if (!GIsEditor)
+            {
+                const bool Available = ERLabPresentation::HasPresenterLibrary();
+                const bool Forced = FParse::Param(FCommandLine::Get(), TEXT("ERHedgehogWSI"));
+                Add(Panel, SNew(SCheckBox)
+                    .IsEnabled_Lambda([GI, Available]() { return Available || GI->HedgehogWSINextLaunch(); })
+                    .IsChecked_Lambda([GI]() { return GI->HedgehogWSINextLaunch() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+                    .OnCheckStateChanged_Lambda([GI](ECheckBoxState State) { GI->SetHedgehogWSINextLaunch(State == ECheckBoxState::Checked); })
+                    [Text(TEXT("Enable HedgehogWSI (experimental) · Restart required"), 22)]);
+                Add(Panel, SNew(STextBlock).Font(MenuFont(20)).AutoWrapText(true).Text_Lambda([GI, Available, Forced]()
+                {
+                    if (!Available) return FText::FromString(TEXT("HedgehogWSI is unavailable. The game will use native Metal."));
+                    if (Forced) return FText::FromString(TEXT("The launch flag overrides this setting. Restart without the flag to use your saved choice."));
+                    if (GI->HedgehogWSINextLaunch() == GI->HedgehogWSIAtStartup()) return FText::GetEmpty();
+                    return FText::FromString(GI->HedgehogWSINextLaunch()
+                        ? TEXT("Saved. Restart the game to enable HedgehogWSI.")
+                        : TEXT("Saved. Restart the game to return to native Metal."));
+                }));
+            }
+#endif
         }
         else if (MenuPage == 9)
         {
