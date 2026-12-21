@@ -133,6 +133,7 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<class UERReconComponent> Recon;
     UPROPERTY(Replicated, BlueprintReadOnly) bool bAwaitingRespawn = false;
     UPROPERTY(Replicated, BlueprintReadOnly) double RespawnAllowedAt = 0;
+    bool IsAwaitingRespawn() const;
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite) TObjectPtr<class UInputMappingContext> GameplayMapping;
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite) TObjectPtr<class UInputAction> MoveAction;
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite) TObjectPtr<class UInputAction> LookAction;

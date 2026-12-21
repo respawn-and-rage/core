@@ -77,6 +77,10 @@ without requesting an exclusive resolution at launch. Windowed sizes remain
 available. The saved fullscreen preference stays `WindowedFullscreen` so that
 Unreal can initialize the correct drawable on restart.
 
+The game starts with the mouse free for the menu. Gameplay requests permanent
+capture when the menu closes. If window activation captures the viewport again
+while the menu is open, the controller releases it once mouse buttons are up.
+
 ## Experimental Mac presenter
 
 On Apple Silicon, run `bash scripts/build-hedgehog-mac.sh` and
@@ -142,8 +146,9 @@ time across presenters. Physical mouse and display response require separate mea
 
 Use `python3 scripts/test-aim-tracking.py --hedgehog` to check scoped clicks
 against the frame history from the asynchronous presenter.
-Run `python3 scripts/test-lobby.py --focus` to check Mac fullscreen transitions
-and mouse capture, then `python3 scripts/test-lobby.py --settings` for persistence.
+Run `python3 scripts/test-lobby.py --focus` to check Mac fullscreen transitions,
+mouse capture and a Slate click on Play Offline after simulated late capture.
+Run `python3 scripts/test-lobby.py --settings` for persistence.
 
 For a visual comparison, hold map seed, sky and camera fixed in Central Building. Switch
 through all presets, allow temporal history to settle and compare a shaded room and the

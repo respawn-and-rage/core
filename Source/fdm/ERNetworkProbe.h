@@ -18,6 +18,7 @@ private:
     double ClientDeathSeenAt = -1;
     bool bClientLethalBeatChecked = false;
     bool bClientReleasedRespawnSprint = false;
+    bool bReleaseProbeFire = false;
     double ClientRespawnSprintAt = -1;
     bool bSawRespawnSprint = false;
     double Deadline = 0;

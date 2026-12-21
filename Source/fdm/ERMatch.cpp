@@ -748,11 +748,7 @@ void AERGameMode::RequestRespawn(AController* Controller)
     if (!ChoosePlayerStart(Controller)) return;
     if (Old) { Controller->UnPossess(); Old->Destroy(); }
     RestartPlayer(Controller);
-    if (Controller->GetPawn())
-    {
-        if (PC) { PC->bAwaitingRespawn = false; PC->RespawnAllowedAt = 0; }
-        if (Bot) Bot->ResetLife();
-    }
+    if (Bot && Bot->GetPawn()) Bot->ResetLife();
 }
 
 void AERGameState::OnRep_ReplicatedWorldTimeSecondsDouble()

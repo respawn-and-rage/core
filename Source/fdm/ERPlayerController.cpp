@@ -1023,11 +1023,19 @@ bool AERPlayerController::InputKey(const FInputKeyEventArgs& Params)
 }
 #endif
 
+bool AERPlayerController::IsAwaitingRespawn() const
+{
+    // The new pawn can arrive before the controller's previous death state clears.
+    // Keep requests available while pawnless if a spawn attempt failed.
+    const auto* CurrentCharacter = Cast<AERCharacter>(GetPawn());
+    return bAwaitingRespawn && (!CurrentCharacter || CurrentCharacter->Health->bDead);
+}
+
 void AERPlayerController::FirePressed()
 {
     if (bMenuOpen || bBlockMapLoading) return;
     // Started fires once per physical press. Returning here consumes the respawn click.
-    if (bAwaitingRespawn) { ServerRequestRespawn(); return; }
+    if (IsAwaitingRespawn()) { ServerRequestRespawn(); return; }
     if (auto* PlayerCharacter = Cast<AERCharacter>(GetPawn()))
     {
         if (PlayerCharacter->Weapon && PlayerCharacter->Weapon->Data &&
@@ -1059,7 +1067,7 @@ void AERPlayerController::FireReleased()
 void AERPlayerController::JumpPressed()
 {
     if (bMenuOpen) return;
-    if (bAwaitingRespawn) { ServerRequestRespawn(); return; }
+    if (IsAwaitingRespawn()) { ServerRequestRespawn(); return; }
     if (auto* PlayerCharacter = Cast<AERCharacter>(GetPawn()); PlayerCharacter && !PlayerCharacter->Health->bDead) { Cast<UERMovement>(PlayerCharacter->GetCharacterMovement())->bClimbHeld = true; PlayerCharacter->Jump(); }
 }
 void AERPlayerController::JumpReleased() { if (auto* PlayerCharacter = Cast<AERCharacter>(GetPawn())) { Cast<UERMovement>(PlayerCharacter->GetCharacterMovement())->bClimbHeld = false; PlayerCharacter->StopJumping(); } }
@@ -1339,7 +1347,17 @@ void AERPlayerController::UpdateWindowInput()
             return; // settle the new mode before restoring input
     }
 #endif
-    const bool MissingGameCapture = !bMenuOpen && !ViewportClient->Viewport->HasMouseCapture();
+    const bool Captured = ViewportClient->Viewport->HasMouseCapture();
+    if (bMenuOpen && !FSlateApplication::Get().GetPressedMouseButtons().IsEmpty()) return;
+    if (!bPendingWindowInput && bMenuOpen && Captured)
+    {
+        // A late activation can recapture the viewport after the menu has settled.
+        // Release only that capture, preserving text focus and widget drags.
+        if (auto* Local = GetLocalPlayer()) Local->GetSlateOperations().ReleaseMouseCapture().ReleaseMouseLock();
+        InputWindowStableAt = Now;
+        return;
+    }
+    const bool MissingGameCapture = !bMenuOpen && !Captured;
     if (!bPendingWindowInput && !MissingGameCapture) return;
     ApplyWindowInputMode();
     bPendingWindowInput = false;
@@ -1777,14 +1795,15 @@ void AERHUD::DrawHUD()
         }
     }
     if (Character && Character->IsDeathCameraActive()) DrawKillerHealth(Character);
-    if (PC->bAwaitingRespawn)
+    const bool AwaitingRespawn = PC->IsAwaitingRespawn();
+    if (AwaitingRespawn)
     {
         const int32 Seconds = FMath::Max(0, FMath::CeilToInt(PC->RespawnAllowedAt-GS->GetServerWorldTimeSeconds()));
         const bool KillerView = Character && Character->IsDeathCameraActive();
         DrawHUDText(Seconds > 0 ? FString::Printf(TEXT("Respawn available in %d"),Seconds) : TEXT("Press fire or jump to respawn"),
             W/2,KillerView ? Layout.Position(640,620).Y : Layout.Position(640,420).Y,FLinearColor(1,.6f,.3f),KillerView ? 1.2f : 1.6f,true);
     }
-    if (bCountdown && !PC->bShowScoreboard && !PC->bAwaitingRespawn) DrawPreMatchCountdown(GS);
+    if (bCountdown && !PC->bShowScoreboard && !AwaitingRespawn) DrawPreMatchCountdown(GS);
     if (PC->bShowScoreboard || GS->GetMatchState() == MatchState::WaitingPostMatch) DrawScoreboard(GS);
     const double Now = GetWorld()->GetTimeSeconds();
     if (GS->GetMatchState() == MatchState::WaitingPostMatch && PC->GameplayToast.Expires > Now)
@@ -1815,7 +1834,7 @@ void AERHUD::DrawHUD()
         if (!Results)
         {
             DrawKillFeed(GS, X, Y);
-            if (Character && !Character->Health->bDead && !PC->bAwaitingRespawn) DrawKillStreak();
+            if (Character && !Character->Health->bDead) DrawKillStreak();
         }
         for (int32 I = 0; I < PC->KillConfirmations.Num(); ++I)
         {
@@ -1874,6 +1893,11 @@ void UERGameInstance::HostProcedural()
 void AERPlayerController::OnPossess(APawn* PossessedPawn)
 {
     Super::OnPossess(PossessedPawn);
+    if (const auto* NewCharacter = Cast<AERCharacter>(GetPawn()); NewCharacter && !NewCharacter->Health->bDead)
+    {
+        bAwaitingRespawn = false;
+        RespawnAllowedAt = 0;
+    }
     TActorIterator<AERBlockRoom> Room(GetWorld());if(Room)HoldForBlockMap(*Room);
 }
 void AERPlayerController::HoldForBlockMap(AERBlockRoom* Room,bool Reposition)

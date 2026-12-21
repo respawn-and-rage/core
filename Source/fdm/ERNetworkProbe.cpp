@@ -95,6 +95,12 @@ void AERNetworkProbe::ClientStep()
         }
     }
     if (!PC || !PC->IsLocalController() || !PC->GetPawn()) return;
+    if (bReleaseProbeFire)
+    {
+        SetProbeKeys(PC, {EKeys::LeftMouseButton}, IE_Released);
+        bReleaseProbeFire = false;
+        if (ClientPhase == 7) PC->bAwaitingRespawn = false;
+    }
     auto* Pawn = Cast<AERCharacter>(PC->GetPawn()); if (!Pawn || !Pawn->Weapon) return;
     const auto SetSprintKeys = [PC](EInputEvent Event) { SetProbeKeys(PC, {EKeys::W, EKeys::E}, Event); };
     // Give the sprint saved moves time to reach the host, then release before the shooting fixture.
@@ -180,11 +186,24 @@ void AERNetworkProbe::ClientStep()
             if (FParse::Param(FCommandLine::Get(),TEXT("ERSkinProbe"))) PC->ServerSetSkins(1,FParse::Param(FCommandLine::Get(),TEXT("ERPhaseBelicaProbe")) ? 7 : 2);
             SetSprintKeys(IE_Pressed);
             PC->ServerRequestRespawn(); break;
-        case 6: PC->ServerRequestRespawn(); break;
+        case 6:
+            UE_LOG(LogTemp, Display, TEXT("ER_MESSAGE_CLIENT_%s dead_pawn_shows_respawn_prompt"),
+                PC->IsAwaitingRespawn() ? TEXT("PASS") : TEXT("FAIL"));
+            SetProbeKeys(PC, {EKeys::LeftMouseButton}, IE_Pressed);
+            bReleaseProbeFire = true;
+            break;
         case 7:
             SetSprintKeys(IE_Released);
-            UE_LOG(LogTemp, Display, TEXT("ER_MESSAGE_CLIENT_%s respawn_clears_killer_camera"), !Pawn->Health->bDead && !Pawn->bHasDeathFocus ? TEXT("PASS") : TEXT("FAIL"));
-            PC->SetControlRotation(FRotator(0,180,0)); Pawn->ServerStartFire(); Pawn->ServerStopFire(); break;
+            UE_LOG(LogTemp, Display, TEXT("ER_MESSAGE_CLIENT_%s respawn_clears_killer_camera"),
+                !Pawn->Health->bDead && !Pawn->bHasDeathFocus && !PC->IsAwaitingRespawn() ? TEXT("PASS") : TEXT("FAIL"));
+            PC->SetControlRotation(FRotator(0,180,0));
+            // Simulate the old controller flag arriving after the live pawn.
+            PC->bAwaitingRespawn = true;
+            UE_LOG(LogTemp, Display, TEXT("ER_MESSAGE_CLIENT_%s live_pawn_ignores_stale_respawn_prompt"),
+                !PC->IsAwaitingRespawn() ? TEXT("PASS") : TEXT("FAIL"));
+            SetProbeKeys(PC, {EKeys::LeftMouseButton}, IE_Pressed);
+            bReleaseProbeFire = true;
+            break;
         case 8: case 9: Pawn->ServerReload(); break;
         case 10: for(int32 I=0;I<8;++I) { Pawn->ServerStartFire(); Pawn->ServerStopFire(); } break;
         case 11: Pawn->ServerStartFire(); break;
@@ -215,6 +234,8 @@ void AERNetworkProbe::Tick(float DeltaTime)
             // Let both Metal windows finish startup before movement corrections and timed shots.
             if (Deadline == 0) Deadline = GetWorld()->GetTimeSeconds() + 10;
             if (GetWorld()->GetTimeSeconds() < Deadline) return;
+            // Keep desktop mouse motion from moving the scripted host aim off the target.
+            Host->SetIgnoreLookInput(true);
         }
         PlacePlayers();
         CastChecked<AERCharacter>(Host->GetPawn())->Health->ProtectionEndServerTime = GetWorld()->GetTimeSeconds()+4;
@@ -278,7 +299,7 @@ void AERNetworkProbe::Tick(float DeltaTime)
             Check(C->GetTeamAppearance().Matches(C->GetMesh()), TEXT("Team_appearance_survives_respawn"));
             Check(FirstCorpse.IsValid() && FirstCorpse->Body->GetSocketLocation(TEXT("pelvis")).Z < FirstCorpse->GetActorLocation().Z - 35.f,
                 TEXT("Death_corpse_falls_to_ground"));
-            Check(!C->Health->bDead && C->Health->Health==100 && C->Weapon->MagazineAmmo==30 && C->Health->IsProtected(),TEXT("T12_requested_respawn_T13_no_shot"));
+            Check(!Client->bAwaitingRespawn && Client->RespawnAllowedAt == 0 && !C->Health->bDead && C->Health->Health==100 && C->Weapon->MagazineAmmo==30 && C->Health->IsProtected(),TEXT("T12_requested_respawn_T13_no_shot"));
             Check(bSawRespawnSprint, TEXT("Sprint_keys_held_before_respawn_start_sprint"));
             Check(ProtectionMaterialsMatch(C,true),TEXT("Protection_opaque_gray_after_respawn"));
             PlacePlayers(); H->Health->ProtectionEndServerTime=0; Advance(7,1.f); break;
@@ -344,14 +365,15 @@ void AERNetworkProbe::Tick(float DeltaTime)
             Advance(17,3.4f); break;
         case 17:
             Check(H->Health->bDead && !H->Weapon->bReloading && H->Weapon->MagazineAmmo==20 && Host->GetPlayerState<AERPlayerState>()->Deaths==1,TEXT("T10_reload_cancel_T15_single_death"));
-            Mode->RequestRespawn(Host); Advance(18,1.7f); break;
+            SetProbeKeys(Host, {EKeys::SpaceBar}, IE_Pressed);
+            Advance(18,1.7f); break;
         case 18:
             for (TActorIterator<AERCorpse> It(GetWorld()); It; ++It)
                 Check(It->HasValidRagdollPose(), TEXT("Death_alpha_limbs_and_hidden_accessories_after_settle"));
             Check(!H->Health->bDead && H->Weapon->MagazineAmmo==30 && H->Weapon->ReserveAmmo==90,TEXT("T10_new_life_ammo_unchanged"));
             Check(Cast<UERMovement>(H->GetCharacterMovement())->bWalkHeld, TEXT("Walk_key_held_before_respawn"));
             Check(H->bIsCrouched, TEXT("Crouch_key_held_before_respawn"));
-            SetProbeKeys(Host, {EKeys::RightShift, EKeys::LeftControl}, IE_Released);
+            SetProbeKeys(Host, {EKeys::RightShift, EKeys::LeftControl, EKeys::SpaceBar}, IE_Released);
             GS->AlphaScore=50; Advance(19,.6f); break;
         case 19:
             Check(GS->GetMatchState()==MatchState::WaitingPostMatch && GS->Winner==EERTeam::Alpha,TEXT("T16_score_limit_winner"));

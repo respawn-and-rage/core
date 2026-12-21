@@ -26,6 +26,8 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/SlateUser.h"
+#include "Widgets/SViewport.h"
 #include "Widgets/SWindow.h"
 #include "Widgets/Input/SEditableTextBox.h"
 
@@ -111,6 +113,31 @@ void AERLobbyProbe::Tick(float DeltaTime)
             Check(Viewport->GetWindow()->GetWindowMode() == EWindowMode::Fullscreen, TEXT("mac_fullscreen_exclusive"));
 #endif
             Check(PC->bMenuOpen && PC->bShowMouseCursor && !Viewport->Viewport->HasMouseCapture(), TEXT("startup_menu_releases_mouse"));
+            // Reproduce a late viewport activation without changing size or focus.
+            const auto GameWidget = Viewport->GetGameViewportWidget();
+            FWidgetPath Path;
+            Check(GameWidget && Slate.GeneratePathToWidgetUnchecked(GameWidget.ToSharedRef(), Path) &&
+                Slate.GetCursorUser()->SetCursorCaptor(GameWidget.ToSharedRef(), Path) && Viewport->Viewport->HasMouseCapture(),
+                TEXT("simulate_late_viewport_capture"));
+            Phase = 7; Deadline = Now + 1;
+        }
+        else if (Phase == 7)
+        {
+            Check(!Viewport->Viewport->HasMouseCapture(), TEXT("menu_recovers_without_resize"));
+            if (const auto Play = PC->MenuFocusWidget.Pin())
+            {
+                const FGeometry& Geometry = Play->GetCachedGeometry();
+                const FVector2f Point = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * .5f);
+                const auto Pointer = [&](FKey Key)
+                {
+                    return FPointerEvent(FSlateApplication::CursorPointerIndex, Point, Point,
+                        Slate.GetPressedMouseButtons(), Key, 0.f, FModifierKeysState());
+                };
+                Slate.ProcessMouseMoveEvent(Pointer(EKeys::Invalid));
+                Slate.ProcessMouseButtonDownEvent(Viewport->GetWindow()->GetNativeWindow(), Pointer(EKeys::LeftMouseButton));
+                Slate.ProcessMouseButtonUpEvent(Pointer(EKeys::LeftMouseButton));
+            }
+            Check(PC->MenuPage == 1, TEXT("fullscreen_click_opens_play_offline"));
             PC->ERMenu(5);
             Phase = 1; Deadline = Now + 1;
         }

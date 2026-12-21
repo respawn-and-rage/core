@@ -42,8 +42,10 @@ for keys, units and ranges. Numbers below describe Standard values.
   present for 30 uninterrupted seconds. Dropping below two resets the timer and
   clears READY votes. Starting still requires a strict majority of humans present
   (`Match.ReadyPercent`).
-- Respawn is requested by the player after 3s (fire or jump; the press is consumed). On
-  procedural maps the server avoids exposed starts: see
+- Respawn is requested by the player after 3s (fire or jump; the press is consumed).
+  The server clears the wait on possession of a live character. The HUD, fire and jump
+  ignore a delayed wait flag once the new character is alive. A failed spawn with no
+  pawn still allows another request. On procedural maps the server avoids exposed starts: see
   [PROCEDURAL_MAP_PLAYABILITY.md](PROCEDURAL_MAP_PLAYABILITY.md#spawn-scoring).
   Spawn protection lasts 4s, renders the character opaque gray through one transient
   MID, and ends on expiry or attack. For remote map loads it starts when synchronization
