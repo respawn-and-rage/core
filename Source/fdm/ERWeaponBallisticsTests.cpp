@@ -1,4 +1,6 @@
 #include "ERWeaponBallistics.h"
+#include "ERServerSettings.h"
+#include "ERWeapon.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -49,13 +51,20 @@ bool FERWeaponBallisticsTest::RunTest(const FString&)
     TestEqual(TEXT("Stomach pellet base"),20*ERWeaponBallistics::ZoneMultiplier(ERWeaponBallistics::EHitZone::Stomach),25.f);
     TestEqual(TEXT("Leg pellet base"),20*ERWeaponBallistics::ZoneMultiplier(ERWeaponBallistics::EHitZone::Legs),15.f);
     TestTrue(TEXT("XM 12.7m retains 70 percent"),FMath::IsNearlyEqual(ERWeaponBallistics::AtRange(20,.7f,1270),14.f));
+    auto* Shotgun=LoadObject<UERWeaponData>(nullptr,TEXT("/Game/EclipseRecoil/Weapons/Sketchfab/Shotgun/DA_Shotgun"));
+    if(!TestNotNull(TEXT("Saved Shotgun"),Shotgun))return false;
+    TestEqual(TEXT("Authored shotgun pellet half-angle"),Shotgun->PelletSpreadDegrees,7.f);
+    auto* Tuned=DuplicateObject<UERWeaponData>(Shotgun,GetTransientPackage());
+    ERServer::TuneWeapon(Tuned,FERServerRules{},Shotgun->GetFName());
+    const float Spread=Tuned->PelletSpreadDegrees;
+    TestEqual(TEXT("Standard shotgun pellet half-angle"),Spread,3.5f);
     FRandomStream Pattern(1701),Repeat(1701),Other(1702);
     FVector Rays[12],RepeatedRays[12],OtherRays[12];
-    ERWeaponBallistics::PelletDirections(FVector::ForwardVector,3.8f,Pattern,MakeArrayView(Rays));
-    ERWeaponBallistics::PelletDirections(FVector::ForwardVector,3.8f,Repeat,MakeArrayView(RepeatedRays));
-    ERWeaponBallistics::PelletDirections(FVector::ForwardVector,3.8f,Other,MakeArrayView(OtherRays));
+    ERWeaponBallistics::PelletDirections(FVector::ForwardVector,Spread,Pattern,MakeArrayView(Rays));
+    ERWeaponBallistics::PelletDirections(FVector::ForwardVector,Spread,Repeat,MakeArrayView(RepeatedRays));
+    ERWeaponBallistics::PelletDirections(FVector::ForwardVector,Spread,Other,MakeArrayView(OtherRays));
     bool Identical=true,Changed=false,InBand=true;
-    const double ConeTangent=FMath::Tan(FMath::DegreesToRadians(3.8));
+    const double ConeTangent=FMath::Tan(FMath::DegreesToRadians(double(Spread)));
     for (int32 Index=0;Index<UE_ARRAY_COUNT(Rays);++Index)
     {
         const FVector& Ray=Rays[Index];

@@ -427,7 +427,7 @@ void AERReferenceWeaponProbe::Tick(float DeltaTime)
     case 23:
         {
             auto* Gun=H->Weapon.Get();
-            Check(Gun->Data->Pellets==12 && FMath::IsNearlyEqual(Gun->Data->PelletSpreadDegrees,3.8f) && Gun->Data->Damage==20 && Gun->Data->ArmorRatio==1.6f &&
+            Check(Gun->Data->Pellets==12 && FMath::IsNearlyEqual(Gun->Data->PelletSpreadDegrees,7.f) && Gun->Data->Damage==20 && Gun->Data->ArmorRatio==1.6f &&
                 Gun->Data->RangeModifier==.7f && Gun->Data->bUseBodyHitZones,TEXT("xm1014_saved_data_matches_requested_profile"));
             Host->SetControlRotation((C->GetMesh()->GetSocketLocation(TEXT("spine_03"))-H->Camera->GetComponentLocation()).Rotation());
             Gun->StartFire();Gun->StopFire();

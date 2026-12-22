@@ -35,7 +35,8 @@ The server applies global firearm dispersion and recoil scales. The pistol has a
 scales in its own settings category, both set to 0.5 in Standard.
 
 The Shotgun distributes its 12 pellets across three equal-area bands in a cone with a
-3.8° half-angle at standard spread scale. The server rotates each band and jitters each
+7° authored half-angle (3.5° in Standard with the global 0.5 spread scale).
+The server rotates each band and jitters each
 pellet within it for every shell. OpeningScale reduces the axis error while preserving the pellet pattern. The
 reticle includes both the cone and that axis uncertainty.
 
