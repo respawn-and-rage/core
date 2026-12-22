@@ -1,6 +1,34 @@
 #include "EROnline.h"
+#include "ERServerIdle.h"
 #include "Misc/AutomationTest.h"
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERServerIdleTest,"EclipseRecoil.Network.ServerIdle",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERServerIdleTest::RunTest(const FString&)
+{
+    using EEvent = FERServerIdle::EEvent;
+    const int32 Timeout = FERServerIdle::TimeoutSeconds(TEXT("AWS_ECS_FARGATE"), TEXT(""));
+    TestEqual(TEXT("Fargate defaults to ten minutes"), Timeout, 600);
+    TestEqual(TEXT("Other hosts stay up"), FERServerIdle::TimeoutSeconds(TEXT(""), TEXT("")), 0);
+    TestEqual(TEXT("Explicit disable"), FERServerIdle::TimeoutSeconds(TEXT("AWS_ECS_FARGATE"), TEXT("0")), 0);
+    TestEqual(TEXT("Local opt-in"), FERServerIdle::TimeoutSeconds(TEXT(""), TEXT("15")), 15);
+
+    FERServerIdle Idle;
+    TestTrue(TEXT("Disabled"), Idle.Observe(0, false, 0) == EEvent::None);
+    TestTrue(TEXT("Empty at startup"), Idle.Observe(10, false, Timeout) == EEvent::Started);
+    TestTrue(TEXT("No early exit"), Idle.Observe(609.9, false, Timeout) == EEvent::None);
+    TestTrue(TEXT("Nobody joined"), Idle.Observe(610, false, Timeout) == EEvent::Expired);
+
+    FERServerIdle Session;
+    TestTrue(TEXT("Initially occupied"), Session.Observe(0, true, Timeout) == EEvent::None);
+    TestTrue(TEXT("Last client left"), Session.Observe(1200, false, Timeout) == EEvent::Started);
+    TestTrue(TEXT("Join at deadline wins"), Session.Observe(1800, true, Timeout) == EEvent::Cancelled);
+    TestTrue(TEXT("No timeout while occupied"), Session.Observe(2600, true, Timeout) == EEvent::None);
+    TestTrue(TEXT("Fresh interval"), Session.Observe(2700, false, Timeout) == EEvent::Started);
+    TestTrue(TEXT("Only continuous idle counts"), Session.Observe(3299, false, Timeout) == EEvent::None);
+    TestTrue(TEXT("Expires after last disconnect"), Session.Observe(3300, false, Timeout) == EEvent::Expired);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEROnlineDedicatedTest,"EclipseRecoil.Network.OnlineDedicated",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FEROnlineDedicatedTest::RunTest(const FString&)
 {

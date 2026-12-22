@@ -1,6 +1,6 @@
 # Online
 
-**Code:** `EROnline`, `ERLAN`, `ERServerBrowser`, `ERServerPings`, `ERNetDriverEOS`, `ERPlayerNetwork`, `ERNetworkQuality`,
+**Code:** `EROnline`, `ERServerIdle`, `UERGameInstance` in `ERPlayerController.cpp`, `ERLAN`, `ERServerBrowser`, `ERServerPings`, `ERNetDriverEOS`, `ERPlayerNetwork`, `ERNetworkQuality`,
 `ERCellRecovery`, `scripts/prepare-eos-guest.py`, `scripts/eos-guest/`.
 
 ## Sessions
@@ -110,6 +110,19 @@ the lobby. The READY quorum starts the [map ballot](GAMEPLAY.md#match). An expli
   connects to IP addresses through its IP passthrough, and dedicated servers always listen
   on IP, so `7777/udp` must be reachable.
 
+### Empty server shutdown
+
+On ECS Fargate (`AWS_EXECUTION_ENV=AWS_ECS_FARGATE`), dedicated servers quit after
+10 continuous minutes without clients. Other hosts default to staying online.
+Set `RR_SERVER_IDLE_SECONDS` to a positive integer to override the interval or to
+`0` to disable it. Listen servers and clients ignore this setting.
+
+The game instance tracks elapsed real time across rounds and map travel, starting
+even if nobody joins. A client admitted to load the map cancels the countdown.
+A fresh interval starts after the last disconnect. Bots and browser queries do
+not count. `ER_SERVER_IDLE` logs each transition. Expiration uses the normal
+quit path, including the bounded EOS session cleanup.
+
 ## Slow clients and diagnostics
 
 A remote pawn enters combat only after acknowledging a complete collision snapshot for its
@@ -142,6 +155,8 @@ refresh, cancellation and Metal screenshot), `test-online-service.py` (real EOS,
 `test-lobby.py` (use `--browser` to join LAN during and after Internet search, `--direct` for hostname and IPv4 on a custom port), `test-capacity.py`,
 `test-network-readiness.py --require-checkpoint` (two local peers; defaults to 15 FPS client,
 75ms outgoing delay per peer, 20ms variance and 2% outgoing loss).
-Native: `EclipseRecoil.Network.*` (including `OnlineDedicated`), `EclipseRecoil.Destruction.Cells.RecoveryCheckpoint`.
+Run `python3 scripts/test-server-idle.py` on Mac for a dedicated lobby, loopback
+client and automatic server exit with a short timeout.
+Native: `EclipseRecoil.Network.*` (including `OnlineDedicated` and `ServerIdle`), `EclipseRecoil.Destruction.Cells.RecoveryCheckpoint`.
 Dedicated launcher: `scripts/tests/test_build_server_linux.py`. Real dedicated EOS hosting is proven only by the
 container on a public host with `7777/udp` open and a client on another network finding and joining it.

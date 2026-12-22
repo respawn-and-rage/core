@@ -100,6 +100,7 @@ private:
     bool bQuitRequested = false;
     class FSocket* DiscoverySocket = nullptr;
     FTSTicker::FDelegateHandle DiscoveryTicker;
+    FTSTicker::FDelegateHandle ServerIdleTicker;
     double SearchDeadline = 0;
     double NextDiscoveryAt = 0;
     FString DiscoveryNonce;

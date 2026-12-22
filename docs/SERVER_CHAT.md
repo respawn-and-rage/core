@@ -11,7 +11,9 @@ to confirm shutdown.
 
 The bot reuses the Fargate task definition and public network settings.
 Keep the old service at zero replicas. DynamoDB tracks one standalone task
-and ECS deduplicates retries. The task stays stopped until a new launch.
+and ECS deduplicates retries. The [idle timer](ONLINE.md#empty-server-shutdown)
+runs inside the game. Keep the game container essential with restarts disabled
+so its exit ends the task. The task stays stopped until a new launch.
 
 ## Deploy and configure
 
@@ -36,7 +38,9 @@ or launch in flight.
 
 With boto3 installed, run `python3 -m unittest discover -s scripts/server-chat`.
 In Chat, start a test task, check the address with `status`, then send `stop`
-and confirm ECS leaves the task stopped.
+and confirm ECS leaves the task stopped. For automatic shutdown, start a fresh task
+and leave it empty. Check for `ER_SERVER_IDLE shutdown` in CloudWatch and confirm
+the task stops with exit code 0 and no replacement.
 
 ## Statistics volume
 

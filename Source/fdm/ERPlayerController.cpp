@@ -15,6 +15,9 @@
 #include "ERAudioProbe.h"
 #include "ERAimPunchProbe.h"
 #include "EROnline.h"
+#include "ERServerIdle.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
 #include "ERRecon.h"
 #include "ERInterfaceStyle.h"
 #include "ERHUDLayout.h"
@@ -174,6 +177,43 @@ void UERGameInstance::Init()
     ERServer::Load(ServerRules,GGameUserSettingsIni,TEXT("RespawnAndRage.ServerRules"));
     // Game.ini remains the source for direct/dedicated launches.
     for(const auto& V:SessionRules.Values)if(!ServerRules.Has(V.Key))ServerRules.Set(V.Key,V.Value);
+    if (IsRunningDedicatedServer())
+    {
+        const int32 Timeout = FERServerIdle::TimeoutSeconds(FPlatformMisc::GetEnvironmentVariable(TEXT("AWS_EXECUTION_ENV")),
+            FPlatformMisc::GetEnvironmentVariable(TEXT("RR_SERVER_IDLE_SECONDS")).TrimStartAndEnd());
+        if (Timeout > 0)
+        {
+            ServerIdleTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this,
+                [this, Timeout, Idle = FERServerIdle()](float) mutable
+            {
+                if (bQuitRequested) return false;
+                const UWorld* World = GetWorld();
+                const UNetDriver* Driver = World ? World->GetNetDriver() : nullptr;
+                // Count admitted connections, including clients loading a map. Bots and
+                // discovery traffic never complete the game connection handshake.
+                const bool bHasClients = Driver && Driver->ClientConnections.ContainsByPredicate([](const UNetConnection* Client)
+                {
+                    return Client && !Client->IsClosingOrClosed() &&
+                        (Client->ClientLoginState == EClientLoginState::Welcomed || Client->ClientLoginState == EClientLoginState::ReceivedJoin);
+                });
+                switch (Idle.Observe(FPlatformTime::Seconds(), bHasClients, Timeout))
+                {
+                case FERServerIdle::EEvent::Started:
+                    UE_LOG(LogTemp, Display, TEXT("ER_SERVER_IDLE started timeout=%d"), Timeout);
+                    break;
+                case FERServerIdle::EEvent::Cancelled:
+                    UE_LOG(LogTemp, Display, TEXT("ER_SERVER_IDLE cancelled"));
+                    break;
+                case FERServerIdle::EEvent::Expired:
+                    UE_LOG(LogTemp, Display, TEXT("ER_SERVER_IDLE shutdown timeout=%d"), Timeout);
+                    QuitGame();
+                    return false;
+                default: break;
+                }
+                return true;
+            }));
+        }
+    }
     DiscoveryTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UERGameInstance::TickDiscovery));
     NetworkFailureHandle = GEngine->OnNetworkFailure().AddUObject(this, &UERGameInstance::NetworkFailure);
     TravelFailureHandle = GEngine->OnTravelFailure().AddUObject(this, &UERGameInstance::TravelFailure);
@@ -197,6 +237,7 @@ void UERGameInstance::SaveSkins()
 }
 void UERGameInstance::Shutdown()
 {
+    FTSTicker::GetCoreTicker().RemoveTicker(ServerIdleTicker);
     FTSTicker::GetCoreTicker().RemoveTicker(DiscoveryTicker);
     CloseDiscoverySocket();
     GetSubsystem<UEROnline>()->Leave();
