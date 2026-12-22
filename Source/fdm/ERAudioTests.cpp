@@ -100,8 +100,12 @@ bool FERAudioAssetsTest::RunTest(const FString&)
         TestFalse(TEXT("Separate palette per weapon"),Distinct.Contains(Audio));Distinct.Add(Audio);
         TestTrue(TEXT("Actual variants"),Audio->Variants.Num()>0);
         const FString Slot(Key);
-        const bool Mixed = Slot == TEXT("Pistol") || Slot == TEXT("Shotgun") || Slot == TEXT("Assault");
+        const bool Mixed = Slot == TEXT("Pistol") || Slot == TEXT("Assault");
         if (Mixed) TestEqual(TEXT("Three mixed shots"), Audio->Variants.Num(), 3);
+        if (Slot == TEXT("Shotgun") && TestEqual(TEXT("One shotgun shot"), Audio->Variants.Num(), 1))
+        {
+            TestEqual(TEXT("Shotgun recording"), GetNameSafe(Audio->Variants[0].Get()), FString(TEXT("S_ER_Shotgun_Hyperix6")));
+        }
         if (TestNotNull(TEXT("Reload track"), Data->ReloadSound.Get()))
         {
             TestEqual(TEXT("Slot-specific reload mix"), Data->ReloadSound->GetName(), FString(TEXT("S_ER_Reload_")) + Slot);

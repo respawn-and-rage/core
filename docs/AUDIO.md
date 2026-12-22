@@ -10,7 +10,8 @@ Owner plays centred 2D; others spatial (300cm inner, 3700cm falloff). 24 per own
 
 | Slot | Source |
 | --- | --- |
-| Pistol, Shotgun, Assault | FreeWeaponSFX_v1.1, three mono mixes of attacks and ambient tails per slot |
+| Pistol, Assault | FreeWeaponSFX_v1.1, three mono mixes of attacks and ambient tails per slot |
+| Shotgun | Freesound 660299, hyperix6 (CC0), one mono take via `setup_shotgun_audio.py` |
 | SMG | Free Firearm Sound Library (CC0), M45 |
 | Marksman | Freesound 855843, serøutōnin//deprivəd (CC0) |
 | Sniper | Freesound 398348, EvanBoyerman (CC BY 3.0), attack aligned by 70ms |

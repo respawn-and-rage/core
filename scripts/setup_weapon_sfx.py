@@ -20,7 +20,7 @@ rate = 44100
 # Normalized animation positions, shot length, and gain for the two ambience layers.
 profiles = {
     'Pistol': ('Handgun', (.01, .18, .35, .54, .74), 1.65, 1.0),
-    'Shotgun': ('Shotgun', (.01, .22, .39, .56, .82), 2.1, .48),
+    'Shotgun': ('Shotgun', (.01, .22, .39, .56, .82), 0, 0),
     'Assault': ('AssaultRifle', (.02, .22, .47, .71), 1.15, .65),
     'SMG': ('AssaultRifle', (.01, .18, .41, .68), 0, 0),
     # Carbine is the internal slot for the Marksman.

@@ -39,11 +39,12 @@ try:
     host.wait(timeout=360);time.sleep(1)
     ht=hostlog.read_text(errors='replace');ct=clientlog.read_text(errors='replace')
     checks={'probe':host.returncode==0 and 'ER_AUDIO_COMPLETE result=PASS' in ht and 'ER_AUDIO_FAIL' not in ht}
+    single_takes={'DA_ER_Shot_'+gun for gun in ('Milkor','Sniper','Carbine','Shotgun')}
     for peer,txt in [('host',ht),('client',ct)]:
         last={};counts={};distinct={};valid=True
         for pawn,local,palette,variant,event,pellets in re.findall(r'ER_SHOT_AUDIO pawn=(\S+) local=(\d) palette=(\S+) variant=(-?\d+) event=(\d+) pellets=(\d+)',txt):
             index=int(variant);key=(pawn,palette);last_index=last.get(key)
-            valid &= index>=0 and (palette in ('DA_ER_Shot_Milkor','DA_ER_Shot_Sniper','DA_ER_Shot_Carbine') or last_index!=index)
+            valid &= index>=0 and (palette in single_takes or last_index!=index)
             last[key]=index;counts[(palette,local)]=counts.get((palette,local),0)+1;distinct.setdefault(palette,set()).add(index)
         checks[peer+'_no_adjacent_repeat']=valid and bool(counts)
         pellet_counts=[int(n) for n in re.findall(r'ER_PELLET_TRACERS pawn=\S+ weapon=DA_Shotgun count=(\d+)',txt)]
@@ -54,7 +55,7 @@ try:
         for gun in ['Pistol','SMG','Shotgun','Assault','Carbine','Sniper','Milkor']:
             palette='DA_ER_Shot_'+gun
             for perspective in ['0','1']:checks[f'{peer}_{gun}_perspective_{perspective}']=counts.get((palette,perspective),0)>=20
-            checks[f'{peer}_{gun}_variety']=len(distinct.get(palette,set()))>=3 if gun not in ('Milkor','Sniper','Carbine') else len(distinct.get(palette,set()))>=1
+            checks[f'{peer}_{gun}_variety']=distinct.get(palette)=={0} if palette in single_takes else len(distinct.get(palette,set()))>=3
         if a.render:
             passes=re.findall(r'ER_FLYBY gain=\S+ started=1 sample=S_ER_Flyby_(\d+)',txt)
             checks[peer+'_near_miss']=passes in (['1','2','1'],['2','1','2'])
