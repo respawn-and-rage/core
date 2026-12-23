@@ -20,6 +20,11 @@ chunk; one `UDynamicMeshComponent` (`Cells_P<id>_G<group>`) draws and collides f
 to 8×8 chunks of one panel, so most panels are a single component, intact or damaged. Dirty
 chunks and their face neighbours rebuild their caches; each touched group then uploads mesh and
 collision together, once per batch. Group names are deterministic movement bases.
+When damage, collapse or a committed network update changes geometry in the
+camera frustum, the next main game view family skips hardware occlusion queries.
+This clears stale visibility from the intact wall while preserving temporal
+antialiasing history. HP-only changes leave visibility alone. See the
+[breach check](PERFORMANCE.md#directional-shadows) for the rendered test.
 A full rectangular panel spanning multiple chunks in one group renders as six faces
 until a cell is missing. The chunk caches stay available for openings and regeneration.
 Hollow skins and multi-group panels retain their own geometry.

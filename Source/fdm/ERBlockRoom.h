@@ -278,6 +278,7 @@ private:
     TArray<TArray<ERCellMesh::FQuad>> ChunkFaceCache;
     TArray<TArray<FBox>> ChunkBoxCache;
     TSet<int32> DirtyCellGroups;
+    TSharedPtr<class FERBreachVisibility, ESPMode::ThreadSafe> BreachVisibility;
     UPROPERTY() TMap<int32,TObjectPtr<class UDynamicMeshComponent>> SkinMeshes;
     TMap<const UPrimitiveComponent*,int32> SkinComponentPanels;
     TMap<int32,ERMeshCells::FCache> SkinClipCaches;
@@ -319,6 +320,7 @@ private:
     void BuildCellComponents();
     void ClearCells();
     void RebuildCellChunk(int32 Chunk);
+    void CommitCellMeshes(TConstArrayView<int32> DirtyChunks);
     void FlushCellGroups();
     void DisableEmptyCellCollision();
     void FlushSkinMeshes();

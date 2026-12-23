@@ -6,19 +6,15 @@
 #include "ERBlockTarget.h"
 #include "Components/DynamicMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/World.h"
-#include "Engine/Engine.h"
-#include "Misc/ScopeExit.h"
+#include "ERScopedTestWorld.h"
 #include "Misc/AutomationTest.h"
 #include "ERMapTestTemplates.h"
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERAlleyArchitectureTest,"EclipseRecoil.Destruction.MiddleEasternArchitecture",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERAlleyArchitectureTest::RunTest(const FString& Parameters)
 {
-    UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
-    auto* W=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!W)return false;
-    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(W);
-    ON_SCOPE_EXIT { W->DestroyWorld(false);GEngine->DestroyWorldContext(W); };
+    FERScopedTestWorld Fixture;
+    auto* W=Fixture.Get();if(!W)return false;
     auto* M=W->SpawnActor<AERProceduralMap>();M->LayoutConfig.TemplateAsset=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys"));M->LayoutConfig.Seed=73;M->bCeilings=false;
     if(!TestTrue(TEXT("destructible district builds"),M->Regenerate()))return false;
     const FCollisionQueryParams HouseQuery(SCENE_QUERY_STAT(ERAlleyHouseExit),false);
@@ -128,16 +124,16 @@ bool FERAlleyArchitectureTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERAlleyBrickTowerTest,"EclipseRecoil.Destruction.MiddleEasternBrickTowers",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERAlleyBrickTowerTest::RunTest(const FString&)
 {
-    UWorld::InitializationValues Values;Values.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
-    auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&Values);if(!World)return false;
+    FERScopedTestWorld Fixture;
+    auto* World=Fixture.Get();if(!World)return false;
     auto* Map=World->SpawnActor<AERProceduralMap>();
     Map->LayoutConfig.TemplateAsset=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys"));
     // A sized match selects Classic. Exercise the authored tower district
     // through the unsized recipe path, as in the house destruction test.
     Map->LayoutConfig.ExpectedTeamSize=0;Map->LayoutConfig.Seed=42;Map->bCeilings=false;
-    if(!TestTrue(TEXT("Brick tower district builds"),Map->Regenerate())){World->DestroyWorld(false);return false;}
+    if(!TestTrue(TEXT("Brick tower district builds"),Map->Regenerate()))return false;
     const auto& Layout=Map->GetLayout();
-    if(!TestTrue(TEXT("paired climbable towers exist"),Layout.DistrictTowers.Num()>=2)){World->DestroyWorld(false);return false;}
+    if(!TestTrue(TEXT("paired climbable towers exist"),Layout.DistrictTowers.Num()>=2))return false;
     const auto& Ladder=Layout.DistrictTowers[0];const float Height=Layout.DistrictTowerHeights[0];
     // The first tower has a 6m footprint; its ladder is 35cm outside the east face.
     const FVector Center=Ladder.TransformPosition({-335,0,0});
@@ -152,7 +148,7 @@ bool FERAlleyBrickTowerTest::RunTest(const FString&)
         TestTrue(TEXT("tower brick layers are at most10cm thick with ordinary strength"),Panel.Size.GetMin()<=10.01 && Panel.Strength==1);
         if(FVector::Dist2D(Mid,Center)<1 && FMath::IsNearlyEqual(float(Mid.Z-Center.Z),Height-5,.1f))Deck=I;
     }
-    if(!TestTrue(TEXT("thin brick platform is present"),Deck!=INDEX_NONE)){World->DestroyWorld(false);return false;}
+    if(!TestTrue(TEXT("thin brick platform is present"),Deck!=INDEX_NONE))return false;
     const auto& Platform=Cells.GetPanels()[Deck];
     const FERCellId DeckCell{Deck,Platform.Dims.X/2,Platform.Dims.Y/2,Platform.Dims.Z/2};
     TestFalse(TEXT("sniper platform is not permanently anchored"),Platform.bAnchored || Platform.bAnchorBottom);
@@ -228,7 +224,7 @@ bool FERAlleyBrickTowerTest::RunTest(const FString&)
     Map->RequestSupportCheck();for(int32 I=0;I<500 && Map->IsSupportPending();++I)Map->StepSupport();
     TestFalse(TEXT("loss of tower walls collapses the sniper platform"),Cells.IsAlive(DeckCell));
     TestTrue(TEXT("collapsed tower retains valid cell mappings"),Map->ValidateCells());
-    World->DestroyWorld(false);return true;
+    return true;
 }
 
 #endif

@@ -19,7 +19,8 @@ label='industrial'+('-network' if args.network else '-game' if args.game or args
 if not(args.game or args.render or args.network):
     path=out/(label+'.log')
     with path.open('w') as f:
-        r=subprocess.run(common+['-nullrhi','-ExecCmds=Automation RunTests EclipseRecoil.Destruction.CentralBuilding','-TestExit=Automation Test Queue Empty'],stdout=f,stderr=subprocess.STDOUT,timeout=240)
+        r=subprocess.run(common+['-nullrhi','-ini:Engine:[ConsoleVariables]:HomeScreen.EnableHomeScreen=0',
+            '-ExecCmds=Automation RunTests EclipseRecoil.Destruction.CentralBuilding','-TestExit=Automation Test Queue Empty'],stdout=f,stderr=subprocess.STDOUT,timeout=240)
     text=path.read_text(errors='replace')
     passed=r.returncode==0 and all('Result={Success} Name={'+s+'}' in text for s in ['CentralBuildingLayout','CentralBuildingCollision','CentralBuildingEvolution']) and 'Result={Fail}' not in text
     print('\n'.join(x for x in text.splitlines() if 'ER_CENTRAL_' in x or 'Error:' in x or 'Result={' in x));print('Log:',path)

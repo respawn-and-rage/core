@@ -2,6 +2,7 @@
 #include "ERLayoutSolids.h"
 #include "ERMapPlayability.h"
 #include "Engine/World.h"
+#include "Components/PrimitiveComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 

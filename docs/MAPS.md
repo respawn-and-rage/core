@@ -91,6 +91,9 @@ geometry. Source maps, scripts and textures stay outside the project.
   rule is not. Exhausted retries fail closed. Destruction may open lines later.
 - Walkable decks, roofs and treads use solid surfaces with matching visible and collision
   geometry. Detailed art never provides a walkable surface.
+- Use `UERMapMeshComponent` for generated surfaces with triangle collision. In the editor
+  it keys the Chaos cache by the actual collision data so different terrain heights,
+  triangulations and breach shapes stay distinct across regenerations.
 - Protect exposed stair landings and switchbacks with approximately 1 m high guards.
   Leave the stair mouth and any continuation open. Keep at least 1 m of usable width
   through passages. Shared furniture and Alleys crate placement reject gaps between

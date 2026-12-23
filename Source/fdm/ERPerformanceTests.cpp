@@ -46,6 +46,15 @@ bool FERPerformancePreferencesTest::RunTest(const FString&)
         return TestNotNull(Name,Variable) ? Variable->GetInt() : INDEX_NONE;
     };
     const bool Optimized=ERPerformance::UseGpuOptimizations();
+    auto CheckShadows=[&](int32 Samples)
+    {
+        const bool PCSS=Optimized && Samples>0;
+        TestEqual(TEXT("Directional projection follows the low shadow budget"),
+            Value(TEXT("r.Shadow.Virtual.ProjectionMethodDirectional")),PCSS ? 1:0);
+        TestEqual(TEXT("Directional PCSS samples revert to shadow group 2 outside the budget"),
+            Value(TEXT("r.Shadow.Virtual.PCSS.SampleCountDirectional")),PCSS ? Samples:16);
+    };
+    CheckShadows(16);
     const auto* ShadowRays=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"));
     if(!TestNotNull(TEXT("Directional shadow sampling is available"),ShadowRays)) return false;
     const int32 StandardRays=ShadowRays->GetInt();
@@ -79,14 +88,25 @@ bool FERPerformancePreferencesTest::RunTest(const FString&)
     TestEqual(TEXT("Competitive still disables cloth"),Value(TEXT("p.ClothPhysics")),0);
     TestEqual(TEXT("Competitive preset trims bullet holes"),Loaded.BulletHoleLimit(),16);
     TestEqual(TEXT("Competitive uses low shadow resolution"),Value(TEXT("r.Shadow.MaxResolution")),512);
-    TestEqual(TEXT("Competitive soft shadow budget"),ShadowRays->GetInt(),Optimized ? 4:StandardRays);
+    CheckShadows(8);
+    TestEqual(TEXT("Competitive SMRT comparison budget"),ShadowRays->GetInt(),Optimized ? 4:StandardRays);
     TestEqual(TEXT("Competitive TSR history"),Value(TEXT("r.TSR.History.UpdateQuality")),Optimized ? 1:2);
     TestEqual(TEXT("Competitive skips older TSR frames"),Value(TEXT("r.TSR.Resurrection")),Optimized ? 0:StandardResurrection);
     TestEqual(TEXT("Competitive bloom"),Value(TEXT("r.BloomQuality")),Optimized ? 3:4);
     TestEqual(TEXT("Competitive keeps the capped TSR output on 4K"),Loaded.ReducedOutputScale({3840,2160}),1.f);
     TestEqual(TEXT("Reloaded Competitive keeps the capped TSR output on 5K"),Preset.ReducedOutputScale({5120,2880}),1.f);
     TestEqual(TEXT("1080p keeps its original output"),Loaded.ReducedOutputScale({1920,1080}),1.f);
+    Preset.GI=1;
+    Preset.Apply();
+    CheckShadows(0);
+    Preset.GI=0;
+    Preset.Shadows=2;
+    Preset.Apply();
+    CheckShadows(0);
+    Loaded.Apply();
+    CheckShadows(8);
     Loaded.ApplyPreset(ERPerformance::EPreset::Balanced);
+    CheckShadows(0);
     TestEqual(TEXT("Balanced restores directional rays after Competitive"),ShadowRays->GetInt(),StandardRays);
     TestEqual(TEXT("Balanced keeps local shadow resolution"),Value(TEXT("r.Shadow.MaxResolution")),1024);
     TestEqual(TEXT("Balanced preserves TSR history quality"),Value(TEXT("r.TSR.History.UpdateQuality")),2);
@@ -100,7 +120,11 @@ bool FERPerformancePreferencesTest::RunTest(const FString&)
     const auto* Roughness=IConsoleManager::Get().FindConsoleVariable(TEXT("r.SSR.MaxRoughness"));
     if(!TestNotNull(TEXT("SSR cutoff is available"),Roughness)) return false;
     TestEqual(TEXT("Balanced limits SSR to smoother surfaces"),Roughness->GetFloat(),Optimized ? .65f:-1.f);
+    Loaded.ApplyPreset(ERPerformance::EPreset::Competitive);
+    Loaded.ApplyPreset(ERPerformance::EPreset::Performance);
+    CheckShadows(16);
     Loaded.ApplyPreset(ERPerformance::EPreset::Quality);
+    CheckShadows(0);
     CheckLighting(1,100);
     TestEqual(TEXT("Quality restores TSR behavior"),Value(TEXT("r.TSR.Resurrection")),StandardResurrection);
     TestEqual(TEXT("Quality restores the Lumen probe budget"),Value(TEXT("r.Lumen.IrradianceFieldGather.NumProbesToTraceBudget")),100);

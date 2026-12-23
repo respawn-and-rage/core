@@ -201,7 +201,13 @@ bool AERCharacter::ConfigureFieldClothing(USkeletalMesh* TargetMesh,bool Skirt,U
                 }
             if(Bound!=1){UE_LOG(LogTemp,Error,TEXT("ER_CLOTH_BIND_SECTIONS mesh=%s lod=%d count=%d sections=%d"),*TargetMesh->GetName(),L,Bound,Model->LODModels[L].Sections.Num());return false;}
         }
-        Cloth->BuildLodTransitionData();Cloth->InvalidateAllCachedData();++Tuned;
+        // UE 5.9 deprecates this method in favour of itself. Its own clothing
+        // factory still uses it to rebuild the maps between simulation LODs.
+        PRAGMA_DISABLE_DEPRECATION_WARNINGS
+        Cloth->BuildLodTransitionData();
+        PRAGMA_ENABLE_DEPRECATION_WARNINGS
+        Cloth->InvalidateFlaggedCachedData(EClothingCachedDataFlagsCommon::All);
+        ++Tuned;
     }
     TargetMesh->PostEditChange();TargetMesh->MarkPackageDirty();
     UE_LOG(LogTemp,Display,TEXT("ER_FIELD_CLOTHING mesh=%s skirt=%d assets=%d"),*TargetMesh->GetName(),Skirt,Tuned);

@@ -16,7 +16,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundWave.h"
 #include "Sound/SoundAttenuation.h"
-#include "Components/DynamicMeshComponent.h"
+#include "ERMapMeshComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
@@ -885,7 +885,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
     if(auto* Surface=Layout.GroundSurface ? Layout.GroundSurface:FloorSurface.Get())Floor->SetMaterial(0,Surface);
     if(GeneratedGround)
     {
-        AlleyTerrain=NewObject<UDynamicMeshComponent>(this,TEXT("AlleyTerrain"));AddInstanceComponent(AlleyTerrain);
+        AlleyTerrain=NewObject<UERMapMeshComponent>(this,TEXT("AlleyTerrain"));AddInstanceComponent(AlleyTerrain);
         AlleyTerrain->SetMobility(EComponentMobility::Movable);AlleyTerrain->SetNetAddressable();AlleyTerrain->SetupAttachment(RootComponent);
         AlleyTerrain->SetCanEverAffectNavigation(false);AlleyTerrain->SetDeferredCollisionUpdatesEnabled(true,false);
         AlleyTerrain->SetComplexAsSimpleCollisionEnabled(true,false);AlleyTerrain->SetCollisionProfileName(TEXT("BlockAll"));
@@ -897,7 +897,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
     }
     if(!Layout.TerrainRockBase.IsEmpty())
     {
-        RidgeBedrock=NewObject<UDynamicMeshComponent>(this,TEXT("RidgeBedrock"));
+        RidgeBedrock=NewObject<UERMapMeshComponent>(this,TEXT("RidgeBedrock"));
         RidgeBedrock->SetMobility(EComponentMobility::Movable);RidgeBedrock->SetNetAddressable();
         AddInstanceComponent(RidgeBedrock);RidgeBedrock->SetupAttachment(RootComponent);
         RidgeBedrock->SetCanEverAffectNavigation(false);RidgeBedrock->SetDeferredCollisionUpdatesEnabled(true,false);
@@ -908,7 +908,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
     if(!Layout.Boulders.IsEmpty() || !Layout.Crags.IsEmpty())
     {
         // One mesh for every boulder and crag: what is seen is what blocks, for pawns and rounds alike.
-        RockField=NewObject<UDynamicMeshComponent>(this,TEXT("RockField"));AddInstanceComponent(RockField);
+        RockField=NewObject<UERMapMeshComponent>(this,TEXT("RockField"));AddInstanceComponent(RockField);
         RockField->SetMobility(EComponentMobility::Movable);RockField->SetNetAddressable();RockField->SetupAttachment(RootComponent);
         RockField->SetCanEverAffectNavigation(false);RockField->SetDeferredCollisionUpdatesEnabled(true,false);
         RockField->SetComplexAsSimpleCollisionEnabled(true,false);RockField->SetCollisionProfileName(TEXT("BlockAll"));
@@ -945,7 +945,7 @@ void AERProceduralMap::ConfigureTemplateFloors()
         if(Metal.TriangleCount()==0)return;
         // Bound each cooked mesh well below Unreal's complex-collision limit.
         // Cooking is synchronous, so no client can open a gate on missing wire.
-        auto* Part=NewObject<UDynamicMeshComponent>(this,*FString::Printf(TEXT("IndustrialFenceMetal_%d"),FenceMetal.Num()));
+        auto* Part=NewObject<UERMapMeshComponent>(this,*FString::Printf(TEXT("IndustrialFenceMetal_%d"),FenceMetal.Num()));
         AddInstanceComponent(Part);Part->SetMobility(EComponentMobility::Movable);Part->SetNetAddressable();
         Part->SetupAttachment(RootComponent);Part->SetCanEverAffectNavigation(false);
         Part->SetDeferredCollisionUpdatesEnabled(true,false);Part->SetComplexAsSimpleCollisionEnabled(true,false);

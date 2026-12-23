@@ -15,6 +15,7 @@ struct FSettings
     int32 ResolutionTargetFPS() const { return Automatic==Auto90 ? 90:60; }
     // Presets persist their component settings, not a preset index.
     bool CompetitiveBudget() const { return Effects==0 && PostProcess==0; }
+    bool PerformanceBudget() const { return Effects==1 && PostProcess==1; }
     bool BalancedBudget() const { return Effects==2 && PostProcess==2; }
     float ReducedOutputScale(FIntPoint Viewport) const;
     void Load();

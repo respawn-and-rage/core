@@ -526,8 +526,7 @@ void AERBlockRoom::StepSupport()
         RebuildProfile={};
         const auto Batch=CellWorld.DetachCells(Cells);
         // Static collision of the whole batch goes before any debris wakes Chaos.
-        for (int32 Chunk:Batch.DirtyChunks) RebuildCellChunk(Chunk);
-        FlushSkinMeshes();
+        CommitCellMeshes(Batch.DirtyChunks);
         LastDetached=Batch.Destroyed;
         PublishCellChanges(Batch.ChangedChunks);
         EmitGlassBreaks(Batch.BrokenGlassPanes);

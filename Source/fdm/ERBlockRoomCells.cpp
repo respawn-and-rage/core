@@ -7,7 +7,7 @@
 #include "ERCellRecovery.h"
 #include "ERPlayerController.h"
 #include "ERProceduralMap.h"
-#include "Components/DynamicMeshComponent.h"
+#include "ERMapMeshComponent.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "EngineUtils.h"
@@ -21,6 +21,9 @@
 #include "Misc/Crc.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/App.h"
+#include "SceneView.h"
+#include "SceneViewExtension.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
@@ -49,8 +52,57 @@ namespace
     }
 }
 
+// Occlusion results from the intact wall can hide newly exposed objects for a
+// frame. Discard those queries only for the next affected gameplay view family.
+// A camera cut would also discard temporal history across the whole screen.
+class FERBreachVisibility final : public FWorldSceneViewExtension
+{
+public:
+    using FWorldSceneViewExtension::FWorldSceneViewExtension;
+
+    void Add(const FBox& Bounds)
+    {
+        if (Frame != GFrameCounter)
+        {
+            Pending.Reset();
+            Frame = GFrameCounter;
+        }
+        Pending.Add(Bounds);
+    }
+
+    virtual void BeginRenderViewFamily(FSceneViewFamily& Family) override
+    {
+        if (!Family.bIsMainViewFamily || Pending.IsEmpty()) return;
+        for (const FSceneView* View : Family.Views)
+        {
+            if (Pending.ContainsByPredicate([View](const FBox& Box)
+                { return View->ViewFrustum.IntersectBox(Box.GetCenter(), Box.GetExtent()); }))
+            {
+                Family.EngineShowFlags.SetDisableOcclusionQueries(true);
+                break;
+            }
+        }
+        Pending.Reset();
+    }
+
+private:
+    uint64 Frame = 0;
+    TArray<FBox> Pending;
+};
+
+void AERBlockRoom::CommitCellMeshes(TConstArrayView<int32> DirtyChunks)
+{
+    for (int32 Chunk : DirtyChunks) RebuildCellChunk(Chunk);
+    FlushSkinMeshes();
+    if (DirtyChunks.IsEmpty() || !FApp::CanEverRender() || GetNetMode() == NM_DedicatedServer || !GetWorld()->IsGameWorld()) return;
+    if (!BreachVisibility) BreachVisibility = FSceneViewExtensions::NewExtension<FERBreachVisibility>(GetWorld());
+    for (int32 Chunk : DirtyChunks)
+        BreachVisibility->Add(CellWorld.GetChunks()[Chunk].Bounds.TransformBy(GetActorTransform()));
+}
+
 void AERBlockRoom::ClearCells()
 {
+    BreachVisibility.Reset();
     for (const auto& Chunks : CellGroupChunks) if (auto* Mesh = CellMeshes.IsValidIndex(Chunks[0]) ? CellMeshes[Chunks[0]].Get() : nullptr)
     {
         RemoveInstanceComponent(Mesh); Mesh->DestroyComponent();
@@ -86,7 +138,7 @@ void AERBlockRoom::BuildCellComponents()
                 for (int32 CZ = TZ; CZ < FMath::Min(TZ + CellGroupTile, Panel.ChunksZ); ++CZ)
                     for (int32 CX = TX; CX < FMath::Min(TX + CellGroupTile, Panel.ChunksX); ++CX)
                         Members.Add(Panel.FirstChunk + CZ * Panel.ChunksX + CX);
-                auto* Mesh = NewObject<UDynamicMeshComponent>(this, *FString::Printf(TEXT("Cells_P%d_G%d"), Panel.Id, Group));
+                auto* Mesh = NewObject<UERMapMeshComponent>(this, *FString::Printf(TEXT("Cells_P%d_G%d"), Panel.Id, Group));
                 AddInstanceComponent(Mesh);
                 Mesh->SetMobility(EComponentMobility::Movable);
                 // Movable groups become pawns' movement bases: corrections carry them by
@@ -332,7 +384,7 @@ void AERBlockRoom::FlushSkinMeshes()
         const auto& P=CellWorld.GetPanels()[SkinPanelIndex];auto* Mesh=SkinMeshes.FindRef(SkinPanelIndex).Get();
         if(!Mesh)
         {
-            Mesh=NewObject<UDynamicMeshComponent>(this,*FString::Printf(TEXT("Cells_Skin_P%d"),P.Id));AddInstanceComponent(Mesh);
+            Mesh=NewObject<UERMapMeshComponent>(this,*FString::Printf(TEXT("Cells_Skin_P%d"),P.Id));AddInstanceComponent(Mesh);
             Mesh->SetMobility(EComponentMobility::Movable);Mesh->SetNetAddressable();Mesh->SetupAttachment(RootComponent);Mesh->SetRelativeTransform(P.Transform);
             Mesh->SetDeferredCollisionUpdatesEnabled(true,false);Mesh->SetMeshDrawPath(EDynamicMeshDrawPath::StaticDraw);Mesh->SetTangentsType(EDynamicMeshComponentTangentsMode::AutoCalculated);
             Mesh->bEnableComplexCollision=true;Mesh->CollisionType=CTF_UseComplexAsSimple;Mesh->SetCollisionProfileName(TEXT("BlockAll"));Mesh->SetCanEverAffectNavigation(false);
@@ -426,8 +478,7 @@ FERBlockBatchResult AERBlockRoom::ApplyCellBatch(const TMap<FERCellId, float>& D
     RebuildProfile = {}; UpdateProfile = {};
     const auto Batch = CellWorld.ApplyDamage(Damage);
     UpdateProfile.LogicalMs = (FPlatformTime::Seconds() - Start) * 1000;
-    for (int32 Chunk : Batch.DirtyChunks) RebuildCellChunk(Chunk);
-    FlushSkinMeshes();
+    CommitCellMeshes(Batch.DirtyChunks);
     UpdateProfile.MeshMs = RebuildProfile.MeshMs; UpdateProfile.CollisionMs = RebuildProfile.CollisionMs;
     UpdateProfile.Quads = RebuildProfile.Quads; UpdateProfile.Boxes = RebuildProfile.Boxes; UpdateProfile.Groups = RebuildProfile.Groups;
     Result.Damaged = Batch.Damaged; Result.Destroyed = Batch.Destroyed; Result.GroupsRebuilt = Batch.DirtyChunks.Num();
@@ -887,8 +938,7 @@ bool AERBlockRoom::ApplyCellSnapshot(const FERBlockNetworkDescriptor& Descriptor
     }
     auto Dirty=DirtySet.Array();Dirty.Sort();
     RebuildProfile = {};
-    for (int32 Chunk : Dirty) RebuildCellChunk(Chunk);
-    FlushSkinMeshes();
+    CommitCellMeshes(Dirty);
     AppliedPageVersions=Descriptor.PageVersions;
     AppliedSequence = Descriptor.Sequence;
     if(Recovery)bNetworkError=false;

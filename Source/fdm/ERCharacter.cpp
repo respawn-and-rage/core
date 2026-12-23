@@ -29,6 +29,7 @@
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
+#include "TimerManager.h"
 #include "ERRecon.h"
 #include "AnimationRuntime.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -371,12 +372,14 @@ AERCharacter::AERCharacter(const FObjectInitializer& ObjectInitializer)
     FirstPersonBody->SetCastShadow(false);
     FirstPersonBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     FirstPersonRifle = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("FirstPersonRifle"));
-    FirstPersonRifle->SetupAttachment(FirstPersonBody, TEXT("HandGrip_R"));
+    // Native defaults and collision-only pawns have no skeletal assets. Bind
+    // sockets once the Blueprint, team appearance or weapon supplies the mesh.
+    FirstPersonRifle->SetupAttachment(FirstPersonBody);
     FirstPersonRifle->SetOnlyOwnerSee(true);
     FirstPersonRifle->SetCastShadow(false);
     FirstPersonRifle->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     WorldRifle = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("WorldRifle"));
-    WorldRifle->SetupAttachment(GetMesh(), TEXT("HandGrip_R"));
+    WorldRifle->SetupAttachment(GetMesh());
     FirstPersonSight = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("FirstPersonSight"));
     FirstPersonSight->SetupAttachment(FirstPersonRifle); FirstPersonSight->SetOnlyOwnerSee(true);
     WorldSight = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("WorldSight"));
@@ -393,10 +396,10 @@ AERCharacter::AERCharacter(const FObjectInitializer& ObjectInitializer)
     WorldRifle->SetOwnerNoSee(true);
     WorldRifle->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     FirstPersonMuzzleFlash = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FirstPersonMuzzleFlash"));
-    FirstPersonMuzzleFlash->SetupAttachment(FirstPersonRifle, TEXT("Muzzle"));
+    FirstPersonMuzzleFlash->SetupAttachment(FirstPersonRifle);
     FirstPersonMuzzleFlash->SetOnlyOwnerSee(true);
     WorldMuzzleFlash = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WorldMuzzleFlash"));
-    WorldMuzzleFlash->SetupAttachment(WorldRifle, TEXT("Muzzle"));
+    WorldMuzzleFlash->SetupAttachment(WorldRifle);
     WorldMuzzleFlash->SetOwnerNoSee(true);
     for (auto* Flash : {FirstPersonMuzzleFlash.Get(), WorldMuzzleFlash.Get()})
     {
@@ -478,8 +481,14 @@ void AERCharacter::BeginPlay()
             Component->SetLightingChannels(true, true, false);
     // Existing Blueprint instances may still serialize the old camera attachment.
     // Align the rifle's GripPoint origin to the mannequin's matching grip socket.
-    FirstPersonRifle->AttachToComponent(FirstPersonBody, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("HandGrip_R"));
-    WorldRifle->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("HandGrip_R"));
+    if (FirstPersonBody->GetSkeletalMeshAsset())
+        FirstPersonRifle->AttachToComponent(FirstPersonBody, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("HandGrip_R"));
+    if (GetMesh()->GetSkeletalMeshAsset())
+        WorldRifle->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("HandGrip_R"));
+    if (FirstPersonRifle->GetSkeletalMeshAsset())
+        FirstPersonMuzzleFlash->AttachToComponent(FirstPersonRifle, FAttachmentTransformRules::KeepRelativeTransform, TEXT("Muzzle"));
+    if (WorldRifle->GetSkeletalMeshAsset())
+        WorldMuzzleFlash->AttachToComponent(WorldRifle, FAttachmentTransformRules::KeepRelativeTransform, TEXT("Muzzle"));
     FirstPersonBody->HideBoneByName(TEXT("head"), EPhysBodyOp::PBO_None);
     if (!FirstPersonVisibleMaterialSlots.IsEmpty()) if (const auto* BodyMesh = FirstPersonBody->GetSkeletalMeshAsset())
         for (int32 LOD = 0; LOD < BodyMesh->GetLODNum(); ++LOD)
@@ -739,6 +748,8 @@ void AERCharacter::Tick(float DeltaTime)
                 // These assets share the fitted FPS bind rig, grips and weapon poses.
                 // Preserve the existing component frame and the weapon-specific offset.
                 FirstPersonBody->SetSkeletalMeshAsset(Appearance.FirstPersonMesh);
+                FirstPersonRifle->AttachToComponent(FirstPersonBody, FAttachmentTransformRules::KeepRelativeTransform,
+                    AppliedWeaponData && AppliedWeaponData->bFirstPersonPalmGrip ? TEXT("ER_Palm_R") : TEXT("HandGrip_R"));
                 FirstPersonBody->SetRelativeScale3D(FVector::OneVector);
                 FirstPersonBody->SetRelativeLocation(FirstPersonBodyBaseLocation +
                     (AppliedWeaponData ? AppliedWeaponData->ViewOffset : FVector::ZeroVector));
@@ -1777,14 +1788,14 @@ void AERCharacter::UpdateWeaponPresentation()
         // cosmetic children. Visibility below follows the equipped weapon.
         AppliedWeaponData=nullptr;return;
     }
-    if(Data->bWorldReferencePose)
+    if(GetMesh()->GetSkeletalMeshAsset() && Data->bWorldReferencePose)
     {
         if(WorldRifle->GetAttachSocketName()!=TEXT("ER_Palm_R"))WorldRifle->AttachToComponent(GetMesh(),FAttachmentTransformRules::KeepRelativeTransform,TEXT("ER_Palm_R"));
         WorldRifle->SetAbsolute(false,false,true);
         const float ParentScale=GetMesh()->GetSocketTransform(TEXT("ER_Palm_R")).GetScale3D().X;
         WorldRifle->SetRelativeTransform(ERWorldWeaponPose::Attachment(*Data,ParentScale));
     }
-    else if(WorldRifle->GetAttachSocketName()!=TEXT("HandGrip_R"))
+    else if(GetMesh()->GetSkeletalMeshAsset() && WorldRifle->GetAttachSocketName()!=TEXT("HandGrip_R"))
     {
         WorldRifle->SetAbsolute(false,false,false);WorldRifle->AttachToComponent(GetMesh(),FAttachmentTransformRules::KeepRelativeTransform,TEXT("HandGrip_R"));WorldRifle->SetRelativeTransform(Data->GripTransform);
     }
@@ -1856,8 +1867,9 @@ void AERCharacter::UpdateWeaponPresentation()
     }
     AppliedWeaponData = Data;
     bAppliedReloading = false;
-    FirstPersonRifle->AttachToComponent(FirstPersonBody,FAttachmentTransformRules::KeepRelativeTransform,
-        Data->bFirstPersonPalmGrip ? TEXT("ER_Palm_R") : TEXT("HandGrip_R"));
+    if (FirstPersonBody->GetSkeletalMeshAsset())
+        FirstPersonRifle->AttachToComponent(FirstPersonBody,FAttachmentTransformRules::KeepRelativeTransform,
+            Data->bFirstPersonPalmGrip ? TEXT("ER_Palm_R") : TEXT("HandGrip_R"));
     IronAimBlend=0;
     FirstPersonBody->SetRelativeLocation(FirstPersonBodyBaseLocation + Data->ViewOffset);
     for (auto* Sight : {FirstPersonSight.Get(), WorldSight.Get()})
@@ -1865,8 +1877,10 @@ void AERCharacter::UpdateWeaponPresentation()
     for (auto* Component : {FirstPersonRifle.Get(), WorldRifle.Get()})
     {
         Component->SetSkeletalMeshAsset(Data->Mesh);
+        auto* Flash = Component == FirstPersonRifle ? FirstPersonMuzzleFlash.Get() : WorldMuzzleFlash.Get();
+        Flash->AttachToComponent(Component, FAttachmentTransformRules::KeepRelativeTransform, TEXT("Muzzle"));
         Component->EmptyOverrideMaterials();
-        if(Component==WorldRifle && Data->bWorldReferencePose)Component->SetRelativeTransform(ERWorldWeaponPose::Attachment(*Data,GetMesh()->GetSocketTransform(TEXT("ER_Palm_R")).GetScale3D().X));
+        if(Component==WorldRifle && Data->bWorldReferencePose && GetMesh()->GetSkeletalMeshAsset())Component->SetRelativeTransform(ERWorldWeaponPose::Attachment(*Data,GetMesh()->GetSocketTransform(TEXT("ER_Palm_R")).GetScale3D().X));
         else
         {
             FTransform Grip=Component==FirstPersonRifle && Data->bFirstPersonPalmGrip ? Data->FirstPersonGripTransform : Data->GripTransform;

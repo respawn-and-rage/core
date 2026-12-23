@@ -216,7 +216,22 @@ bool BuildTemplate(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERP
     if(L.OmegaSpawns.IsEmpty())return false;
     for(const auto* Starts:{&L.AlphaSpawns,&L.OmegaSpawns})for(const auto& Start:*Starts)if(Start.ContainsNaN() || !Clear(Start.GetLocation()))
     {UE_LOG(LogTemp,Warning,TEXT("ER_TEMPLATE_SPAWN_REJECT seed=%d point=%s"),C.Seed,*Start.GetLocation().ToString());return false;}
-    for(const auto& P:Patrol)if(!Clear(P)){UE_LOG(LogTemp,Warning,TEXT("ER_TEMPLATE_PATROL_REJECT seed=%d point=%s"),C.Seed,*P.ToString());return false;}
+    // Fire Training samples several candidates. Only the final reference layout
+    // (or a template without retries) must have a clear route on this attempt.
+    auto RejectPath=[&](const FString& Reason)
+    {
+        if(Fire && C.LayoutAttempt<FireTrainingAttempts-1)
+        {
+            UE_LOG(LogTemp,Verbose,TEXT("%s attempt=%d"),*Reason,C.LayoutAttempt);
+        }
+        else
+        {
+            UE_LOG(LogTemp,Warning,TEXT("%s"),*Reason);
+        }
+        return false;
+    };
+    for(const auto& P:Patrol)if(!Clear(P))
+        return RejectPath(FString::Printf(TEXT("ER_TEMPLATE_PATROL_REJECT seed=%d point=%s"),C.Seed,*P.ToString()));
     // Validate complete circulation/room paths, not just their endpoints.
     auto ClearPath=[&](const TArray<FVector>& Path,bool Closed)
     {
@@ -231,7 +246,8 @@ bool BuildTemplate(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERP
                 const FBox Box=FBox(-HalfSize,HalfSize).ExpandBy(FVector(35,35,93));
                 const FVector LocalA=Frame.InverseTransformPositionNoScale(A),LocalB=Frame.InverseTransformPositionNoScale(B);
                 if(FMath::LineBoxIntersection(Box,LocalA,LocalB,LocalB-LocalA))
-                {UE_LOG(LogTemp,Warning,TEXT("ER_TEMPLATE_ROUTE_REJECT seed=%d from=%s to=%s volume=%s size=%s"),C.Seed,*A.ToString(),*B.ToString(),*Frame.GetLocation().ToString(),*Frame.GetScale3D().ToString());return false;}
+                    return RejectPath(FString::Printf(TEXT("ER_TEMPLATE_ROUTE_REJECT seed=%d from=%s to=%s volume=%s size=%s"),
+                        C.Seed,*A.ToString(),*B.ToString(),*Frame.GetLocation().ToString(),*Frame.GetScale3D().ToString()));
             }
         }
         return true;

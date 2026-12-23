@@ -4,7 +4,7 @@
 
 namespace
 {
-constexpr int32 ChunkSize = 4096;
+constexpr int32 MatchGraphChunkSize = 4096;
 constexpr int32 MaxGraphSize = 192 * 1024;
 
 bool ValidDay(const FString& Day)
@@ -54,15 +54,15 @@ void AERPlayerController::ServerRequestMatchGraph_Implementation(uint32 Request,
             PC->bMatchGraphBusy = false;
             if (Json.IsEmpty() || Json.Len() > MaxGraphSize)
                 Json = TEXT("{\"error\":\"This match graph is unavailable or too large to display.\"}");
-            for (int32 Offset = 0; Offset < Json.Len(); Offset += ChunkSize)
-                PC->ClientMatchGraphChunk(Request, Json.Mid(Offset, ChunkSize), Offset + ChunkSize >= Json.Len());
+            for (int32 Offset = 0; Offset < Json.Len(); Offset += MatchGraphChunkSize)
+                PC->ClientMatchGraphChunk(Request, Json.Mid(Offset, MatchGraphChunkSize), Offset + MatchGraphChunkSize >= Json.Len());
         });
 }
 
 void AERPlayerController::ClientMatchGraphChunk_Implementation(uint32 Request, const FString& Chunk, bool bFinal)
 {
     if (Request != MatchGraphRequest || !MatchGraphComplete) return;
-    if (Chunk.Len() > ChunkSize || MatchGraphJson.Len() + Chunk.Len() > MaxGraphSize)
+    if (Chunk.Len() > MatchGraphChunkSize || MatchGraphJson.Len() + Chunk.Len() > MaxGraphSize)
     {
         MatchGraphJson = TEXT("{\"error\":\"The match graph response was too large.\"}");
         bFinal = true;

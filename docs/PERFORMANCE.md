@@ -1,6 +1,6 @@
 # Performance settings
 
-**Code:** `ERPerformanceSettings`, `ERResolutionPolicy`, `Mac/ERLabPresentation.mm`,
+**Code:** `ERPerformanceSettings`, `ERResolutionPolicy`, `ERFlickerProbe`, `Mac/ERLabPresentation.mm`,
 `Source/HedgehogWSI/ERHedgehogPresenter.mm`.
 
 Setup → Performance saves local preferences under `EclipseRecoil.Performance`.
@@ -32,9 +32,11 @@ bounce, local contrast or colour bleeding of Lumen.
 
 Profiles share light reach, fog settings and tone mapping. Maps retain their own exposure.
 Low and Medium share the same sun shadow resolution to limit striping on roofs.
-Competitive with Low shadows and GI off uses four directional soft-shadow rays for
-the sun and sky fills. Balanced keeps its original shadow sampling, resolution and
-coverage. Legacy Shadows Off loads as Low. Material quality stays High to preserve
+With Low shadows and GI off, Competitive uses stochastic PCSS with 8 samples
+and Performance uses 16 for the sun and directional sky fills. Raising shadows,
+enabling GI or leaving both budgets restores the platform's shadow group
+(SMRT on Balanced and Quality). Local lights keep their own filter.
+Legacy Shadows Off loads as Low. Material quality stays High to preserve
 authored character layers.
 
 GPU budgets follow the combination of decorative effects and post processing, including
@@ -168,6 +170,24 @@ and night respectively. Each run replaces 32 `Lighting-Wall-P*-View*-*.png` file
 Views 8 and 9 look along the two raised passages, 10 looks out and 11 looks back
 from the court. Compare the same crop in each view against preset 2 (Balanced).
 Check both openings and shaded surfaces, as a whole-frame average can hide differences.
+
+### Directional shadows
+
+Use the [TSR flicker check](#tsr-flicker-check) with `-ERFlickerCompetitive`
+or `-ERFlickerPerformance`. For a matched SMRT control add
+`-ExecCmds="r.Shadow.Virtual.ProjectionMethodDirectional 0"` instead of
+`-ERBaselineGPU`, which changes other budgets too. This keeps 4 SMRT rays on
+Competitive and 8 on Performance. Compare the moving diagonal shadow on the
+facade, the fence and the panel edges at the same frame.
+
+For the brick divider, keep seed 8318, change the URL to `?MapSeed=8318?MapCrossing=2`
+on the same map and add `-ERFlickerBreach`. This replaces the six passes with
+96 TSR frames in `Saved/Testing/Breach-*.png`. Check `ER_SHADOW_BREACH` for
+blocked then open. Frame 16 cuts the brick cells. Compare frames 15, 16, 17
+and 44. The crate and wall behind the opening should be visible in frame 16,
+along with the new patch of light on the grass. Check fine fence detail
+separately for temporal trails. Watch for stale shadows through the 4 cm/frame strafe from
+frame 49. Keep each run's images separate.
 
 ### TSR flicker check
 

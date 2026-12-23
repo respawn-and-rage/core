@@ -1,4 +1,5 @@
 #include "ERProceduralMap.h"
+#include "ERIndustrialMapTestUtils.h"
 #include "ERPerformanceSettings.h"
 #include "ERPanelRender.h"
 #include "Camera/CameraActor.h"
@@ -17,6 +18,54 @@
 
 namespace
 {
+ERPerformance::EPreset FlickerPreset()
+{
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERFlickerCompetitive")))return ERPerformance::EPreset::Competitive;
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERFlickerPerformance")))return ERPerformance::EPreset::Performance;
+    return ERPerformance::EPreset::Balanced;
+}
+
+// Hold the view through the mesh update, then strafe past the exposed edges.
+void CaptureBreach(AERProceduralMap& Map,APlayerController& PC,int32& Step)
+{
+    const int32 Frame=Step-48;
+    if(Frame>=96){FPlatformMisc::RequestExitWithStatus(false,0);return;}
+    // The circular map has graded terrain and a 40 cm thick divider.
+    const auto& Layout=Map.GetLayout();
+    const double X=-.37*Layout.ArenaSize.X;
+    const FVector Point(X,0,ERProcedural::CentralGroundHeight(Layout,{X,0})+15.);
+    if(Step==0 || Frame==16)
+    {
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(ERShadowBreach),false,PC.GetPawn());
+        if(Frame==16)
+            ERIndustrialTest::Cut(Map,FTransform(Point),FBox(FVector(-100,-30,-40),FVector(100,30,230)),EERBlockMaterial::Brick);
+        const bool Blocked=ERIndustrialTest::WallBlocked(*Map.GetWorld(),Point,Query);
+        UE_LOG(LogTemp,Display,TEXT("ER_SHADOW_BREACH frame=%d blocked=%d point=%s"),Frame,int32(Blocked),*Point.ToString());
+        if(Blocked!=(Step==0))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Expected a brick crossing that opens on damage"));
+            Step=-1;FPlatformMisc::RequestExitWithStatus(false,1);return;
+        }
+    }
+    if(Step==0)
+    {
+        auto& Settings=ERPerformance::Get();
+        Settings.SelectPreset(FlickerPreset());
+        Settings.Automatic=0;
+        Settings.Apply();
+        auto* Camera=Map.GetWorld()->SpawnActor<ACameraActor>();
+        Camera->GetCameraComponent()->FieldOfView=65;
+        PC.SetViewTarget(Camera);
+        if(auto* HUD=PC.GetHUD())HUD->bShowHUD=false;
+    }
+    // Look from the shaded side so the ground receiving the shadow stays visible.
+    const FVector Eye=Point+FVector(100-4*FMath::Max(Frame-48,0),-540,210);
+    PC.GetViewTarget()->SetActorLocationAndRotation(Eye,FRotator(-16,90,0));
+    if(Frame>=0)
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/Breach-%03d.png"),Frame),false,false);
+    ++Step;
+}
+
 // Two partially overlapping fixed boxes use the map cube and palette. Their front
 // faces share the same plane before the production render transform is applied.
 bool Overlap(AERProceduralMap& Map,bool Control,FVector Centre)
@@ -111,8 +160,7 @@ static void CaptureHistory(AERProceduralMap& Map,APlayerController& PC,int32& St
     if(Frame==-Warmup)
     {
         auto& Settings=ERPerformance::Get();
-        Settings.SelectPreset(FParse::Param(FCommandLine::Get(),TEXT("ERFlickerCompetitive")) ?
-            ERPerformance::EPreset::Competitive:ERPerformance::EPreset::Balanced);
+        Settings.SelectPreset(FlickerPreset());
         Settings.Automatic=0;
         Settings.AA=Pass==1 ? 2:0;
         Settings.Apply();
@@ -145,6 +193,7 @@ void ERTickFlickerProbe(AERProceduralMap& Map,APlayerController& PC,int32& Step)
 {
     if(Step<0)return;
     if(Step==0){FApp::SetFixedDeltaTime(1./60.);FApp::SetUseFixedTimeStep(true);}
+    if(FParse::Param(FCommandLine::Get(),TEXT("ERFlickerBreach"))){CaptureBreach(Map,PC,Step);return;}
     FString Asset;
     if(FParse::Value(FCommandLine::Get(),TEXT("ERGhostMesh="),Asset)){CaptureHistory(Map,PC,Step,Asset);return;}
     // Let the automatic preset settle in motion before any screenshot readback.
@@ -185,8 +234,7 @@ void ERTickFlickerProbe(AERProceduralMap& Map,APlayerController& PC,int32& Step)
     if(Frame==-Warmup+SpawnFrames)
     {
         auto& Settings=ERPerformance::Get();
-        Settings.SelectPreset(FParse::Param(FCommandLine::Get(),TEXT("ERFlickerCompetitive")) ?
-            ERPerformance::EPreset::Competitive:ERPerformance::EPreset::Balanced);
+        Settings.SelectPreset(FlickerPreset());
         if(!Adaptive)Settings.Automatic=0;
         Settings.AA=(Pass==0 || Pass==2) ? 2:0;
         Settings.Apply();

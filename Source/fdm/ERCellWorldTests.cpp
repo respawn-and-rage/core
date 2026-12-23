@@ -6,7 +6,7 @@
 #include "ERCellWorld.h"
 #include "ERProceduralMap.h"
 #include "Materials/Material.h"
-#include "Engine/World.h"
+#include "ERScopedTestWorld.h"
 #include "Components/DynamicMeshComponent.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
@@ -43,12 +43,6 @@ bool FERRenderShellTest::RunTest(const FString&)
 
 namespace
 {
-UWorld* CreateCellWorld()
-{
-    UWorld::InitializationValues V;
-    V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
-    return UWorld::CreateWorld(EWorldType::Game, false, NAME_None, nullptr, true, ERHIFeatureLevel::Num, &V);
-}
 AERBlockRoom* SpawnCellRoom(UWorld* World, FVector Location = FVector::ZeroVector, float Thickness = 20)
 {
     FActorSpawnParameters Params; Params.bDeferConstruction = true;
@@ -190,7 +184,8 @@ bool FERCellStorageTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCellMeshCollisionTest, "EclipseRecoil.Destruction.Cells.MeshAndCollision", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FERCellMeshCollisionTest::RunTest(const FString& Parameters)
 {
-    UWorld* World = CreateCellWorld(); if (!World) return false;
+    FERScopedTestWorld Fixture;
+    UWorld* World = Fixture.Get(); if (!World) return false;
     auto* Room = SpawnCellRoom(World);
     const auto& W = Room->GetCellWorld();
     TestTrue(TEXT("cell room generated and validated"), W.GetCellCount() == 77580 && Room->ValidateCells());
@@ -290,14 +285,14 @@ bool FERCellMeshCollisionTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("repeated grenades open four-layer brick for a crouched pawn"), Crouched >= 2 && Crouched <= 3);
     TestTrue(TEXT("and then for a standing pawn"), Standing >= Crouched && Standing <= 5);
     TestTrue(TEXT("mappings after breaches"), Room->ValidateCells());
-    World->DestroyWorld(false);
     return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCellCombatTest, "EclipseRecoil.Destruction.Cells.BallisticsAndBlast", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FERCellCombatTest::RunTest(const FString& Parameters)
 {
-    UWorld* World = CreateCellWorld(); if (!World) return false;
+    FERScopedTestWorld Fixture;
+    UWorld* World = Fixture.Get(); if (!World) return false;
     auto* Room = SpawnCellRoom(World);
     const auto& W = Room->GetCellWorld();
     // Each drywall board absorbs its 20 current HP, with one budget across the cavity.
@@ -402,14 +397,14 @@ bool FERCellCombatTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("the whole pane is gone with one cell"), G.GetRemovedCount(), int64(2));
         TestTrue(TEXT("drywall neighbour remains"), G.IsAlive({1, 4, 0, 3}));
     }
-    World->DestroyWorld(false);
     return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCellNetTransactionTest, "EclipseRecoil.Destruction.Cells.NetworkTransactions", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FERCellNetTransactionTest::RunTest(const FString& Parameters)
 {
-    UWorld* World = CreateCellWorld(); if (!World) return false;
+    FERScopedTestWorld Fixture;
+    UWorld* World = Fixture.Get(); if (!World) return false;
     auto* Server = SpawnCellRoom(World);
     auto* Client = World->SpawnActor<AERBlockRoom>(); Client->SetRole(ROLE_SimulatedProxy); Client->bNetworkBegunPlay = true;
     const int32 Shards = FMath::DivideAndRoundUp(Server->GetCellWorld().GetChunks().Num(), AERCellNetShard::Capacity);
@@ -489,7 +484,6 @@ bool FERCellNetTransactionTest::RunTest(const FString& Parameters)
     AddExpectedError(TEXT("ER_BLOCK_NET_INCOMPATIBLE descriptor"),EAutomationExpectedErrorFlags::Contains,1);
     Client->OnRep_Network();
     TestTrue(TEXT("ordinary rooms retain the 8M descriptor limit"),Client->bNetworkError);
-    World->DestroyWorld(false);
     return true;
 }
 

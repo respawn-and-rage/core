@@ -2,7 +2,7 @@
 #include "ERMapCatalog.h"
 #include "ERMapTheme.h"
 #include "Misc/AutomationTest.h"
-#include "Engine/World.h"
+#include "ERScopedTestWorld.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "ERLadder.h"
@@ -115,7 +115,8 @@ bool FERAlleysCollisionTest::RunTest(const FString& Parameters)
     auto* T=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_MiddleEasternAlleys"));
     if(!TestNotNull(TEXT("saved alley recipe"),T))return false;
     UWorld::InitializationValues V;V.AllowAudioPlayback(false).RequiresHitProxies(false).CreatePhysicsScene(true).CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(false).EnableTraceCollision(true);
-    auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!World)return false;
+    FERScopedTestWorld Fixture(V);
+    auto* World=Fixture.Get();if(!World)return false;
     auto* Map=World->SpawnActor<AERProceduralMap>();Map->LayoutConfig.TemplateAsset=T;Map->bCeilings=false;
     FCollisionQueryParams Q(SCENE_QUERY_STAT(ERAlleys),false);FHitResult Hit;const auto Capsule=FCollisionShape::MakeCapsule(34,92.5);
     for(int32 Seed:{0,42,73,511,7919,INT32_MAX})
@@ -261,6 +262,6 @@ bool FERAlleysCollisionTest::RunTest(const FString& Parameters)
             TestTrue(TEXT("breach reveals the lower floor instead of an invisible ground plane"),World->LineTraceSingleByChannel(Hit,RoadPoint+FVector(0,0,150),RoadPoint-FVector(0,0,400),ECC_WorldStatic,Q) && FMath::IsNearlyEqual(Hit.ImpactPoint.Z,-360.f,1.f));
         }
     }
-    World->DestroyWorld(false);AddInfo(TEXT("ER_ALLEYS_COLLISION seeds=6"));return true;
+    AddInfo(TEXT("ER_ALLEYS_COLLISION seeds=6"));return true;
 }
 #endif

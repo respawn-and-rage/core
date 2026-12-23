@@ -25,7 +25,12 @@ holding its sockets.
 Each topic doc ends with its own **Verify** section: run that one, not everything. Repo tooling:
 `python3 -m unittest discover -s scripts/tests`, `verify-public-tree.py`.
 
-Run native tests directly with `-ExecCmds="Automation RunTests EclipseRecoil.<Group>;Quit"`.
+Run native tests directly with `-ExecCmds="Automation RunTests EclipseRecoil.<Group>"`
+and `-TestExit="Automation Test Queue Empty"`. For unattended editor runs, add
+`'-ini:Engine:[ConsoleVariables]:HomeScreen.EnableHomeScreen=0'` to skip the Home panel's
+periodic Internet check for that process. Check the automation results as well as the process exit code.
+Use `FERScopedTestWorld` for physics fixtures that spawn and destroy actors. It keeps the world
+context registered through teardown and calls `EndPlay` if the test started play.
 Saved-asset verifiers (`verify_*.py`) run through Unreal Python.
 
 ## Useful flags

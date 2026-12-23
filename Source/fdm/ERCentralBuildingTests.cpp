@@ -2,7 +2,7 @@
 #include "ERMapCatalog.h"
 #include "Algo/Count.h"
 #include "Misc/AutomationTest.h"
-#include "Engine/World.h"
+#include "ERScopedTestWorld.h"
 #include "Engine/Engine.h"
 #include "Misc/ScopeExit.h"
 #include "Engine/StaticMesh.h"
@@ -22,17 +22,14 @@ bool FERCentralAnnexAccessTest::RunTest(const FString& Parameters)
 {
     auto* T=LoadObject<UERMapTemplate>(nullptr,TEXT("/Game/EclipseRecoil/Art/MapTemplates/DA_CentralBuilding"));
     if(!TestNotNull(TEXT("Central Building template"),T))return false;
-    UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
     int32 Attempts=0,Reached=0;
     for(int32 Team:{2,8})
     {
         for(int32 Seed:{42,49,56})
         {
             FERProceduralConfig Config;Config.TemplateAsset=T;Config.Seed=Seed;Config.ExpectedTeamSize=Team;
-            auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);
-            if(!World)return false;
-            GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
-            ON_SCOPE_EXIT {World->DestroyWorld(false);GEngine->DestroyWorldContext(World);};
+            FERScopedTestWorld Fixture;
+            auto* World=Fixture.Get();if(!World)return false;
             auto* Map=World->SpawnActor<AERProceduralMap>();Map->LayoutConfig=Config;Map->bCeilings=false;
             if(!Map->Regenerate())return false;
             TestTrue(TEXT("Railing annex present"),Map->GetLayout().FeatureNames.Contains(TEXT("RailingCrossingAnnex")));
@@ -242,8 +239,8 @@ bool FERCentralBuildingCollisionTest::RunTest(const FString& Parameters)
     auto* T=NewObject<UERMapTemplate>();T->TemplateId=TEXT("test.central.physics");T->Archetype=EERMapArchetype::CentralBuilding;T->CentralBuilding.CircularTerrain=false;T->CentralBuilding.MaxFloors=3;T->Symmetry=EERTemplateSymmetry::HalfTurn;T->ArenaSize=FVector(8000,10000,1600);
     T->CentralBuilding.FenceModule=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/EclipseRecoil/Art/Industrial/SM_ER_AluminiumFenceModule.SM_ER_AluminiumFenceModule"));
     if(!TestNotNull(TEXT("imported single aluminium module"),T->CentralBuilding.FenceModule.Get()))return false;
-    UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
-    auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!World)return false;
+    FERScopedTestWorld Fixture;
+    auto* World=Fixture.Get();if(!World)return false;
     auto* Map=World->SpawnActor<AERProceduralMap>();Map->LayoutConfig.TemplateAsset=T;Map->bCeilings=false;
     auto* Pawn=World->SpawnActor<AERCharacter>(FVector(-20000,0,100),FRotator::ZeroRotator);
     FCollisionQueryParams Q(SCENE_QUERY_STAT(ERCentralTest),false);Q.AddIgnoredActor(Pawn);FHitResult Hit;
@@ -369,14 +366,14 @@ bool FERCentralBuildingCollisionTest::RunTest(const FString& Parameters)
         FERCellId ContainerCell;TestTrue(TEXT("container collision resolves destructible steel"),Map->ResolveCell(Hit,ContainerCell));
         if(Map->ResolveCell(Hit,ContainerCell))TestEqual(TEXT("steel is reinforced separately from shared profiles"),Map->GetCellWorld().GetPanels()[ContainerCell.Panel].Strength,8.f);
     }
-    World->DestroyWorld(false);return true;
+    return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCentralBuildingEvolutionTest,"EclipseRecoil.Destruction.CentralBuildingEvolution",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERCentralBuildingEvolutionTest::RunTest(const FString& Parameters)
 {
     auto* T=NewObject<UERMapTemplate>();T->TemplateId=TEXT("test.central.evolution");T->Archetype=EERMapArchetype::CentralBuilding;T->CentralBuilding.CircularTerrain=false;T->CentralBuilding.MaxFloors=3;T->Symmetry=EERTemplateSymmetry::HalfTurn;T->ArenaSize={8000,10000,1600};
-    UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
-    auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!World)return false;
+    FERScopedTestWorld Fixture;
+    auto* World=Fixture.Get();if(!World)return false;
     auto* Map=World->SpawnActor<AERProceduralMap>();Map->LayoutConfig.TemplateAsset=T;Map->LayoutConfig.CrossingOverride=2;Map->bCeilings=false;Map->Collapse.DebrisPerStep=0;
     TestTrue(TEXT("evolution map generated"),Map->Regenerate());
     for(int32 Seed:{42,10,16,7919})
@@ -394,7 +391,7 @@ bool FERCentralBuildingEvolutionTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("breaching intermediate cover exposes its hiding place"),World->LineTraceSingleByChannel(Hit,Site.SightFrom,Site.SightTo,ECC_GameTraceChannel1,Q));
     }
 
-    if(L.Containers.IsEmpty() || L.WallBridges.Num()!=2){World->DestroyWorld(false);return false;}
+    if(L.Containers.IsEmpty() || L.WallBridges.Num()!=2)return false;
     if(!L.Ladders.IsEmpty())
     {
         const auto Desc=L.Ladders[0];
@@ -428,6 +425,6 @@ bool FERCentralBuildingEvolutionTest::RunTest(const FString& Parameters)
     ERIndustrialTest::BreachWall(*Map);ERIndustrialTest::Settle(*Map);
     TestFalse(TEXT("brick damage opens a new ground route"),ERIndustrialTest::WallBlocked(*World,ERIndustrialTest::BreachPoint(L),Q));
     TestTrue(TEXT("cell state remains valid after route changes"),Map->ValidateCells());
-    World->DestroyWorld(false);return true;
+    return true;
 }
 #endif

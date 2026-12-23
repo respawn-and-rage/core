@@ -4,7 +4,7 @@
 #include "ERLadder.h"
 #include "ERCharacter.h"
 #include "Misc/AutomationTest.h"
-#include "Engine/World.h"
+#include "ERScopedTestWorld.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/Material.h"
@@ -85,8 +85,8 @@ bool FERFireTrainingPhysicsTest::RunTest(const FString& Parameters)
     if(!TestNotNull(TEXT("Fire Training template asset"),Asset))return false;
     TestEqual(TEXT("asset archetype"),Asset->Archetype,EERMapArchetype::FireTraining);
     TestTrue(TEXT("warehouse mesh references unbound"),Asset->FireTraining.Widths.IsEmpty() && !Asset->FireTraining.SideWallBay && !Asset->FireTraining.ParapetModule);
-    UWorld::InitializationValues V;V.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
-    auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&V);if(!World)return false;
+    FERScopedTestWorld Fixture;
+    auto* World=Fixture.Get();if(!World)return false;
     auto* Map=World->SpawnActor<AERProceduralMap>();Map->LayoutConfig.TemplateAsset=Asset;Map->bCeilings=true;
     auto* Pawn=World->SpawnActor<AERCharacter>(FVector(-20000,0,100),FRotator::ZeroRotator);
     FCollisionQueryParams Q(SCENE_QUERY_STAT(ERFireTrainingTest),false);Q.AddIgnoredActor(Pawn);FHitResult Hit;
@@ -191,6 +191,6 @@ bool FERFireTrainingPhysicsTest::RunTest(const FString& Parameters)
 
     }
     TestTrue(TEXT("physical seeds cover several widths"),Widths.Num()>=2);
-    World->DestroyWorld(false);return true;
+    return true;
 }
 #endif

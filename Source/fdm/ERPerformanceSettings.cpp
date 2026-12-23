@@ -123,9 +123,14 @@ void FSettings::Apply() const
     Set(TEXT("sg.ShadowQuality"),2);
     Set(TEXT("r.ShadowQuality"),5);
     Set(TEXT("r.Shadow.DistanceScale"),1);
-    // Keep all three sky directions and the sun. Sample their soft shadows
-    // with fewer rays only on Competitive's low-shadow, non-Lumen path.
-    OverrideBudget(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"),Competitive && Shadows==1 && !GI,4);
+    // Only change directional filtering for the sun and sky fills. Release both
+    // overrides together so higher presets recover the platform's shadow group.
+    const bool LowShadows=UseGpuOptimizations() && Shadows==1 && !GI;
+    const bool PCSS=LowShadows && (Competitive || PerformanceBudget());
+    OverrideBudget(TEXT("r.Shadow.Virtual.ProjectionMethodDirectional"),PCSS,1);
+    OverrideBudget(TEXT("r.Shadow.Virtual.PCSS.SampleCountDirectional"),PCSS,Competitive ? 8:16);
+    // Retain the Competitive ray budget when forcing SMRT for comparisons.
+    OverrideBudget(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"),LowShadows && Competitive,4);
     const int32 DynamicReflections=GI ? Reflections:FMath::Min(Reflections,1);
     Set(TEXT("sg.ReflectionQuality"),DynamicReflections==2 ? 3:1);
     Set(TEXT("sg.PostProcessQuality"),PostProcess);

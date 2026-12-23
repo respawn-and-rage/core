@@ -28,7 +28,8 @@ if args.team_size:common+=['-ini:Game:[RespawnAndRage.ServerRules]:Map.ExpectedT
 if not (args.game or args.render or args.network):
     log = out/'village-automation.log'
     with log.open('w') as f:
-        result = subprocess.run(common+['/Engine/Maps/Entry', '-nullrhi', '-ExecCmds=Automation RunTests EclipseRecoil.Destruction.Village', '-TestExit=Automation Test Queue Empty'], stdout=f, stderr=subprocess.STDOUT, timeout=600)
+        result = subprocess.run(common+['/Engine/Maps/Entry', '-nullrhi', '-ini:Engine:[ConsoleVariables]:HomeScreen.EnableHomeScreen=0',
+            '-ExecCmds=Automation RunTests EclipseRecoil.Destruction.Village', '-TestExit=Automation Test Queue Empty'], stdout=f, stderr=subprocess.STDOUT, timeout=600)
     text = log.read_text(errors='replace')
     passed = result.returncode == 0 and all('Result={Success} Name={'+name+'}' in text for name in ['VillageLayout', 'VillagePhysics']) and 'Result={Fail}' not in text
     print('\n'.join(line for line in text.splitlines() if 'ER_VILLAGE_' in line or 'Result={' in line or 'Error:' in line))

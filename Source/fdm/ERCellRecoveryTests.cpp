@@ -1,17 +1,17 @@
 #include "ERBlockRoom.h"
 #include "ERCellRecovery.h"
 #include "ERPlayerController.h"
-#include "Engine/World.h"
+#include "ERScopedTestWorld.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCellRecoveryTest,"EclipseRecoil.Destruction.Cells.RecoveryCheckpoint",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERCellRecoveryTest::RunTest(const FString& Parameters)
 {
-    UWorld::InitializationValues Values;Values.AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).CreateFXSystem(false).EnableTraceCollision(true);
-    auto* World=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&Values);if(!World)return false;
+    FERScopedTestWorld Fixture;
+    auto* World=Fixture.Get();if(!World)return false;
     auto* Server=World->SpawnActor<AERBlockRoom>();
-    if(!TestTrue(TEXT("recovery fixture builds"),Server->Regenerate())){World->DestroyWorld(false);return false;}
+    if(!TestTrue(TEXT("recovery fixture builds"),Server->Regenerate()))return false;
     Server->PublishCellGeneration();
     auto* Player=World->SpawnActor<AERPlayerController>();auto* Other=World->SpawnActor<AERPlayerController>();
     auto* Client=World->SpawnActor<AERBlockRoom>();Client->SetRole(ROLE_SimulatedProxy);Client->bNetworkBegunPlay=true;Client->Network=Server->Network;Client->OnRep_Network();
@@ -58,7 +58,7 @@ bool FERCellRecoveryTest::RunTest(const FString& Parameters)
     Server->CellWorld.DetachCells({{0,2,0,4}});Publish();const uint32 CheckpointDigest=Server->GetStateDigest();
     FString Error;
     TestTrue(TEXT("one owner checkpoint starts"),Server->StartCellRecovery(Player,Server->Network.Epoch,Error));
-    if(Server->RecoveryTransfers.IsEmpty()){World->DestroyWorld(false);return false;}
+    if(Server->RecoveryTransfers.IsEmpty())return false;
     auto* Frozen=ServerManifest();const uint32 FrozenId=Frozen->RecoveryId,FrozenSequence=Frozen->Descriptor.Sequence;
     TestTrue(TEXT("manifest is owner-only"),Frozen->bOnlyRelevantToOwner && !Frozen->bAlwaysRelevant && Frozen->GetOwner()==Player);
     TestTrue(TEXT("duplicate requests reuse a pinned checkpoint"),Server->StartCellRecovery(Player,Server->Network.Epoch,Error));
@@ -125,6 +125,6 @@ bool FERCellRecoveryTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("expired checkpoint acknowledgments cannot release gameplay gates"),Server->AcknowledgeCellRecovery(Player,ExpiredId));
     TestTrue(TEXT("expired checkpoint storage is reclaimed"),Server->RecoveryTransfers.IsEmpty());
     TestFalse(TEXT("stale generation recovery is rejected"),Server->StartCellRecovery(Player,Server->Network.Epoch+1,Error));
-    World->DestroyWorld(false);return true;
+    return true;
 }
 #endif

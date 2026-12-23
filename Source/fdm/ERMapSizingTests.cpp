@@ -7,7 +7,7 @@
 #include "EngineUtils.h"
 #include "ERProceduralMap.h"
 #include "ERServerSettings.h"
-#include "Components/DynamicMeshComponent.h"
+#include "ERMapMeshComponent.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
@@ -22,6 +22,36 @@
 #include "Dom/JsonObject.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#if WITH_EDITOR
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERMapCollisionKeyTest,"EclipseRecoil.Maps.CollisionMeshKey",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERMapCollisionKeyTest::RunTest(const FString& Parameters)
+{
+    auto* Surface=NewObject<UERMapMeshComponent>();
+    Surface->SetDeferredCollisionUpdatesEnabled(true,false);
+    Surface->SetComplexAsSimpleCollisionEnabled(true,false);
+    auto Key=[&](double Height,bool Flip)
+    {
+        UE::Geometry::FDynamicMesh3 Ground;
+        Ground.AppendVertex(FVector(0,0,Height));
+        Ground.AppendVertex(FVector(100,0,0));
+        Ground.AppendVertex(FVector(0,100,0));
+        Ground.AppendVertex(FVector(100,100,0));
+        if(Flip){Ground.AppendTriangle(0,2,3);Ground.AppendTriangle(0,3,1);}
+        else {Ground.AppendTriangle(0,2,1);Ground.AppendTriangle(1,2,3);}
+        Surface->SetMesh(MoveTemp(Ground));
+        FString Id;
+        Surface->GetMeshId(Id);
+        return Id;
+    };
+    const FString Original=Key(40,false);
+    TestFalse(TEXT("triangle collision supplies a cache key"),Original.IsEmpty());
+    TestNotEqual(TEXT("different elevation at equal vertex count"),Key(0,false),Original);
+    TestNotEqual(TEXT("different diagonal at identical positions"),Key(40,true),Original);
+    TestEqual(TEXT("regenerating the same surface reuses its key"),Key(40,false),Original);
+    return true;
+}
+#endif
+
 namespace
 {
 // Ramelle emits the two sides together, before the shared open-ground

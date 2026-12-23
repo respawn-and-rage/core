@@ -61,7 +61,8 @@ if args.network:
 if not(args.render or args.game):
     path=out/'fire-training-automation.log'
     with path.open('w') as f:
-        r=subprocess.run(common+['-nullrhi','-ExecCmds=Automation RunTests EclipseRecoil.Destruction.FireTraining','-TestExit=Automation Test Queue Empty'],stdout=f,stderr=subprocess.STDOUT,timeout=900)
+        r=subprocess.run(common+['-nullrhi','-ini:Engine:[ConsoleVariables]:HomeScreen.EnableHomeScreen=0',
+            '-ExecCmds=Automation RunTests EclipseRecoil.Destruction.FireTraining','-TestExit=Automation Test Queue Empty'],stdout=f,stderr=subprocess.STDOUT,timeout=900)
     text=path.read_text(errors='replace')
     passed=r.returncode==0 and all('Result={Success} Name={'+s+'}' in text for s in ['FireTrainingLayout','FireTrainingPhysics']) and 'Result={Fail}' not in text
     print('\n'.join(x for x in text.splitlines() if 'ER_FIRE_TRAINING_' in x or 'Result={' in x));print('Log:',path)
