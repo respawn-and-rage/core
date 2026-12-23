@@ -1,4 +1,5 @@
 #include "ERGameplayMessages.h"
+#include "Engine/World.h"
 #include "ERCharacter.h"
 #include "ERMatch.h"
 #include "ERPlayerController.h"

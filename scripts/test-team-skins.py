@@ -13,7 +13,7 @@ parser.add_argument("--pair",type=int,action="append",help="Only the selected co
 args=parser.parse_args()
 count=len(runpy.run_path(str(Path(__file__).with_name("character_catalog.py")))["NAMES"]["Alpha"])
 project=Path(__file__).resolve().parents[1]
-engine=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))
+engine=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))
 editor=engine/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 logs=project/'Saved/Testing'
 common=[str(editor),str(project/'RespawnAndRage.uproject'),'/Game/EclipseRecoil/Maps/L_Depot?listen?Name=SkinReview',

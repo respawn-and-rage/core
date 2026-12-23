@@ -1,4 +1,5 @@
 #include "ERBlockCombat.h"
+#include "GameFramework/DamageType.h"
 #include "ERShotTrace.h"
 #include "ERWeapon.h"
 #include "ERCharacter.h"

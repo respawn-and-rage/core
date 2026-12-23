@@ -216,10 +216,11 @@ bool UERShotEffects::ConfigureTracer(UNiagaraSystem* System, UMaterialInterface*
     AddParameter(FNiagaraTypeDefinition::GetVec3Def(), TEXT("User.Alignment"));
     AddParameter(FNiagaraTypeDefinition::GetVec2Def(), TEXT("User.Size"));
     AddParameter(FNiagaraTypeDefinition::GetColorDef(), TEXT("User.Color"));
-    Sprite->PositionBinding.SetValue(NAME_None, Emitter, Sprite->SourceMode);
-    Sprite->SpriteAlignmentBinding.SetValue(TEXT("User.Alignment"), Emitter, Sprite->SourceMode);
-    Sprite->SpriteSizeBinding.SetValue(TEXT("User.Size"), Emitter, Sprite->SourceMode);
-    Sprite->ColorBinding.SetValue(NAME_None, Emitter, Sprite->SourceMode);
+    const FVersionedNiagaraEmitterBase BindingEmitter(Emitter.Emitter, Emitter.Version);
+    Sprite->PositionBinding.SetValue(NAME_None, BindingEmitter, Sprite->SourceMode);
+    Sprite->SpriteAlignmentBinding.SetValue(TEXT("User.Alignment"), BindingEmitter, Sprite->SourceMode);
+    Sprite->SpriteSizeBinding.SetValue(TEXT("User.Size"), BindingEmitter, Sprite->SourceMode);
+    Sprite->ColorBinding.SetValue(NAME_None, BindingEmitter, Sprite->SourceMode);
     Emitter.Emitter->AddRenderer(Sprite, Emitter.Version);
     FPropertyChangedEvent Changed(FindFProperty<FProperty>(UNiagaraSpriteRendererProperties::StaticClass(), TEXT("SourceMode")));
     Sprite->PostEditChangeProperty(Changed);

@@ -15,7 +15,7 @@ p.add_argument('--offscreen',action='store_true',help='Use real rendering withou
 args=p.parse_args();args.render|=args.offscreen
 if args.network and args.render:p.error('--network runs separately from the Metal gallery')
 root=Path(__file__).resolve().parents[1];out=root/'Saved/Testing';out.mkdir(parents=True,exist_ok=True)
-exe=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 common=[str(exe),str(root/'RespawnAndRage.uproject'),'-nosound','-unattended','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput']
 if args.team_size:common+=['-ini:Game:[RespawnAndRage.ServerRules]:Map.ExpectedTeamSize='+str(args.team_size)]
 if args.network:

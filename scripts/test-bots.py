@@ -8,7 +8,7 @@ import time
 from client_shutdown import settle_clients
 
 project = Path(__file__).resolve().parents[1]
-engine = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8'))
+engine = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9'))
 editor = engine / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 logs = project / 'Saved/Testing'
 logs.mkdir(parents=True, exist_ok=True)

@@ -5,7 +5,7 @@ import subprocess,time,os,sys,argparse
 from client_shutdown import settle_clients
 args=argparse.ArgumentParser();args.add_argument('--render',action='store_true');args.add_argument('--fps',type=int,default=60);args=args.parse_args()
 p=Path(__file__).resolve().parents[1];logs=p/'Saved/Testing';logs.mkdir(exist_ok=True,parents=True)
-exe=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 common=[str(exe),str(p/'RespawnAndRage.uproject'),'-game','-unattended','-nosound','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput','-ExecCmds=t.MaxFPS '+str(args.fps),'-ERTraversalProbe']
 procs=[];handles=[]
 try:

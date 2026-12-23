@@ -17,14 +17,14 @@ import importlib.util
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--project', type=Path, default=PROJECT_ROOT)
-p.add_argument('--engine', type=Path, default=Path('/Users/Shared/Epic Games/UE_5.8'))
+p.add_argument('--engine', type=Path, default=Path('/Users/Shared/Epic Games/UE_5.9'))
 p.add_argument('--workspace', type=Path, default=PROJECT_ROOT.parent / 'builds' / 'macos')
 p.add_argument('--architecture', choices=['universal', 'arm64', 'x64'], default='universal')
 p.add_argument('--configuration', choices=['Development', 'Shipping'], default='Development')
 p.add_argument('--resume', type=Path, help='Reuse an existing isolated build directory')
 p.add_argument('--run-directory', type=Path, help='New attempt directory inside --workspace (used by release-macos.py)')
 p.add_argument('--recook-only', action='store_true', help='With --resume, reuse compiled binaries and rerun only cook/stage/package')
-p.add_argument('--xcode-stdin-workaround', action='store_true', help='Finalize outside UBA for the UE5.8.3/Xcode27 closed-stdin bug')
+p.add_argument('--xcode-stdin-workaround', action='store_true', help='Finalize outside UBA for the Xcode 27 closed-stdin workaround')
 p.add_argument('--check', action='store_true', help='Environment/space check with a temporary APFS clone probe')
 a = p.parse_args()
 if a.run_directory and a.resume:
@@ -37,7 +37,7 @@ if a.run_directory:
     if not a.run_directory.is_relative_to(workspace) or a.run_directory == workspace or a.run_directory.exists():
         p.error('--run-directory must be a new directory inside --workspace')
 if platform.system() != 'Darwin':
-    raise RuntimeError('Run on macOS with Xcode and UE 5.8.3 installed')
+    raise RuntimeError('Run on macOS with Xcode and UE 5.9.0 installed')
 if workspace.is_relative_to(project) or project.is_relative_to(workspace):
     raise ValueError('Use a workspace outside the original project')
 if not (project / 'RespawnAndRage.uproject').is_file():
@@ -51,8 +51,9 @@ if not a.resume:
         idle_module.ensure_idle()
     cleanup_old_builds(build_roots(workspace, project), dry_run=a.check)
 v = json.loads((engine / 'Engine/Build/Build.version').read_text())
-if tuple(v[k] for k in ('MajorVersion', 'MinorVersion', 'PatchVersion')) != (5, 8, 3):
-    raise ValueError('UE 5.8.3 required')
+engine_version = '.'.join(str(v[k]) for k in ('MajorVersion', 'MinorVersion', 'PatchVersion'))
+if engine_version != '5.9.0':
+    raise ValueError('UE 5.9.0 required')
 xcode_version = subprocess.check_output(['xcodebuild', '-version'], text=True)
 print(xcode_version, end='')
 if platform.mac_ver()[0].split('.')[0] == '27' and xcode_version.startswith('Xcode 27.'):
@@ -87,6 +88,8 @@ if a.resume:
         raise ValueError('Resume only a previous build inside this workspace')
     snapshot = run_dir / 'project'
     previous = json.loads((run_dir / 'receipt.json').read_text())
+    if previous.get('engine_version') != engine_version:
+        raise ValueError(f'Cannot resume a build from a different engine. Start a new UE {engine_version} build.')
     if previous.get('scratch_removed'):
         raise ValueError('This successful build was cleaned to recover disk space; start a fresh build instead of resuming')
     if not (snapshot / 'scripts/stamp-build-version.py').is_file():
@@ -103,7 +106,10 @@ else:
     for name in ('RespawnAndRage.uproject', 'Config', 'Content', 'Source', 'Build', 'Plugins'):
         src, dst = project / name, snapshot / name
         if src.is_dir():
-            shutil.copytree(src, dst, symlinks=False, copy_function=copy_file if use_clones else shutil.copy2, ignore=shutil.ignore_patterns('.git', '__pycache__', '.DS_Store'))
+            # Local source plugins may still have Editor objects from another engine.
+            exclude = ('Binaries', 'Intermediate') if name == 'Plugins' else ()
+            shutil.copytree(src, dst, symlinks=False, copy_function=copy_file if use_clones else shutil.copy2,
+                            ignore=shutil.ignore_patterns('.git', '__pycache__', '.DS_Store', *exclude))
         elif src.is_file():
             (copy_file if use_clones else shutil.copy2)(src, dst)
     # Installed Marketplace binaries cover the Editor, but do not necessarily
@@ -185,7 +191,7 @@ spec.loader.exec_module(version_module)
 game_version = version_module.stamp(snapshot)
 receipt = {'project_head': version_module.source_commit(snapshot), 'game_version': game_version,
            'configuration': a.configuration,
-           'engine_version': '5.8.3', 'architecture': arches,
+           'engine_version': engine_version, 'architecture': arches,
            'xcode_stdin_workaround': a.xcode_stdin_workaround, 'apfs_clones': use_clones, 'project_snapshot': str(snapshot), 'archive': str(archive), 'commands': commands,
            'status': 'running', 'distribution_signing': 'Not configured'}
 receipt_path = run_dir / 'receipt.json'

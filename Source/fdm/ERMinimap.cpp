@@ -1,4 +1,5 @@
 #include "ERRecon.h"
+#include "TextureResource.h"
 #include "ERHUDLayout.h"
 #include "ERPlayerController.h"
 #include "ERCharacter.h"

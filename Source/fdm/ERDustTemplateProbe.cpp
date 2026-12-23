@@ -186,7 +186,8 @@ void AERDustTemplateProbe::Tick(float Delta)
         if((SnapshotPhase==6 || SnapshotPhase==7) && SeenPhase==SnapshotPhase && BaseChecked!=SnapshotPhase && C && PC->PlayerState && DeckPlayer==PC->PlayerState)
         {
             if(BaseClock<0)BaseClock=Elapsed;
-            const auto* Base=C->GetCharacterMovement()->GetMovementBase();const FVector Target=DeckStand(GetWorld(),L.TownCrossing);
+            const auto* Base=Cast<UPrimitiveComponent>(C->GetCharacterMovement()->GetMovementBaseObject());
+            const FVector Target=DeckStand(GetWorld(),L.TownCrossing);
             const bool On=Base && Base->GetOwner()==Map && C->GetCharacterMovement()->IsMovingOnGround() && FVector::Dist2D(C->GetActorLocation(),Target)<40 && FMath::Abs(C->GetActorLocation().Z-Target.Z)<30;
             if(On || Elapsed-BaseClock>10)
             {
@@ -391,8 +392,9 @@ void AERDustTemplateProbe::Tick(float Delta)
         const auto& Route=L.RooftopRoutes[TraversalIndex];
         if(!TraversalStarted){Place(Route[0],0);Waypoint=0;StageTime=Elapsed;TraversalStarted=true;}
         const bool Reached=Follow(Route,12.f);
-        const auto* Roof=Cast<UInstancedStaticMeshComponent>(Move->GetMovementBase());
-        if(Reached && Move->IsMovingOnGround() && ((Roof && Roof->GetStaticMesh() && Roof->GetStaticMesh()->GetName().Contains(TEXT("House_"))) || (Move->GetMovementBase() && Move->GetMovementBase()->ComponentHasTag(TEXT("ERDestructibleShell")))))
+        const auto* Base=Cast<UPrimitiveComponent>(Move->GetMovementBaseObject());
+        const auto* Roof=Cast<UInstancedStaticMeshComponent>(Base);
+        if(Reached && Move->IsMovingOnGround() && ((Roof && Roof->GetStaticMesh() && Roof->GetStaticMesh()->GetName().Contains(TEXT("House_"))) || (Base && Base->ComponentHasTag(TEXT("ERDestructibleShell")))))
         {Check(true,TEXT("actual_pawn_climbs_external_switchback_to_roof"));++TraversalIndex;TraversalStarted=false;}
         else if(Elapsed-StageTime>25)
         {Check(false,TEXT("roof_stair_timeout"));UE_LOG(LogTemp,Display,TEXT("ER_DUST_ROOF index=%d waypoint=%d pos=%s target=%s"),TraversalIndex,Waypoint,*C->GetActorLocation().ToString(),*Route[FMath::Min(Waypoint,Route.Num()-1)].ToString());++TraversalIndex;TraversalStarted=false;}

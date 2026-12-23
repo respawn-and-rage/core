@@ -31,7 +31,7 @@ if args.tracer_strafe:args.fire_input=True
 if args.jitter<0 or not 0<=args.loss<=100 or args.client_fps<1:parser.error('jitter >= 0, loss 0..100 and client-fps >= 1 are required')
 if args.fire_input and args.lag is None:args.lag=[0]
 project=Path(__file__).resolve().parents[1]
-engine=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))
+engine=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))
 editor=engine/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 logs=project/'Saved/Testing';logs.mkdir(parents=True,exist_ok=True)
 base=[str(editor),str(project/'RespawnAndRage.uproject'),'-game','-nullrhi','-nosound','-unattended','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput','-ExecCmds=t.MaxFPS 60']

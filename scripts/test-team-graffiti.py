@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse,subprocess,os,re,shutil,json
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--map',choices=['Depot','CentralBuilding','MiddleEasternAlleys'],default='CentralBuilding');p.add_argument('--central-branding',action='store_true');p.add_argument('--seed',type=int);args=p.parse_args()
 root=Path(__file__).resolve().parents[1];out=root/'Saved/Testing';out.mkdir(exist_ok=True,parents=True)
-exe=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 prefix='graffiti-'+args.map+('-central' if args.central_branding else '')
 log=out/(prefix+'.log')
 level='/Game/EclipseRecoil/Maps/L_'+args.map

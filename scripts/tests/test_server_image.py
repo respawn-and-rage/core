@@ -24,7 +24,7 @@ TOKEN = 'dckr_pat_secret-value'
 
 def windows_engine(root, server=True, required_file='', installed=True):
     engine = root / 'engine with spaces'
-    write(engine / 'Engine/Build/Build.version', json.dumps({'MajorVersion': 5, 'MinorVersion': 8, 'PatchVersion': 3}))
+    write(engine / 'Engine/Build/Build.version', json.dumps({'MajorVersion': 5, 'MinorVersion': 9, 'PatchVersion': 0}))
     for name in ('Engine/Build/BatchFiles/Build.bat', 'Engine/Build/BatchFiles/RunUAT.bat',
                  'Engine/Binaries/ThirdParty/DotNet/10.0/win-x64/dotnet.exe'):
         write(engine / name, 'fixture')
@@ -122,8 +122,8 @@ class EngineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             engine = windows_engine(Path(temporary), installed=False)
             self.assertFalse(image.check_engine(engine))
-            write(engine / 'Engine/Build/Build.version', json.dumps({'MajorVersion': 5, 'MinorVersion': 8, 'PatchVersion': 2}))
-            with self.assertRaisesRegex(ValueError, '5.8.3'):
+            write(engine / 'Engine/Build/Build.version', json.dumps({'MajorVersion': 5, 'MinorVersion': 8, 'PatchVersion': 3}))
+            with self.assertRaisesRegex(ValueError, '5.9.0'):
                 image.check_engine(engine)
 
 

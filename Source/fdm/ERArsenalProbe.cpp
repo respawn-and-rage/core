@@ -1,4 +1,6 @@
 #include "ERArsenalProbe.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/SkeletalMesh.h"
 #include "ERCharacter.h"
 #include "ERPlayerController.h"
 #include "ERMatch.h"

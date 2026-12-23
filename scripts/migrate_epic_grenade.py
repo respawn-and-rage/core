@@ -16,7 +16,7 @@ phase=phase.group(1) if phase else 'rehome'
 if phase=='stage':
     stage=project/'Saved/EpicGrenadeMigration'
     (stage/'Content').mkdir(parents=True,exist_ok=True)
-    (stage/'EpicGrenadeMigration.uproject').write_text(json.dumps({'FileVersion':3,'EngineAssociation':'5.8','Plugins':[{'Name':name,'Enabled':True} for name in ['PythonScriptPlugin','EditorScriptingUtilities']]}))
+    (stage/'EpicGrenadeMigration.uproject').write_text(json.dumps({'FileVersion':3,'EngineAssociation':'5.9','Plugins':[{'Name':name,'Enabled':True} for name in ['PythonScriptPlugin','EditorScriptingUtilities']]}))
     roots=['/Game/ExampleContent/Blueprint_Communication/Effects/P_Explosion_Bomb','/Game/ExampleContent/Effects/Textures/T_Smoke_Tiled_D']
     for name in roots:
         if not ue.load_asset(name):raise RuntimeError('Missing downloaded Epic package '+name)

@@ -13,7 +13,7 @@ args=p.parse_args();args.render|=args.gallery or args.finish_gallery or args.off
 if args.finish_gallery and args.network:p.error("Finish gallery is standalone")
 if args.executable and not(args.game or args.render or args.network):p.error('--executable requires --game, --render or --network')
 root=Path(__file__).resolve().parents[1];out=root/'Saved/Testing';out.mkdir(parents=True,exist_ok=True)
-exe=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 common=([str(args.executable.resolve())] if args.executable else [str(exe),str(root/'RespawnAndRage.uproject')])+['-nosound','-unattended','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput']
 label='industrial'+('-network' if args.network else '-game' if args.game or args.render else '-automation')+('-packaged' if args.executable else '')+('-metal' if args.render else '')
 if not(args.game or args.render or args.network):

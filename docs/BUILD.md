@@ -7,7 +7,7 @@ Daily compile and run. Packaging: [PACKAGE_MAC.md](PACKAGE_MAC.md), [PACKAGE_DES
 
 ## Prerequisites
 
-- Unreal Engine **5.8.3** (`/Users/Shared/Epic Games/UE_5.8` on Mac).
+- Unreal Engine **5.9.0** (`/Users/Shared/Epic Games/UE_5.9` on Mac).
 - Python 3.10+ on Mac (3.9+ on Windows, as `python.exe`), Git, Git LFS.
 - Access to the three private asset repositories:
 
@@ -17,11 +17,13 @@ Daily compile and run. Packaging: [PACKAGE_MAC.md](PACKAGE_MAC.md), [PACKAGE_DES
   python3 scripts/setup-assets.py --check
   ```
 
-- PCGExtendedToolkit 0.79.2 with source. Packaging copies enabled Marketplace code
-  plugins into the build project as source-only and compiles them there.
+- PCGExtendedToolkit 0.80 with source. Extract the [UE 5.9 source archive](https://github.com/PCGEx/PCGExtendedToolkit/archive/a6252b20e68ebf88c2b8bc15251df67ab5b48b92.tar.gz)
+  into the ignored `Plugins/PCGExtendedToolkit/` directory, with
+  `PCGExtendedToolkit.uplugin` directly inside it. The same version installed
+  through Fab with source also works as a build input. Install only one copy.
 - EOS guest play uses a generated, ignored plugin (`Plugins/OnlineSubsystemEOS`).
   Build and open helpers create it; before a manual IDE/UBT build run
-  `python3 scripts/prepare-eos-guest.py --engine "/path/to/UE_5.8"`.
+  `python3 scripts/prepare-eos-guest.py --engine "/path/to/UE_5.9"`.
 
 ## Daily development (Mac)
 
@@ -34,7 +36,7 @@ scripts/play.command           # play in a separate window on the Editor runtime
 Equivalent compile command:
 
 ```sh
-"/Users/Shared/Epic Games/UE_5.8/Engine/Build/BatchFiles/Mac/Build.sh" \
+"/Users/Shared/Epic Games/UE_5.9/Engine/Build/BatchFiles/Mac/Build.sh" \
   RespawnAndRageEditor Mac Development -Project="$PWD/RespawnAndRage.uproject" \
   -architecture=arm64 -NoHotReloadFromIDE
 ```

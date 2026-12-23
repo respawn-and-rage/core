@@ -1,4 +1,5 @@
 #include "ERMapBallot.h"
+#include "Engine/World.h"
 #include "ERLobbyRules.h"
 #include "ERMapCatalog.h"
 #include "ERMatch.h"
@@ -134,7 +135,7 @@ bool AERGameMode::TravelToWinner()
     const auto& Choice = State->MapOptions[Slot];
     const auto& Entry = ERMaps::At(Choice.MapIndex);
     UE_LOG(LogTemp, Display, TEXT("ER_BALLOT_WINNER slot=%d map=%d seed=%d votes=%d total=%d"),
-        Slot, Choice.MapIndex, Choice.Seed, Algo::Count(Votes, Slot), Votes.Num());
+        Slot, Choice.MapIndex, Choice.Seed, int32(Algo::Count(Votes, Slot)), Votes.Num());
 
     FString URL;
     if (bLobby)

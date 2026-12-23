@@ -11,7 +11,7 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--network',action='store_true')
 p.add_argument('--render',action='store_true')
 a=p.parse_args();root=Path(__file__).resolve().parents[1]
-editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 logs=root/'Saved/Testing';logs.mkdir(parents=True,exist_ok=True)
 common=[str(editor),str(root/'RespawnAndRage.uproject'),'-unattended','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput']
 if not (a.network or a.render):

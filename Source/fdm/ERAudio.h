@@ -1,5 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Engine/NetSerialization.h"
+#include "Chaos/ChaosEngineInterface.h"
 #include "HAL/PlatformTime.h"
 #include "Engine/DataAsset.h"
 #include "Kismet/BlueprintFunctionLibrary.h"

@@ -4,8 +4,8 @@ public class RespawnAndRageTarget : TargetRules
     public RespawnAndRageTarget(TargetInfo Target) : base(Target)
     {
         Type = TargetType.Game;
-        DefaultBuildSettings = BuildSettingsVersion.V7;
-        IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
+        DefaultBuildSettings = BuildSettingsVersion.V8;
+        IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;
         ExtraModuleNames.Add("fdm");
         string Python = BuildHostPlatform.Current.Platform == UnrealTargetPlatform.Win64 ? "python" : "python3";
         PreBuildSteps.Add(Python + " \"$(ProjectDir)/scripts/stamp-build-version.py\"");

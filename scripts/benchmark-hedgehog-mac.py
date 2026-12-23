@@ -12,7 +12,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.8"))
+ENGINE = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
 EDITOR = ENGINE / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 MAP = ("/Game/EclipseRecoil/Maps/L_CentralBuilding?MapSeed=8318?MapCrossing=3"
        "?ERFullArsenalTest=1?ERAlphaBots=0?EROmegaBots=0?Name=Bench?Team=1")

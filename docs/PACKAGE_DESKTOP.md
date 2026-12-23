@@ -25,23 +25,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-windows.ps
 | `-NoUpload` | Keep packages local; the server image is still built into the local Docker daemon. Skips Butler, Docker Hub and their authentication. |
 | `-Configuration Shipping` | Clients only; default is Development. The server is always Development. |
 | `-Engine`, `-LinuxToolchain`, `-OutputRoot`, `-Butler`, `-ButlerIdentity` | Override discovered paths. |
-| `-ServerEngine <UE 5.8.3 root>` | Engine for the server; discovered automatically when omitted (see below). |
+| `-ServerEngine <UE 5.9.0 root>` | Engine for the server; discovered automatically when omitted (see below). |
 | `-Docker`, `-DockerCredentials`, `-DockerRepository` | Docker CLI, credentials file (default `.secrets\dockerhub.json`), `namespace/name` override. |
 | `-UploadOnly <run or platform dir>` | Retry pending uploads without compiling; filter with `-TargetPlatform`, validate with `-Check`. |
 
 Requirements:
 
-- UE 5.8.3 Installed Build with **Windows and Linux target support**. Found through
+- UE 5.9.0 Installed Build with **Windows and Linux target support**. Found through
   `UE_ENGINE_ROOT`, Epic's registry or standard paths.
 - Visual Studio 2022/2026 or Build Tools with C++ desktop/game tools, MSVC x64 and
   matching ATL. The helper reads `Engine/Config/Windows/Windows_SDK.json` for allowed
-  compilers (for UE 5.8.3: 14.44.35211+ with VS 2022 or 14.50.35723+ with VS 2026).
+  compiler versions and exclusions.
 - Windows SDK 10.0.22621.0+.
 - Epic Linux cross toolchain **`v26_clang-20.1.8-rockylinux8`**.
   `LINUX_MULTIARCH_ROOT` must point to the version root that contains
   `ToolchainVersion.txt`, not its `bin` folder. No VM or WSL is needed.
 - Butler on PATH with one `butler login`; `BUTLER_API_KEY` is also accepted.
-- Server only: a UE 5.8.3 engine that can build **Linux Development Server** targets,
+- Server only: a UE 5.9.0 engine that can build **Linux Development Server** targets,
   Docker Desktop in Linux-container mode with buildx, and Docker Hub credentials.
 
 Every selected target is checked before Unreal starts: tools, asset mounts and LFS
@@ -59,15 +59,15 @@ Failed and local-only builds are kept.
 
 ### Dedicated server image
 
-Epic Launcher engines cannot build `Server` targets. The server needs a UE 5.8.3 source
-engine (a clone of the `5.8.3-release` tag after `Setup.bat`) or an Installed Build made
+Epic Launcher engines cannot build `Server` targets. The server needs a UE 5.9.0 source
+engine (a clone of the `5.9.0-release` tag after `Setup.bat`) or an Installed Build made
 with server support (`BuildGraph ... -set:WithServer=true -set:WithLinux=true`).
 `server-image.py check-engine` reads its `InstalledPlatformConfigurations` and never
 overrides them. The engine is chosen in this order:
 
 1. `-ServerEngine <root>`, else the `UE_SERVER_ENGINE_ROOT` environment variable. An
    explicit choice that fails the check stops the preflight; there is no fallback.
-2. Otherwise the first UE 5.8.3 that passes the check among the client engine and the
+2. Otherwise the first UE 5.9.0 that passes the check among the client engine and the
    engines registered by UnrealVersionSelector (`HKCU\SOFTWARE\Epic Games\Unreal Engine\Builds`,
    where a source engine's `Setup.bat` or *Switch Unreal Engine version* registers it). When it differs from `-Engine`, the server gets its own workspace
 (`<run>\server-project`, Fab plugins still copied from `-Engine` as source) and its own
@@ -151,7 +151,7 @@ and `--publish-itch`. Never commit that archive. See `../unreal-builder/docs/LIN
 ## Local Linux dedicated server
 
 Run on **native Linux x86_64**, Python 3.10+, from a clean checkout with the private
-asset mounts prepared and the Editor closed. Select a UE 5.8.3 engine explicitly. It
+asset mounts prepared and the Editor closed. Select a UE 5.9.0 engine explicitly. It
 must be a prepared source engine or an Installed Build with downloaded **Linux
 Development Editor and Server** support. The native v26 toolchain from the engine's
 `Linux_SDK.json` must already be installed; the helper also respects an explicit
@@ -160,8 +160,8 @@ assumed to support servers. The helper does not install prerequisites, override 
 restrictions, launch cloud jobs, publish or upload.
 
 ```sh
-python3 scripts/build-server-linux.py --engine /path/to/UE_5.8 --check
-python3 scripts/build-server-linux.py --engine /path/to/UE_5.8 \
+python3 scripts/build-server-linux.py --engine /path/to/UE_5.9 --check
+python3 scripts/build-server-linux.py --engine /path/to/UE_5.9 \
   --output /path/to/new-server-run
 ```
 

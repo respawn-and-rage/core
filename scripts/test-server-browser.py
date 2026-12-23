@@ -12,7 +12,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--capture', action='store_true', help='Render the server list with Metal')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 out = root / 'Saved/Testing/ServerBrowser'
 out.mkdir(parents=True, exist_ok=True)
 log = out / 'menu.log'

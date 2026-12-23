@@ -8,7 +8,7 @@ p.add_argument('--automation',action='store_true')
 p.add_argument('--render',action='store_true')
 p.add_argument('--lag',type=int,default=0,help='Outgoing packet lag in ms on each peer')
 a=p.parse_args();root=Path(__file__).resolve().parents[1]
-editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 logs=root/'Saved/Testing';logs.mkdir(parents=True,exist_ok=True)
 common=[str(editor),str(root/'RespawnAndRage.uproject'),'-unattended','-nosound','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput']
 if a.automation:

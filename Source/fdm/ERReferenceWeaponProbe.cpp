@@ -1,4 +1,5 @@
 #include "ERReferenceWeaponProbe.h"
+#include "Engine/SkeletalMesh.h"
 #include "ERShotTrace.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"

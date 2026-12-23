@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Engine/HitResult.h"
 #include "ERCellWorld.h"
 
 // Geometry queries shared by opt-in native/game probes. Ordinary matches use

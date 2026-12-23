@@ -8,7 +8,7 @@ import time
 from client_shutdown import settle_clients
 
 root = Path(__file__).resolve().parents[1]
-exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 logs = root / 'Saved/Testing'
 logs.mkdir(parents=True, exist_ok=True)
 common = [str(exe), str(root / 'RespawnAndRage.uproject'), '-game', '-nullrhi', '-nosound', '-unattended', '-NoSplash', '-Multiprocess', '-stdout', '-FullStdOutLogOutput', '-ExecCmds=t.MaxFPS 60', '-MULTIHOME=0.0.0.0']

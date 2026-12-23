@@ -1,4 +1,5 @@
 #include "ERMatchStats.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #include "ERCharacter.h"
 #include "ERMatch.h"
 #include "ERProceduralMap.h"

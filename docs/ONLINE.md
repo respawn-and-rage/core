@@ -27,8 +27,9 @@ is no matchmaking service.
 All peers must match protocol and build. `RR_VERSION` includes the wire-protocol suffix and
 filters incompatible results. Unreal's handshake checks the same build signature and game
 protocol for direct-IP connections, including maps without cell descriptors.
-The project pins the UE 5.8.3 release NetCL in `Config/DefaultEngine.ini` for all
-clients and dedicated servers. Recheck it on engine upgrades and compare the
+The project pins the UE 5.9.0 release NetCL in `Config/DefaultEngine.ini` for all
+clients and dedicated servers. Use the Launcher build’s compatible changelist
+(or its changelist when the compatible value is zero) and compare the
 `LogNetVersion` checksum during cross-platform joins.
 
 ## Server list and ping
@@ -53,6 +54,8 @@ HUD measures actual game traffic.
 Internet play signs in with **EOS Connect Device ID**: `bUseEAS=false`, no Epic account,
 launcher, browser or password. The credential is stored per OS user, and the same process
 reuses the same hashed Product User ID. Never delete or reset a Device ID for a test.
+On macOS, Keychain can prompt for access when a new Editor binary uses that
+credential. The guest login waits for the local user's response.
 
 Configuration: non-secret IDs in `Config/EOS.example.ini`; private `Config/EOS.local.ini` holds the
 **untrusted Peer2Peer client** secret (ignored, mode 0600, never printed). It is staged as NonUFS
@@ -65,7 +68,7 @@ policy `p2p` includes `matchmaking:managePlayers`.
 
 ## Plugin override
 
-UE 5.8.3's stock OSS EOS cannot create a Device ID or supply desktop `UserLoginInfo`, and its public
+UE 5.9.0's stock OSS EOS cannot create a Device ID or supply desktop `UserLoginInfo`, and its public
 slot mapping hides results from the browser. `scripts/prepare-eos-guest.py` generates an ignored
 project plugin from the **locally licensed** engine, with version and source-hash guards, plus
 extensions from `scripts/eos-guest`. The installed engine stays untouched. Never commit
@@ -153,8 +156,9 @@ same-Mac service results separate from cross-network claims.
 `test-server-browser.py --capture` (two simulated LAN beacons, menu selection order,
 refresh, cancellation and Metal screenshot), `test-online-service.py` (real EOS, two launches, must exit 0), `test-online-unconfigured.py` in an isolated checkout,
 `test-lobby.py` (use `--browser` to join LAN during and after Internet search, `--direct` for hostname and IPv4 on a custom port), `test-capacity.py`,
-`test-network-readiness.py --require-checkpoint` (two local peers; defaults to 15 FPS client,
-75ms outgoing delay per peer, 20ms variance and 2% outgoing loss).
+`test-network-readiness.py --require-checkpoint` (two local peers, checkpoint recovery
+and return to the menu after disconnect. Defaults to a 15 FPS client, 75ms outgoing
+delay per peer, 20ms variance and 2% outgoing loss).
 Run `python3 scripts/test-server-idle.py` on Mac for a dedicated lobby, loopback
 client and automatic server exit with a short timeout.
 Native: `EclipseRecoil.Network.*` (including `OnlineDedicated` and `ServerIdle`), `EclipseRecoil.Destruction.Cells.RecoveryCheckpoint`.

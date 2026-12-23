@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a private project override of UE 5.8.3's EOS plugin for Device ID.
+"""Prepare a private project override of UE 5.9.0's EOS plugin for Device ID.
 
 The installed engine is read-only. Epic's source is copied locally, ignored by
 Git; only our extension snippets and this reproducible preparation are tracked.
@@ -14,16 +14,16 @@ from pathlib import Path
 def prepare(project, engine):
     project, engine = Path(project).resolve(), Path(engine).resolve()
     version = json.loads((engine / 'Engine/Build/Build.version').read_text())
-    if tuple(version[k] for k in ('MajorVersion', 'MinorVersion', 'PatchVersion')) != (5, 8, 3):
-        raise RuntimeError('EOS guest extension requires UE 5.8.3; review against new engine sources before upgrading.')
+    if tuple(version[k] for k in ('MajorVersion', 'MinorVersion', 'PatchVersion')) != (5, 9, 0):
+        raise RuntimeError('EOS guest extension requires UE 5.9.0; review against new engine sources before upgrading.')
     source = engine / 'Engine/Plugins/Online/OnlineSubsystemEOS'
     dest = project / 'Plugins/OnlineSubsystemEOS'
     snippets = Path(__file__).with_name('eos-guest')
     module = Path('Source/OnlineSubsystemEOS')
     expected = {
-        'OnlineSessionEOS.cpp': '619dfc6fc0f98018a9daa33db2d13f14b5cfd916fac83e6c44b02c95c70cac78',
-        'UserManagerEOS.cpp': '44e165f403aade610979d855feb6f6acab86777c783d3ebfb858e2dd51bdcf37',
-        'UserManagerEOS.h': '6449236d3564759d5dc76caa8738d0ed6d138ed9365dbdfb591dc7b716237c71',
+        'OnlineSessionEOS.cpp': '9d2fed06a17e4283afe6ca7782e66c17e9ca9459491780998bad86affcff34a1',
+        'UserManagerEOS.cpp': '8acf29e97368c74bac256aa196eacab0052c3356910a78d0aa69baa32ac12dea',
+        'UserManagerEOS.h': '4e469ffe4ca962179e68e97048b4d163e3dc4311e2b693e87f74bd1ede073528',
     }
     # Generate/validate everything before writing; never silently patch new code.
     files = {p.relative_to(source): p.read_bytes() for p in (source / 'Source').rglob('*') if p.is_file()}
@@ -42,7 +42,7 @@ def prepare(project, engine):
             raise RuntimeError('EOS source anchor changed: ' + needle[:70])
         return text.replace(needle, replacement, 1)
 
-    # UE 5.8.3 copies EOS public availability into private slots. The browser
+    # The reviewed code copies public availability into private slots. The browser
     # consequently discards every result as full. Fix only this reviewed pair.
     session_path = module / 'Private/OnlineSessionEOS.cpp'
     session = files[session_path].decode()
@@ -94,6 +94,6 @@ def prepare(project, engine):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument('--engine', type=Path, default=Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8')))
+    parser.add_argument('--engine', type=Path, default=Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9')))
     args = parser.parse_args()
     print('EOS Device ID plugin prepared; files updated:', prepare(args.project, args.engine))

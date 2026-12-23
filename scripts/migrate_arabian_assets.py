@@ -28,7 +28,7 @@ if (PRIVATE / 'migration_receipt.json').exists():
 elif phase == 'stage':
     (SCRATCH / 'Content').mkdir(parents=True, exist_ok=True)
     (SCRATCH / 'ArabianMigration.uproject').write_text(json.dumps({
-        'FileVersion': 3, 'EngineAssociation': '5.8', 'Plugins': [
+        'FileVersion': 3, 'EngineAssociation': '5.9', 'Plugins': [
             {'Name': 'PythonScriptPlugin', 'Enabled': True},
             {'Name': 'EditorScriptingUtilities', 'Enabled': True}]}))
     for path in ROOTS:

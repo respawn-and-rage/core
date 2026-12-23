@@ -20,7 +20,7 @@ parser.add_argument('--team-size', type=int, choices=range(1, 17), default=2)
 parser.add_argument('--port', type=int, default=17999)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-editor = (Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8'))
+editor = (Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9'))
           / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor')
 out = root / 'Saved/Testing'
 out.mkdir(parents=True, exist_ok=True)

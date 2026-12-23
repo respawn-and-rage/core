@@ -1,4 +1,5 @@
 #include "ERAimTrackingLab.h"
+#include "Engine/StaticMesh.h"
 #if PLATFORM_MAC
 #include "Mac/ERLabPresentation.h"
 #endif

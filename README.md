@@ -3,7 +3,7 @@
 **Serious guns. Questionable players**
 
 A tactical multiplayer FPS for quick team deathmatch with friends: compact seeded maps, fully
-destructible 5cm-cell cover and server-authoritative gunplay. Built with Unreal Engine **5.8.3**
+destructible 5cm-cell cover and server-authoritative gunplay. Targets Unreal Engine **5.9.0**
 for macOS, Windows and Linux, playable offline, over LAN and over the Internet without an account.
 
 - Six production maps: Central Building, Alleys, Fire Training, Village, Town and Rocky,

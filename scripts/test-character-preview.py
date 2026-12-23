@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse,subprocess,re,json,os,shutil
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--skin',type=int,action='append',required=True);p.add_argument('--head',action='store_true',help='Capture head/shoulders using the real menu preview');p.add_argument('--no-texture-streaming',action='store_true',help='Diagnostic full-resolution texture capture');args=p.parse_args()
 root=Path(__file__).resolve().parents[1];out=root/'Saved/Testing/WraithReplacement/Preview';out.mkdir(parents=True,exist_ok=True)
-editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 for skin in args.skin:
  label=('head-' if args.head else '')+f'skin-{skin}'
  log=out/f'{label}.log'

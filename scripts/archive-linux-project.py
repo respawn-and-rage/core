@@ -55,7 +55,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--project', type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument('--engine', type=Path, default=Path('/Users/Shared/Epic Games/UE_5.8'))
+    parser.add_argument('--engine', type=Path, default=Path('/Users/Shared/Epic Games/UE_5.9'))
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     project = args.project.resolve()

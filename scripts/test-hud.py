@@ -20,7 +20,7 @@ if (args.countdown or args.countdown_sprint or args.countdown_posture) and not a
 root = Path(__file__).resolve().parents[1]
 output = root / 'Saved/Testing/HUD'
 output.mkdir(parents=True, exist_ok=True)
-editor = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+editor = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 common = [str(editor), str(root / 'RespawnAndRage.uproject'), '-unattended', '-nosound', '-NoSplash', '-Multiprocess', '-stdout', '-FullStdOutLogOutput']
 log = output / ('render.log' if args.render else 'automation.log')
 extra = (['/Game/EclipseRecoil/Maps/L_Depot?Name=HUD?Team=0', '-game', '-windowed', '-RenderOffscreen', '-ForceRes', '-ResX=3840', '-ResY=2160', '-ERHUDGallery', '-ExecCmds=t.MaxFPS 60'] if args.render else

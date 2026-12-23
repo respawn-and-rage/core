@@ -13,7 +13,7 @@ p.add_argument('--preview-head',action='store_true',help='Capture a detailed hea
 p.add_argument('--tag',default='field-clothing')
 a=p.parse_args();project=Path(__file__).resolve().parents[1]
 if a.preview and not a.render:p.error('--preview requires --render')
-editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 folder=project/'Saved/Testing';folder.mkdir(exist_ok=True);log=folder/(a.tag+'.log')
 flags=['-windowed','-ResX=1200','-ResY=1000','-ERFieldClothingGallery'] if a.render else ['-nullrhi']
 if a.skin is not None:flags.append('-ERFieldClothingSkin='+str(a.skin))

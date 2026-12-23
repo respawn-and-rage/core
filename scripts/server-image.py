@@ -2,7 +2,7 @@
 """Linux dedicated-server Docker image for scripts/package-windows.ps1.
 
 Subcommands (Python 3.9+, any host; the PowerShell build calls them on Windows):
-  check-engine  UE 5.8.3 on a Windows host that can build Linux Development Server
+  check-engine  UE 5.9.0 on a Windows host that can build Linux Development Server
   check-docker  Docker CLI with a Linux daemon and buildx; with --credentials also
                 Docker Hub login and an existing public repository
   stage         validate a BuildCookRun server archive, add launcher, settings and Dockerfile
@@ -81,8 +81,8 @@ def check_engine(engine):
     """
     engine = Path(engine)
     version = json.loads((engine / 'Engine/Build/Build.version').read_text())
-    if tuple(version.get(key) for key in ('MajorVersion', 'MinorVersion', 'PatchVersion')) != (5, 8, 3):
-        raise ValueError('Dedicated server requires UE 5.8.3; select a matching engine explicitly')
+    if tuple(version.get(key) for key in ('MajorVersion', 'MinorVersion', 'PatchVersion')) != (5, 9, 0):
+        raise ValueError('Dedicated server requires UE 5.9.0; select a matching engine explicitly')
     for name in ('Engine/Build/BatchFiles/Build.bat', 'Engine/Build/BatchFiles/RunUAT.bat'):
         if not (engine / name).is_file():
             raise ValueError('Missing Windows engine build tool: ' + name)

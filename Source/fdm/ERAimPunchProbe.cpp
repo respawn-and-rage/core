@@ -1,4 +1,5 @@
 #include "ERAimPunchProbe.h"
+#include "Engine/StaticMesh.h"
 #include "ERCharacter.h"
 #include "ERCorpse.h"
 #include "ERWounds.h"

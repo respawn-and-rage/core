@@ -37,7 +37,7 @@ def elf_fixture(path, machine=62):
 
 def engine_fixture(root, server=True, required_file=''):
     engine = root / 'engine with spaces'
-    write(engine / 'Engine/Build/Build.version', json.dumps({'MajorVersion': 5, 'MinorVersion': 8, 'PatchVersion': 3}))
+    write(engine / 'Engine/Build/Build.version', json.dumps({'MajorVersion': 5, 'MinorVersion': 9, 'PatchVersion': 0}))
     write(engine / 'Engine/Build/InstalledBuild.txt', '')
     declarations = '[InstalledPlatforms]\nHasInstalledPlatformInfo=true\n'
     for target in ('Editor', 'Server') if server else ('Editor', 'Game'):
@@ -67,8 +67,8 @@ class ServerBuildTests(unittest.TestCase):
                 build.check_engine(engine)
             write(engine / 'Engine/Binaries/Linux/UnrealServer.target', 'fixture')
             self.assertTrue(build.check_engine(engine))
-            write(engine / 'Engine/Build/Build.version', json.dumps({'MajorVersion': 5, 'MinorVersion': 8, 'PatchVersion': 2}))
-            with self.assertRaisesRegex(ValueError, '5.8.3'):
+            write(engine / 'Engine/Build/Build.version', json.dumps({'MajorVersion': 5, 'MinorVersion': 8, 'PatchVersion': 3}))
+            with self.assertRaisesRegex(ValueError, '5.9.0'):
                 build.check_engine(engine)
 
     def test_installed_linux_override_can_remove_server_support(self):

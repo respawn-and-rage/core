@@ -5,7 +5,7 @@ import os
 import subprocess
 
 project = Path(__file__).resolve().parents[1]
-editor = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+editor = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 log = project / 'Saved/Testing/gameplay-messages-automation.log'
 log.parent.mkdir(parents=True, exist_ok=True)
 command = [str(editor), str(project / 'RespawnAndRage.uproject'), '/Engine/Maps/Entry',

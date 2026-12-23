@@ -7,7 +7,7 @@ import time
 from PIL import Image,ImageDraw,ImageFont
 
 project=Path(__file__).resolve().parents[1]
-engine=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))
+engine=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))
 editor=engine/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 testing=project/'Saved/Testing';individual=testing/'WorldPoses';gallery=testing/'WorldPoseAll'
 individual.mkdir(parents=True,exist_ok=True);gallery.mkdir(parents=True,exist_ok=True)

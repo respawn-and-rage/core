@@ -1,7 +1,10 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Engine/HitResult.h"
 #include "ERBlockWorld.h"
 #include "ERBlockCombat.generated.h"
+class AController;
+struct FCollisionQueryParams;
 namespace ERShotTrace {struct FContext;}
 
 USTRUCT(BlueprintType)

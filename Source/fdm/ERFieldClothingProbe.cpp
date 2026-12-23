@@ -1,4 +1,5 @@
 #include "ERFieldClothingProbe.h"
+#include "TextureResource.h"
 #include "ERCharacter.h"
 #include "ERMovement.h"
 #include "ERPostureMesh.h"

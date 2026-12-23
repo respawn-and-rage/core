@@ -1,4 +1,5 @@
 #include "ERPlayerController.h"
+#include "TextureResource.h"
 #if PLATFORM_MAC
 #include "Mac/ERLabPresentation.h"
 #endif
@@ -814,8 +815,12 @@ void AERPlayerController::ApplyControlBindings()
     auto* Subsystem = LP->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>();
     if (!Subsystem || !GameplayMapping) return;
     const bool bNewMapping = !LocalGameplayMapping;
-    if (bNewMapping) LocalGameplayMapping = DuplicateObject<UInputMappingContext>(GameplayMapping, this);
+    // Use the loaded asset as a template. DuplicateObject can run the 5.9
+    // PostLoad migration again on travel and empty the default mappings.
+    if (bNewMapping)
+        LocalGameplayMapping = NewObject<UInputMappingContext>(this, GameplayMapping->GetClass(), NAME_None, RF_Transient, GameplayMapping.Get());
     const auto& Defaults = GameplayMapping->GetMappings();
+    if (!ensure(LocalGameplayMapping->GetMappings().Num() == Defaults.Num())) return;
     for (int32 Index = 0; Index < Defaults.Num(); ++Index)
         LocalGameplayMapping->GetMapping(Index).Key = ControlKey(Defaults[Index].Key);
     if (bNewMapping) Subsystem->AddMappingContext(LocalGameplayMapping, 0);

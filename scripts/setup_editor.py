@@ -1,4 +1,4 @@
-"""Run inside UE 5.8: py /absolute/path/scripts/setup_editor.py.
+"""Run inside UE 5.9: py /absolute/path/scripts/setup_editor.py.
 
 Creates the prototype assets once. Existing assets/maps are preserved on later runs.
 All gameplay belongs to native classes, not the Shooter template Blueprints.

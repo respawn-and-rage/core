@@ -1,6 +1,6 @@
 {
   "FileVersion": 3,
-  "EngineAssociation": "5.8",
+  "EngineAssociation": "5.9",
   "Category": "",
   "Description": "Respawn & Rage \u2014 Serious guns. Questionable players",
   "Plugins": [
@@ -10,6 +10,10 @@
     },
     {
       "Name": "PCGExtendedToolkit",
+      "Enabled": true
+    },
+    {
+      "Name": "Cascade",
       "Enabled": true
     },
     {

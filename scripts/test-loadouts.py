@@ -17,7 +17,7 @@ parser.add_argument('--mine-audio',action='store_true',help='Render the remote c
 args=parser.parse_args()
 if args.mine_audio and not (args.network and args.mines):parser.error('--mine-audio requires --network --mines')
 project=Path(__file__).resolve().parents[1]
-editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+editor=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 logs=project/'Saved/Testing';logs.mkdir(parents=True,exist_ok=True)
 common=[str(editor),str(project/'RespawnAndRage.uproject'),'-nosound','-unattended','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput']
 if not args.network and not args.render:

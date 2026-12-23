@@ -15,7 +15,7 @@ root = Path(__file__).resolve().parents[1]
 config = configparser.ConfigParser()
 config.read(root / 'Config/EOS.local.ini')
 assert config.get('EOS', 'ClientSecret', fallback=''), 'Configure the ignored EOS.local.ini first.'
-exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 out = root / 'Saved/Testing/OnlineService'
 out.mkdir(parents=True, exist_ok=True)
 fingerprints = []

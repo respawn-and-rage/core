@@ -179,7 +179,7 @@ bool AERCharacter::ReplaceOwnedAssetReferences(UObject* Asset, const TArray<UObj
     // Include generated classes, CDOs, graph nodes and component templates in
     // this owned package. Never consolidate or modify the vendor originals.
     TArray<UObject*> Objects;
-    GetObjectsWithOuter(Asset->GetOutermost(), Objects, true);
+    GetObjectsWithOuter(Asset->GetOutermost(), Objects, EGetObjectsFlags::IncludeNestedObjects);
     // Class serialization can rehash UObjects: finish enumerating the package
     // before replacing anything, rather than serializing inside a hash iterator.
     for (UObject* Object : Objects)

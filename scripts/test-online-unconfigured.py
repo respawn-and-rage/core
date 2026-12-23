@@ -7,7 +7,7 @@ import subprocess
 root = Path(__file__).resolve().parents[1]
 if (root / 'Config/EOS.local.ini').exists():
     raise SystemExit('This probe requires an unconfigured checkout. Preserve EOS.local.ini and use an isolated workspace.')
-exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 out = root / 'Saved/Testing/OnlineUnconfigured'
 out.mkdir(parents=True, exist_ok=True)
 log = out / 'probe.log'

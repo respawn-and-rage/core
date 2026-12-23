@@ -115,8 +115,8 @@ def check_plugins(engine):
         if (descriptor in local or 'Marketplace' in descriptor.parts) and data.get('Modules'):
             if not (descriptor.parent / 'Source').is_dir():
                 raise RuntimeError('Install plugin source for the Game build: ' + name)
-        if name == 'PCGExtendedToolkit' and data.get('VersionName') != '0.79.2':
-            raise RuntimeError('PCGExtendedToolkit 0.79.2 required')
+        if name == 'PCGExtendedToolkit' and data.get('VersionName') != '0.80':
+            raise RuntimeError('PCGExtendedToolkit 0.80 required')
 
 
 def check_build(args, test):
@@ -127,7 +127,7 @@ def check_build(args, test):
                          'Engine/Build/BatchFiles/RunUAT.sh', 'Engine/Binaries/Mac/UnrealEditor.app',
                          'Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.dll'):
             if not (args.engine / relative).exists():
-                raise RuntimeError('Missing ' + relative + '; verify UE 5.8.3 in Epic Launcher')
+                raise RuntimeError('Missing ' + relative + '; verify UE 5.9.0 in Epic Launcher')
         # Reuse the packager's exact UE/Xcode/APFS checks and disk estimate.
         result = run([sys.executable, SCRIPTS / 'package-macos.py', '--check',
                       '--engine', args.engine, '--workspace', args.workspace,
@@ -150,7 +150,7 @@ def check_build(args, test):
         host = 'mac-arm64' if platform.machine() == 'arm64' else 'mac-x64'
         runtimes = list((args.engine / 'Engine/Binaries/ThirdParty/DotNet').glob('*/' + host + '/dotnet'))
         if not runtimes:
-            raise RuntimeError('Bundled .NET runtime missing; verify UE 5.8.3 in Epic Launcher')
+            raise RuntimeError('Bundled .NET runtime missing; verify UE 5.9.0 in Epic Launcher')
         run([runtimes[0], '--info'])
 
     def branding():
@@ -176,7 +176,7 @@ def check_build(args, test):
         disk_space(PROJECT, 5 * GIB)
         disk_space(Path.home(), 5 * GIB)
 
-    test('UE 5.8.3 Installed Build and APFS probe', engine)
+    test('UE 5.9.0 Installed Build and APFS probe', engine)
     test('Full Xcode first-launch setup and macOS SDK', lambda: (
         run(['xcodebuild', '-checkFirstLaunchStatus']), run(['xcrun', '--sdk', 'macosx', '--show-sdk-path'])))
     test('Metal shader compiler', metal)
@@ -359,7 +359,7 @@ def release(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--engine', type=Path, default=Path('/Users/Shared/Epic Games/UE_5.8'))
+    parser.add_argument('--engine', type=Path, default=Path('/Users/Shared/Epic Games/UE_5.9'))
     parser.add_argument('--workspace', type=Path, default=PROJECT.parent / 'builds/macos')
     parser.add_argument('--architecture', choices=tuple(CHANNELS), default='universal')
     parser.add_argument('--configuration', choices=('Development', 'Shipping'), default='Development')

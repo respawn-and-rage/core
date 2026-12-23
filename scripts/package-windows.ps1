@@ -6,14 +6,14 @@ Clients are uploaded with Butler, the server as a Docker image to Docker Hub.
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-windows.ps1 -InitAssets
 .EXAMPLE
-.\scripts\package-windows.ps1 -Check -Engine 'D:\Epic Games\UE_5.8' -ServerEngine 'D:\UnrealSource\UE_5.8'
+.\scripts\package-windows.ps1 -Check -Engine 'D:\Epic Games\UE_5.9' -ServerEngine 'D:\UnrealSource\UE_5.9'
 .EXAMPLE
 .\scripts\package-windows.ps1 -TargetPlatform Windows,Linux
 .NOTES
 Uses an external build workspace with shared Content; close Unreal Editor first.
 Creates/validates asset junctions automatically after tool checks pass.
 Uploads unless -NoUpload is passed. -Check never builds or uploads.
-Server engine: -ServerEngine, else UE_SERVER_ENGINE_ROOT, else the first UE 5.8.3 able to
+Server engine: -ServerEngine, else UE_SERVER_ENGINE_ROOT, else the first UE 5.9.0 able to
 build Linux Server among the client engine and engines registered by UnrealVersionSelector.
 #>
 [CmdletBinding()]
@@ -109,25 +109,25 @@ function Invoke-AssetSetup([string]$SetupScript, [switch]$ReadOnly, [switch]$Fet
 function Find-Engine {
     if ($Engine) { return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Engine) }
     $candidates = @($env:UE_ENGINE_ROOT)
-    $registered = Get-ItemProperty 'HKLM:\SOFTWARE\EpicGames\Unreal Engine\5.8' -ErrorAction SilentlyContinue
+    $registered = Get-ItemProperty 'HKLM:\SOFTWARE\EpicGames\Unreal Engine\5.9' -ErrorAction SilentlyContinue
     if ($registered) { $candidates += $registered.InstalledDirectory }
     $launcherFile = Join-Path $env:ProgramData 'Epic\UnrealEngineLauncher\LauncherInstalled.dat'
     if (Test-Path -LiteralPath $launcherFile) {
         $launcher = Get-Content -LiteralPath $launcherFile -Raw | ConvertFrom-Json
-        $candidates += @($launcher.InstallationList | Where-Object AppName -eq 'UE_5.8' | ForEach-Object InstallLocation)
+        $candidates += @($launcher.InstallationList | Where-Object AppName -eq 'UE_5.9' | ForEach-Object InstallLocation)
     }
-    $candidates += @('C:\Unreal\UE_5.8', (Join-Path $env:ProgramFiles 'Epic Games\UE_5.8'))
+    $candidates += @('C:\Unreal\UE_5.9', (Join-Path $env:ProgramFiles 'Epic Games\UE_5.9'))
     foreach ($candidate in $candidates) {
         if (-not $candidate) { continue }
         $versionFile = Join-Path $candidate 'Engine\Build\Build.version'
         if (Test-Path -LiteralPath $versionFile) {
             $version = Get-Content -LiteralPath $versionFile -Raw | ConvertFrom-Json
-            if ("$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)" -eq '5.8.3') {
+            if ("$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)" -eq '5.9.0') {
                 return [IO.Path]::GetFullPath($candidate)
             }
         }
     }
-    throw 'Install UE 5.8.3 in Epic Launcher, or specify -Engine ''D:\Epic Games\UE_5.8''.'
+    throw 'Install UE 5.9.0 in Epic Launcher, or specify -Engine ''D:\Epic Games\UE_5.9''.'
 }
 
 function Get-ServerEngineProblem([string]$EngineRoot) {
@@ -155,7 +155,7 @@ function Find-ServerEngine([string]$ClientEngine) {
         $path = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($explicit)).TrimEnd('\', '/')
         $problem = Get-ServerEngineProblem $path
         if (-not $problem) { return $path }
-        throw "Server engine $path cannot build the Linux server: $problem. Use a UE 5.8.3 source engine (after Setup.bat), or skip the server with -TargetPlatform Windows,Linux."
+        throw "Server engine $path cannot build the Linux server: $problem. Use a UE 5.9.0 source engine (after Setup.bat), or skip the server with -TargetPlatform Windows,Linux."
     }
     # The client engine first (no second workspace), then engines registered by
     # UnrealVersionSelector, which is where source builds appear.
@@ -174,12 +174,12 @@ function Find-ServerEngine([string]$ClientEngine) {
         $versionFile = Join-Path $path 'Engine\Build\Build.version'
         if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) { continue }
         $version = Get-Content -LiteralPath $versionFile -Raw | ConvertFrom-Json
-        if ("$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)" -ne '5.8.3') { continue }
+        if ("$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)" -ne '5.9.0') { continue }
         $problem = Get-ServerEngineProblem $path
         if (-not $problem) { return $path }
         Write-Host "Server engine skipped: $path ($problem)"
     }
-    throw ('No UE 5.8.3 engine able to build Linux Server targets (Epic Launcher engines never can). Pass -ServerEngine ' +
+    throw ('No UE 5.9.0 engine able to build Linux Server targets (Epic Launcher engines never can). Pass -ServerEngine ' +
         'or set UE_SERVER_ENGINE_ROOT to a source engine (after Setup.bat), register it with UnrealVersionSelector, ' +
         'or skip the server with -TargetPlatform Windows,Linux.')
 }
@@ -199,12 +199,12 @@ function Assert-FreeSpace([string]$Path, [double]$MinimumGiB) {
 }
 
 function Assert-WindowsPrerequisites([string]$EngineRoot) {
-    # UE 5.8 WinPlatform.Automation stages these with -prereqs. The old
+    # UE 5.9 WinPlatform.Automation stages these with -prereqs. The old
     # UEPrereqSetup_x64.exe reference is commented out in that engine version.
     foreach ($name in @('vc_redist.x64.exe', 'vc_redist.arm64.exe')) {
         $path = Join-Path $EngineRoot "Engine\Extras\Redist\en-us\$name"
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw "Engine found at $EngineRoot; missing $path for Windows -prereqs. Verify UE 5.8.3 in Epic Launcher."
+            throw "Engine found at $EngineRoot; missing $path for Windows -prereqs. Verify UE 5.9.0 in Epic Launcher."
         }
     }
 }
@@ -261,7 +261,7 @@ function Assert-MSVC([string]$EngineRoot) {
     foreach ($item in $detected) { Write-Host "MSVC unavailable: $item" }
     if (-not $usable.Count) {
         throw ('No compatible MSVC x64 + ATL. In Visual Studio Installer add/update C++ tools and matching ATL. ' +
-            'UE 5.8.3 accepts e.g. 14.44.35211+ (VS 2022) or 14.50.35723+ (VS 2026); see detected versions above.')
+            "See detected versions above and Engine\Config\Windows\Windows_SDK.json (minimum $minimum).")
     }
     foreach ($item in $usable) { Write-Host "Compatible MSVC: $item" }
 }
@@ -275,7 +275,7 @@ function Assert-EnabledPlugins([string]$EngineRoot, [string]$ProjectRoot) {
         # automatic $Matches hashtable, losing the selected FileInfo objects.
         $pluginCandidates = @($projectPlugins | Where-Object BaseName -eq $reference.Name)
         if (-not $pluginCandidates.Count) { $pluginCandidates = @($enginePlugins | Where-Object BaseName -eq $reference.Name) }
-        if ($pluginCandidates.Count -ne 1) { throw "Plugin $($reference.Name) missing or ambiguous. Install the UE 5.8 Windows version (engine or project Plugins folder)." }
+        if ($pluginCandidates.Count -ne 1) { throw "Plugin $($reference.Name) missing or ambiguous. Install the UE 5.9 Windows version (engine or project Plugins folder)." }
         $descriptor = $pluginCandidates[0]
         $plugin = Get-Content -LiteralPath $descriptor.FullName -Raw | ConvertFrom-Json
         if (($descriptor.FullName -match '[/\\]Marketplace[/\\]' -or $descriptor -in $projectPlugins) -and $plugin.Modules) {
@@ -285,7 +285,7 @@ function Assert-EnabledPlugins([string]$EngineRoot, [string]$ProjectRoot) {
             throw "Plugin $($reference.Name) does not support Linux. Install a compatible source version."
         }
         if ($reference.Name -eq 'PCGExtendedToolkit') {
-            if ($plugin.VersionName -ne '0.79.2') { throw "PCGExtendedToolkit 0.79.2 required; found $($plugin.VersionName)." }
+            if ($plugin.VersionName -ne '0.80') { throw "PCGExtendedToolkit 0.80 required; found $($plugin.VersionName)." }
             if (-not (Test-Path -LiteralPath (Join-Path $descriptor.DirectoryName 'Source'))) {
                 throw 'Install PCGExtendedToolkit with Source, needed to compile the Game target.'
             }
@@ -380,7 +380,7 @@ function Assert-Elf64([string]$Path) {
 function Assert-LinuxToolchain([string]$EngineRoot) {
     $sdk = Get-Content -LiteralPath (Join-Path $EngineRoot 'Engine\Config\Linux\Linux_SDK.json') -Raw | ConvertFrom-Json
     $requiredVersion = 'v26_clang-20.1.8-rockylinux8'
-    if ($sdk.MainVersion -ne $requiredVersion) { throw "Unexpected engine Linux SDK requirement: $($sdk.MainVersion). UE 5.8.3/v26 required." }
+    if ($sdk.MainVersion -ne $requiredVersion) { throw "Unexpected engine Linux SDK requirement: $($sdk.MainVersion). UE 5.9.0/v26 required." }
     $root = $LinuxToolchain
     if (-not $root) { $root = $env:LINUX_MULTIARCH_ROOT }
     if (-not $root) { $root = Join-Path $EngineRoot "Engine\Extras\ThirdPartyNotUE\SDKs\HostWin64\Linux\$requiredVersion" }
@@ -420,7 +420,7 @@ function Assert-LinuxSupport([string]$EngineRoot) {
     $target = 'UnrealGame.target'
     if ($Configuration -eq 'Shipping') { $target = 'UnrealGame-Linux-Shipping.target' }
     if (-not $modules.Count -or -not (Test-Path -LiteralPath (Join-Path $EngineRoot "Engine\Binaries\Linux\$target"))) {
-        throw 'In Epic Launcher, enable Linux target support for UE 5.8.3 and verify the engine installation.'
+        throw 'In Epic Launcher, enable Linux target support for UE 5.9.0 and verify the engine installation.'
     }
 }
 
@@ -642,12 +642,12 @@ try {
         # Target.cs also calls python, so a working py.exe alone is insufficient.
         Invoke-Native 'python.exe' @('-c', 'import sys; print(sys.version); sys.exit(0 if sys.version_info >= (3,9) else 1)')
     }
-    Test-Dependency 'Unreal Engine 5.8.3 Installed Build' {
+    Test-Dependency 'Unreal Engine 5.9.0 Installed Build' {
         $script:resolvedEngine = Find-Engine
         Write-Host "Engine found: $resolvedEngine"
         $version = Get-Content -LiteralPath (Join-Path $resolvedEngine 'Engine\Build\Build.version') -Raw | ConvertFrom-Json
-        if ("$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)" -ne '5.8.3') {
-            throw 'This project requires exactly UE 5.8.3.'
+        if ("$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)" -ne '5.9.0') {
+            throw 'This project requires exactly UE 5.9.0.'
         }
         foreach ($file in @('Engine\Build\InstalledBuild.txt', 'Engine\Build\BatchFiles\Build.bat',
                 'Engine\Build\BatchFiles\RunUAT.bat', 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe',
@@ -662,7 +662,7 @@ try {
     if ($resolvedEngine) {
         Test-Dependency 'MSVC x64 and ATL (UE minimum and banned compiler versions)' { Assert-MSVC $resolvedEngine }
         if ($platforms -contains 'Windows') {
-            Test-Dependency 'UE 5.8 Windows redistributables for packaging' { Assert-WindowsPrerequisites $resolvedEngine }
+            Test-Dependency 'UE 5.9 Windows redistributables for packaging' { Assert-WindowsPrerequisites $resolvedEngine }
         }
     }
     Test-Dependency 'Windows SDK 10.0.22621+' {
@@ -690,12 +690,12 @@ try {
             Test-Dependency 'Linux v26 toolchain (clang 20.1.8 and C++20 link)' { Assert-LinuxToolchain $resolvedEngine }
         }
         if ($buildServer) {
-            Test-Dependency 'UE 5.8.3 with Linux dedicated server support' {
+            Test-Dependency 'UE 5.9.0 with Linux dedicated server support' {
                 $script:resolvedServerEngine = Find-ServerEngine $resolvedEngine
                 Write-Host "Server engine: $resolvedServerEngine"
             }
         }
-        Test-Dependency 'Enabled plugins, including PCGEx 0.79.2' {
+        Test-Dependency 'Enabled plugins, including PCGEx 0.80' {
             Assert-EnabledPlugins $resolvedEngine $projectRoot
         }
     }

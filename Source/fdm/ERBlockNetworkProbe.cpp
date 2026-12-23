@@ -185,7 +185,7 @@ void AERBlockNetworkProbe::ClientTick(float DeltaSeconds)
         {
             // Give the teleport correction time to arrive (40 ms lag under --loss).
             if(PhaseElapsed<1.5f)return;
-            const auto* Base=C->GetCharacterMovement()->GetMovementBase();
+            const auto* Base=C->GetCharacterMovement()->GetMovementBaseObject();
             const bool OnStub=StandsOnStub(Map,C);Passed&=OnStub;
             UE_LOG(LogTemp,Display,TEXT("ER_BLOCK_NET_CLIENT_%s phase=5 role=%s block_movement_base pos=%s base=%s"),OnStub ? TEXT("PASS"):TEXT("FAIL"),*Role,*C->GetActorLocation().ToString(),Base ? *Base->GetName():TEXT("none"));
         }

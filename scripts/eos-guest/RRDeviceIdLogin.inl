@@ -1,4 +1,4 @@
-// Project extension for UE 5.8.3. Included inside the Connect-only Login path.
+// Project extension for UE 5.9.0. Included inside the Connect-only Login path.
 if (AccountCredentials.Type == TEXT("connect:DeviceIdAccessToken"))
 {
     LocalUser.RRDeviceIdDisplayName = AccountCredentials.Id.IsEmpty() ? TEXT("Player") : AccountCredentials.Id;

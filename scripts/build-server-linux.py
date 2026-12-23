@@ -70,8 +70,8 @@ def installed_configurations(engine):
 
 def check_engine(engine):
     version = json.loads((engine / 'Engine/Build/Build.version').read_text())
-    if tuple(version.get(key) for key in ('MajorVersion', 'MinorVersion', 'PatchVersion')) != (5, 8, 3):
-        raise ValueError('Dedicated server requires UE 5.8.3; select a matching engine explicitly')
+    if tuple(version.get(key) for key in ('MajorVersion', 'MinorVersion', 'PatchVersion')) != (5, 9, 0):
+        raise ValueError('Dedicated server requires UE 5.9.0; select a matching engine explicitly')
     installed = (engine / 'Engine/Build/InstalledBuild.txt').is_file()
     if installed:
         enabled, records = installed_configurations(engine)
@@ -262,7 +262,7 @@ def execute(project, engine, output, plan):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', type=Path, default=PROJECT)
-    parser.add_argument('--engine', type=Path, required=True, help='Explicit UE 5.8.3 engine root with Linux server support')
+    parser.add_argument('--engine', type=Path, required=True, help='Explicit UE 5.9.0 engine root with Linux server support')
     parser.add_argument('--output', type=Path, help='New directory outside the source checkout')
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)

@@ -1,4 +1,5 @@
 #include "ERAlleyDestruction.h"
+#include "Components/PrimitiveComponent.h"
 #include "ERProceduralMap.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"

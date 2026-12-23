@@ -1,4 +1,5 @@
 #include "ERBlockCombat.h"
+#include "Materials/MaterialInterface.h"
 #include "ERMapTheme.h"
 #include "Misc/AutomationTest.h"
 

@@ -1,4 +1,5 @@
 #include "ERWorldPoseProbe.h"
+#include "Engine/StaticMesh.h"
 #include "ERCharacter.h"
 #include "Components/BoxComponent.h"
 #include "ERWeapon.h"

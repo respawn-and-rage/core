@@ -5,7 +5,7 @@ import argparse,os,subprocess,time,json
 from client_shutdown import settle_clients
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--render',action='store_true');p.add_argument('--automation',action='store_true');args=p.parse_args()
 root=Path(__file__).resolve().parents[1];logs=root/'Saved/Testing';logs.mkdir(parents=True,exist_ok=True)
-exe=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe=Path(os.environ.get('UE_ROOT','/Users/Shared/Epic Games/UE_5.9'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 common=[str(exe),str(root/'RespawnAndRage.uproject'),'-unattended','-nosound','-NoSplash','-Multiprocess','-stdout','-FullStdOutLogOutput','-ERShotAudit','-ERReconAudit']
 if args.automation:
     log=logs/'recon-automation.log'

@@ -26,7 +26,7 @@ elif phase=='rehome' and (SCRATCH/'migration_complete.json').exists():
 elif phase=='stage':
     (SCRATCH/'Content').mkdir(parents=True,exist_ok=True)
     project=SCRATCH/'FactoryMigration.uproject'
-    if not project.exists():project.write_text(json.dumps({'FileVersion':3,'EngineAssociation':'5.8','Plugins':[{'Name':'PythonScriptPlugin','Enabled':True},{'Name':'EditorScriptingUtilities','Enabled':True}]}))
+    if not project.exists():project.write_text(json.dumps({'FileVersion':3,'EngineAssociation':'5.9','Plugins':[{'Name':'PythonScriptPlugin','Enabled':True},{'Name':'EditorScriptingUtilities','Enabled':True}]}))
     for path in roots:
         if not ue.load_asset(path):raise RuntimeError('Missing downloaded package '+path)
     tools.migrate_packages(roots,str(SCRATCH/'Content'),options)

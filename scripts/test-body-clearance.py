@@ -5,7 +5,7 @@ import os
 import subprocess
 
 project = Path(__file__).resolve().parents[1]
-engine = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.8"))
+engine = Path(os.environ.get("UE_ROOT", "/Users/Shared/Epic Games/UE_5.9"))
 editor = engine / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 log = project / "Saved/Testing/body-clearance.log"
 log.parent.mkdir(parents=True, exist_ok=True)

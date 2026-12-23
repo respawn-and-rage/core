@@ -1,4 +1,5 @@
 #include "ERDustTemplateProbe.h"
+#include "Engine/World.h"
 #include "ERAlleyDestruction.h"
 #include "ERProceduralMap.h"
 #include "ERCharacter.h"

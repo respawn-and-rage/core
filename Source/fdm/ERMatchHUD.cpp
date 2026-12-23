@@ -1,4 +1,6 @@
 #include "ERPlayerController.h"
+#include "Engine/World.h"
+#include "TextureResource.h"
 #include "ERMatch.h"
 #include "ERCharacter.h"
 #include "ERServerSettings.h"

@@ -31,7 +31,7 @@ if sum((args.fire_training, args.industrial, args.village, args.rocky, args.ruin
     parser.error('Choose at most one map for the lobby test')
 voted_map = 3 if args.fire_training else 7 if args.ruins else 6 if args.rocky else 4 if args.village else 0 if args.industrial else 2
 root = Path(__file__).resolve().parents[1]
-exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 out = root / 'Saved/Testing' / ('SkullHunt' if args.skull_hunt else 'LobbyDirect' if args.direct else 'Lobby')
 out.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault('RR_MATCH_STATS_DIR', str(out / 'MatchStats'))

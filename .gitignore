@@ -8,6 +8,7 @@
 /dist/
 /BuildArtifacts/
 /Build/GameVersion.txt
+/Build/Mac/*.PackageVersionCounter
 /Build/SourceCommit.txt
 /*.sln
 /*.xcworkspace/
@@ -31,6 +32,9 @@ __pycache__/
 
 # Per-build EOS client credentials. Never commit the populated file.
 /Config/EOS.local.ini
+
+# PCGEx is installed from source or through Fab.
+/Plugins/PCGExtendedToolkit/
 
 # Generated from the locally licensed UE installation; never publish Epic source.
 /Plugins/OnlineSubsystemEOS/

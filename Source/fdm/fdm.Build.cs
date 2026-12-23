@@ -25,7 +25,7 @@ public class fdm : ModuleRules
         PublicDependencyModuleNames.AddRange(new [] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "Slate", "SlateCore", "AIModule", "Niagara" });
         PrivateDependencyModuleNames.AddRange(new [] { "RenderCore", "RHI", "Sockets", "Networking", "OnlineSubsystemEOS", "OnlineSubsystem", "OnlineSubsystemUtils", "SocketSubsystemEOS", "Icmp", "EOSSDK", "EOSShared" });
         PrivateDependencyModuleNames.AddRange(new [] { "ApplicationCore", "AudioMixer" });
-        PrivateDependencyModuleNames.Add("PhysicsCore");
+        PrivateDependencyModuleNames.AddRange(new [] { "PhysicsCore", "CascadeRuntime" });
         PrivateDependencyModuleNames.AddRange(new [] { "ClothingSystemRuntimeCommon", "ClothingSystemRuntimeInterface", "ChaosCloth" });
         PrivateDependencyModuleNames.AddRange(new [] { "PCG", "PCGExCore" });
         PrivateDependencyModuleNames.AddRange(new [] { "GeometryCore", "GeometryFramework", "NetCore" });

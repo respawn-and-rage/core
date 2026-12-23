@@ -5,7 +5,7 @@ import os
 import subprocess
 
 project = Path(__file__).resolve().parents[1]
-editor = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+editor = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 output = project / 'Saved/Screenshots/CharacterSet'
 output.mkdir(parents=True, exist_ok=True)
 with (output / 'capture.log').open('w') as log:

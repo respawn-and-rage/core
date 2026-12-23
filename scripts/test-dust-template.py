@@ -26,7 +26,7 @@ if args.gallery:args.render=True
 root = Path(__file__).resolve().parents[1]
 out = root / 'Saved/Testing'
 out.mkdir(parents=True, exist_ok=True)
-exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9')) / 'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 label = 'alleys' + ('-network' if args.network else '-local') + ('-metal' if args.render else '')
 if args.gallery:label += '-gallery'
 if args.architecture:label += '-architecture'

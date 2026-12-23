@@ -18,7 +18,7 @@ root = Path(__file__).resolve().parents[1]
 out = root/'Saved/Testing'
 reports = out/'MapPlayability'
 reports.mkdir(parents=True, exist_ok=True)
-exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.8'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
+exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9'))/'Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor'
 seeds = ','.join(str(s) for s in range(20)) if args.batch else args.seeds
 
 

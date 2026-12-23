@@ -7,7 +7,10 @@ $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptFile, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
 foreach ($definition in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
-    . ([scriptblock]::Create($definition.Extent.Text))
+    # Keep the source filename so helper paths based on $PSScriptRoot resolve.
+    $functionAst = [System.Management.Automation.Language.Parser]::ParseInput(
+        $definition.Extent.Text, $scriptFile, [ref]$tokens, [ref]$parseErrors)
+    . $functionAst.GetScriptBlock()
 }
 
 function Assert-True($Condition, [string]$Message) {
@@ -82,14 +85,14 @@ try {
     $env:ProgramData = Join-Path $temporary 'ProgramData'
     $preferred = $env:UE_ENGINE_ROOT
     $env:UE_ENGINE_ROOT = $null
-    $engineFolder = Join-Path $temporary 'Custom Epic location\UE_5.8'
+    $engineFolder = Join-Path $temporary 'Custom Epic location\UE_5.9'
     $buildFolder = Join-Path $engineFolder 'Engine\Build'
     New-Item -ItemType Directory -Path $buildFolder -Force | Out-Null
     $manifestFolder = Join-Path $env:ProgramData 'Epic\UnrealEngineLauncher'
     New-Item -ItemType Directory -Path $manifestFolder -Force | Out-Null
-    @{ InstallationList = @(@{ AppName = 'UE_5.8'; InstallLocation = $engineFolder }) } |
+    @{ InstallationList = @(@{ AppName = 'UE_5.9'; InstallLocation = $engineFolder }) } |
         ConvertTo-Json -Depth 4 | Set-Content (Join-Path $manifestFolder 'LauncherInstalled.dat')
-    @{ MajorVersion = 5; MinorVersion = 8; PatchVersion = 3 } | ConvertTo-Json |
+    @{ MajorVersion = 5; MinorVersion = 9; PatchVersion = 0 } | ConvertTo-Json |
         Set-Content (Join-Path $buildFolder 'Build.version')
     # On Unix C: is not mounted. Missing Windows default paths are intentionally
     # ignored just as absent directories are on Windows.
@@ -103,7 +106,7 @@ try {
     Assert-Throws { Assert-FreeSpace $temporary ([double]::MaxValue) } 'Need at least'
     Assert-FreeSpace (Join-Path $temporary 'not-yet-created\output') 0
 
-    # UE 5.8 stages two VC redistributables, not the old UEPrereqSetup bundle.
+    # UE 5.9 stages two VC redistributables, not the old UEPrereqSetup bundle.
     $redist = Join-Path $engineFolder 'Engine\Extras\Redist\en-us'
     New-Item -ItemType Directory -Path $redist -Force | Out-Null
     Assert-Throws { Assert-WindowsPrerequisites $engineFolder } 'vc_redist.x64.exe'
@@ -119,15 +122,15 @@ try {
     @{ Plugins = @(@{ Name = 'PCGExtendedToolkit'; Enabled = $true }) } | ConvertTo-Json -Depth 5 |
         Set-Content (Join-Path $pluginProject 'RespawnAndRage.uproject')
     $pluginFile = Join-Path $marketplace 'PCGExtendedToolkit.uplugin'
-    @{ VersionName = '0.79.2'; Modules = @(@{ Name = 'PCGEx' }); SupportedTargetPlatforms = @('Win64', 'Linux') } |
+    @{ VersionName = '0.80'; Modules = @(@{ Name = 'PCGEx' }); SupportedTargetPlatforms = @('Win64', 'Linux') } |
         ConvertTo-Json -Depth 5 | Set-Content $pluginFile
     $platforms = @('Windows', 'Linux')
     Assert-EnabledPlugins $engineFolder $pluginProject
     Remove-Item (Join-Path $marketplace 'Source')
     Assert-Throws { Assert-EnabledPlugins $engineFolder $pluginProject } 'Plugin source required'
     New-Item -ItemType Directory (Join-Path $marketplace 'Source') | Out-Null
-    @{ VersionName = '0.79.1'; Modules = @(@{ Name = 'PCGEx' }) } | ConvertTo-Json -Depth 5 | Set-Content $pluginFile
-    Assert-Throws { Assert-EnabledPlugins $engineFolder $pluginProject } '0.79.2 required'
+    @{ VersionName = '0.79.2'; Modules = @(@{ Name = 'PCGEx' }) } | ConvertTo-Json -Depth 5 | Set-Content $pluginFile
+    Assert-Throws { Assert-EnabledPlugins $engineFolder $pluginProject } '0.80 required'
 
     # Mock only external Unreal invocations to verify that an Editor failure
     # never starts UAT, and that a Game failure propagates to the caller.
@@ -197,12 +200,12 @@ try {
     # client engine first, then UnrealVersionSelector registrations.
     $savedServerRoot = $env:UE_SERVER_ENGINE_ROOT
     $env:UE_SERVER_ENGINE_ROOT = $null
-    $launcherEngine = Join-Path $temporary 'Launcher UE_5.8'
-    $sourceEngine = Join-Path $temporary 'Source UE_5.8'
-    $oldEngine = Join-Path $temporary 'Source UE_5.7'
-    foreach ($item in @(@($launcherEngine, 3), @($sourceEngine, 3), @($oldEngine, 2))) {
+    $launcherEngine = Join-Path $temporary 'Launcher UE_5.9'
+    $sourceEngine = Join-Path $temporary 'Source UE_5.9'
+    $oldEngine = Join-Path $temporary 'Source UE_5.8'
+    foreach ($item in @(@($launcherEngine, 9, 0), @($sourceEngine, 9, 0), @($oldEngine, 8, 3))) {
         New-Item -ItemType Directory -Path (Join-Path $item[0] 'Engine\Build') -Force | Out-Null
-        @{ MajorVersion = 5; MinorVersion = 8; PatchVersion = $item[1] } | ConvertTo-Json |
+        @{ MajorVersion = 5; MinorVersion = $item[1]; PatchVersion = $item[2] } | ConvertTo-Json |
             Set-Content -LiteralPath (Join-Path $item[0] 'Engine\Build\Build.version')
     }
     $serverCapable = @()

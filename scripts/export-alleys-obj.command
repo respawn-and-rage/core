@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -eu
 project_dir="${0:A:h:h}"
-engine_dir="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.8}"
+engine_dir="${UE_ROOT:-/Users/Shared/Epic Games/UE_5.9}"
 editor="$engine_dir/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 output_dir="$project_dir/Saved/Exports/Alleys"
 logfile="$output_dir/export.log"
