@@ -14,6 +14,26 @@
 #include "InputKeyEventArgs.h"
 #include "UnrealClient.h"
 #include "ERPlayerController.h"
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+constexpr int32 StaminaLagPhase = 100;
+
+bool HasSprintPenalty(const AERWeapon& Weapon, float RunCone, float SprintCone)
+{
+    // The 1.4 degree minimum is for full spread. The fixture samples the
+    // opening shot, whose scale applies to tangent offsets, before atan.
+    const float Scale = Weapon.Tuned()->bUseWorksheetAccuracy ? Weapon.GetOpeningScale() : 1.f;
+    const auto FullCone = [Scale](float Angle)
+    {
+        return FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(FMath::DegreesToRadians(Angle))/Scale));
+    };
+    return FullCone(SprintCone) > FullCone(RunCone) + 1.4f;
+}
+}
+#endif
+
 AERMovementProbe::AERMovementProbe()
 {
     bReplicates=true;bAlwaysRelevant=true;PrimaryActorTick.bCanEverTick=true;
@@ -100,7 +120,7 @@ void AERMovementProbe::Tick(float DeltaTime)
                 M->Velocity=SprintVelocity.GetSafeNormal2D()*(1400.f/3.6f);
                 const float RunCone=C->Weapon->GetSpreadDegrees();M->Velocity=SprintVelocity;
                 UE_LOG(LogTemp,Display,TEXT("ER_MOVEMENT_CLIENT_%s owner_sprint_has_extra_spread run=%.3f sprint=%.3f"),
-                    SprintCone>RunCone+1.4f?TEXT("PASS"):TEXT("FAIL"),RunCone,SprintCone);
+                    HasSprintPenalty(*C->Weapon,RunCone,SprintCone)?TEXT("PASS"):TEXT("FAIL"),RunCone,SprintCone);
                 UE_LOG(LogTemp,Display,TEXT("ER_MOVEMENT_CLIENT_%s owner_stamina_drains"),
                     M->GetStaminaFraction()>.7f && M->GetStaminaFraction()<1.f ? TEXT("PASS") : TEXT("FAIL"));
                 Peak=1;
@@ -150,7 +170,7 @@ void AERMovementProbe::Tick(float DeltaTime)
             Send(.05f,Key,IE_Pressed); Send(.12f,Key,IE_Released);
             if (Phase != 42) { Send(.22f,Key,IE_Pressed); Send(Phase==40 ? 1.f : .3f,Key,IE_Released); }
         }
-        if (PC && Phase >= 48 && Phase <= 55)
+        if (PC && ((Phase >= 48 && Phase <= 55) || Phase == StaminaLagPhase))
         {
             if (LocalPhase!=Phase) { LocalPhase=Phase; Elapsed=0; Peak=0; PC->SetControlRotation(FRotator::ZeroRotator); }
             const float Previous=Elapsed; Elapsed+=DeltaTime;
@@ -161,6 +181,31 @@ void AERMovementProbe::Tick(float DeltaTime)
                 Args.AmountDepressed=Event==IE_Released?0.f:1.f;
                 Args.EventTimestamp=FPlatformTime::Cycles64(); PC->InputKey(Args);
             };
+            if (Phase==StaminaLagPhase)
+            {
+                Send(.5f,EKeys::W,IE_Pressed);
+                Send(1.f,EKeys::E,IE_Pressed);
+                // Restart before the stop can make the 200 ms round trip.
+                Send(5.f,EKeys::E,IE_Released);
+                Send(5.12f,EKeys::E,IE_Pressed);
+                Send(7.f,EKeys::E,IE_Released);
+                const auto* M=CastChecked<UERMovement>(C->GetCharacterMovement());
+                if (Elapsed>5.20f && Elapsed<6.9f && !M->IsSprinting()) Failed=true;
+                auto Sample=[&](float At, const TCHAR* Name, bool Sprint, float Expected)
+                {
+                    if (Previous>=At || Elapsed<At) return;
+                    const float Fraction=M->GetStaminaFraction();
+                    const bool Passed=(!Sprint || !Failed) && M->IsSprinting()==Sprint &&
+                        FMath::IsNearlyEqual(Fraction,Expected,.03f);
+                    UE_LOG(LogTemp,Display,TEXT("ER_MOVEMENT_CLIENT_%s stamina_%s fraction=%.4f until=%.6f"),
+                        Passed?TEXT("PASS"):TEXT("FAIL"),Name,Fraction,Sprint?M->Stamina.SprintUntil:M->Stamina.RecoverUntil);
+                };
+                Sample(6.9f,TEXT("restart"),true,.63f);
+                Sample(11.f,TEXT("recovery"),false,.81f);
+                // Metal readback can stall input. Capture only after both timing samples.
+                if (Previous<11.f && Elapsed>=11.f && FParse::Param(FCommandLine::Get(),TEXT("ERStaminaGallery")))
+                    FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Testing/Stamina/Client_recovery.png"),true,false);
+            }
             if (Phase==48)
             {
                 Send(.5f,EKeys::C,IE_Pressed); Send(.65f,EKeys::C,IE_Released);
@@ -226,6 +271,10 @@ void AERMovementProbe::Tick(float DeltaTime)
             else {if(!Client)Park(1900);Client=Candidate;}
         }
         if (!Host || !Client) return;
+        if (FParse::Param(FCommandLine::Get(),TEXT("ERStaminaLag")))
+        {
+            Phase=StaminaLagPhase; ForceNetUpdate();
+        }
         if (FParse::Param(FCommandLine::Get(),TEXT("ERPostureProbe")))
         {
             Phase = 33; ForceNetUpdate();
@@ -245,6 +294,24 @@ void AERMovementProbe::Tick(float DeltaTime)
         Advance(); return;
     }
     Elapsed += DeltaTime;
+    if (Phase==StaminaLagPhase)
+    {
+        const auto* M=CastChecked<UERMovement>(Client->GetCharacterMovement());
+        if (Elapsed>7.1f && Peak==0)
+        {
+            Check(M->IsSprinting() && FMath::IsNearlyEqual(M->GetStaminaFraction(),.63f,.03f),
+                FString::Printf(TEXT("stamina_restart fraction=%.4f until=%.6f"),M->GetStaminaFraction(),M->Stamina.SprintUntil));
+            Peak=1;
+        }
+        if (Elapsed>11.2f && Peak==1)
+        {
+            Check(!M->IsSprinting() && FMath::IsNearlyEqual(M->GetStaminaFraction(),.81f,.03f),
+                FString::Printf(TEXT("stamina_recovery fraction=%.4f until=%.6f"),M->GetStaminaFraction(),M->Stamina.RecoverUntil));
+            Peak=2;
+        }
+        if (Elapsed>12.f) Advance();
+        return;
+    }
     if (Phase == 1 || Phase == 2)
     {
         Move->bWalkHeld = Phase == 2; Host->AddMovementInput(FVector(1,0,0));
@@ -402,7 +469,7 @@ void AERMovementProbe::Tick(float DeltaTime)
                 auto* Weapon=Client->Weapon.Get();const float SprintCone=Weapon->GetSpreadDegrees();
                 const FVector SprintVelocity=Remote->Velocity;Remote->Velocity=SprintVelocity.GetSafeNormal2D()*(1400.f/3.6f);
                 const float RunCone=Weapon->GetSpreadDegrees();Remote->Velocity=SprintVelocity;
-                Check(SprintCone>RunCone+1.4f,TEXT("actual remote sprint adds real dispersion beyond ordinary running"));
+                Check(HasSprintPenalty(*Weapon,RunCone,SprintCone),TEXT("actual remote sprint adds real dispersion beyond ordinary running"));
                 const uint32 Shots=Weapon->AuthorizedShotCount;
                 Client->ServerStartFire();Client->ServerStopFire();
                 Check(Weapon->AuthorizedShotCount==Shots+1 && FMath::IsNearlyEqual(Weapon->LastShotSpreadDegrees,SprintCone,.001f),
@@ -419,7 +486,7 @@ void AERMovementProbe::Tick(float DeltaTime)
         else if (Phase == 36 && Elapsed > 1)
         {
             Check(Remote->IsSprinting(),TEXT("fresh remote gesture restarts recovered sprint"));
-            SprintStartedAt = Remote->Locomotion.SprintUntil - UERMovement::MaxSprintDuration;
+            SprintStartedAt = Remote->Stamina.SprintUntil - UERMovement::MaxSprintDuration;
             Advance();
         }
         else if (Phase == 37)
@@ -443,10 +510,10 @@ void AERMovementProbe::Tick(float DeltaTime)
                 Check(BodyHit.GetActor()==Client && BodyHit.GetComponent()==Client->ProneHitVolume,TEXT("prone head/body beyond movement capsule remains hittable"));
                 Check(Peak==1 && Remote->IsProne() && FMath::IsNearlyEqual(Remote->Locomotion.HalfHeight,34.f,.1f),TEXT("remote prone capsule reaches 68cm"));
                 Check(FVector::Dist(Eye,Client->Camera->GetComponentLocation())<1,TEXT("prone camera equals authoritative eye"));
-                const double SprintDuration = Remote->Locomotion.SprintUntil - SprintStartedAt;
+                const double SprintDuration = Remote->Stamina.SprintUntil - SprintStartedAt;
                 Check(!Remote->IsSprinting() && SprintDuration > 0 && SprintDuration < UERMovement::MaxSprintDuration &&
-                    FMath::IsNearlyEqual(Remote->Locomotion.RecoverUntil - Remote->Locomotion.SprintUntil, UERMovement::RecoveryRatio * SprintDuration, .001),
-                    TEXT("posture interruption: recovery is twice the actual sprint duration"));
+                    FMath::IsNearlyEqual(Remote->Stamina.RecoverUntil - Remote->Stamina.SprintUntil, UERMovement::RecoveryRatio * SprintDuration, .001),
+                    TEXT("posture interruption: recovery is proportional to the actual sprint duration"));
                 Advance();
             }
         }
@@ -469,16 +536,16 @@ void AERMovementProbe::Tick(float DeltaTime)
         if (Phase == 40 && Elapsed > .85f && Peak == 0)
         {
             Check(Remote->IsSprinting() && Remote->Velocity.Size2D()>350,TEXT("InputKey double W reaches real sprint/movement bindings"));
-            SprintStartedAt = Remote->Locomotion.SprintUntil - UERMovement::MaxSprintDuration; Peak=1;
+            SprintStartedAt = Remote->Stamina.SprintUntil - UERMovement::MaxSprintDuration; Peak=1;
         }
         if (Elapsed > 1.8f)
         {
             if (Phase == 40)
             {
-                const double SprintDuration = Remote->Locomotion.SprintUntil - SprintStartedAt;
+                const double SprintDuration = Remote->Stamina.SprintUntil - SprintStartedAt;
                 Check(Peak==1 && !Remote->IsSprinting() && SprintDuration > 0 && SprintDuration < UERMovement::MaxSprintDuration &&
-                    FMath::IsNearlyEqual(Remote->Locomotion.RecoverUntil - Remote->Locomotion.SprintUntil, UERMovement::RecoveryRatio * SprintDuration, .001),
-                    TEXT("InputKey W release: recovery is twice the actual sprint duration"));
+                    FMath::IsNearlyEqual(Remote->Stamina.RecoverUntil - Remote->Stamina.SprintUntil, UERMovement::RecoveryRatio * SprintDuration, .001),
+                    TEXT("InputKey W release: recovery is proportional to the actual sprint duration"));
             }
             else Check(Phase == 42 ? !Remote->IsProne() && Remote->Locomotion.HalfHeight>92 : Remote->IsProne() && Remote->Locomotion.HalfHeight<35,
                 Phase == 41 ? TEXT("InputKey double C reaches prone binding") : (Phase == 42 ? TEXT("InputKey single C rises from prone") : TEXT("InputKey double Ctrl reaches prone binding")));
@@ -546,13 +613,13 @@ void AERMovementProbe::Tick(float DeltaTime)
         {
             if (Peak==1 && Remote->IsFalling())
             {
-                SprintStartedAt = Remote->Locomotion.SprintUntil;
+                SprintStartedAt = Remote->Stamina.SprintUntil;
                 Peak=2;
             }
             if (Elapsed>2.4f)
             {
                 Check(Peak==2 && Remote->IsMovingOnGround() && Remote->IsSprinting() &&
-                    Remote->Locomotion.SprintUntil==SprintStartedAt,
+                    Remote->Stamina.SprintUntil==SprintStartedAt,
                     TEXT("remote sprint survives jump and landing without refreshing stamina"));
                 Advance();
             }
@@ -568,14 +635,14 @@ void AERMovementProbe::Tick(float DeltaTime)
             }
             if (Peak==1 && Elapsed>.45f && Remote->IsMovingOnGround() && Remote->IsSprinting())
             {
-                SprintStartedAt = Remote->Locomotion.SprintUntil;
+                SprintStartedAt = Remote->Stamina.SprintUntil;
                 Peak=2;
             }
             if (Peak==2 && Remote->IsFalling() && Remote->IsSprinting()) SawTraversal=true;
             if (Elapsed>2.4f)
             {
                 Check(Peak==2 && SawTraversal && Remote->IsMovingOnGround() && Remote->IsSprinting() &&
-                    Remote->Locomotion.SprintUntil==SprintStartedAt,
+                    Remote->Stamina.SprintUntil==SprintStartedAt,
                     TEXT("remote double-W sprint survives jump and landing with E released"));
                 Advance();
             }

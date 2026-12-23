@@ -115,6 +115,26 @@ void AERNetworkProbe::ClientStep()
             bClientReleasedRespawnSprint = true;
         }
     }
+    if (ClientPhase == 5 && Phase == 5 && IsValid(Pawn->DeathFocus))
+    {
+        const auto* Target = Pawn->DeathFocus.Get();
+        const FVector Body = Target->GetMesh()->GetComponentLocation();
+        if (Target->MotionSampleTime > 0 && Target->GetVelocity().Y > 50)
+        {
+            // The standing runner's mesh and visual centre share Y. Measure the
+            // lateral miss of the camera ray independently of the camera helper.
+            FMinimalViewInfo View;
+            Pawn->CalcCamera(0, View);
+            const FVector Ray = View.Rotation.Vector();
+            const double FocusY = View.Location.Y + (Body.X-View.Location.X)*Ray.Y/Ray.X;
+            MaxFocusError = FMath::Max(MaxFocusError,FMath::Abs(FocusY-Body.Y));
+            MaxCapsuleError = FMath::Max(MaxCapsuleError,FMath::Abs(Target->GetActorLocation().Y-Body.Y));
+            if (LastMotionStamp == Target->MotionSampleTime && Body.Y > LastMeshY+.01) ++BetweenUpdates;
+            LastMotionStamp = Target->MotionSampleTime;
+            LastMeshY = Body.Y;
+            ++MovingFrames;
+        }
+    }
     if (ClientPhase == Phase) return;
     // Probe phase and pawn properties travel on different actor channels.
     // The kill camera starts after the owner's lethal beat.
@@ -145,6 +165,16 @@ void AERNetworkProbe::ClientStep()
         }
         case 5:
         {
+            if (Pawn->DeathFocus)
+            {
+                // Include transient transforms seen by attachments during proxy simulation.
+                Pawn->DeathFocus->GetMesh()->TransformUpdated.AddWeakLambda(this,
+                    [this](USceneComponent* Body, EUpdateTransformFlags, ETeleportType)
+                    {
+                        if (Phase == 5)
+                            MaxMeshTravel = FMath::Max(MaxMeshTravel,FVector::Dist2D(Body->GetComponentLocation(),Body->GetOwner()->GetActorLocation()));
+                    });
+            }
             FMinimalViewInfo View;
             Pawn->CalcCamera(.016f, View);
             const FVector Focus = Pawn->DeathFocus ? Pawn->DeathFocus->GetActorLocation() : FVector::ZeroVector;
@@ -187,6 +217,9 @@ void AERNetworkProbe::ClientStep()
             SetSprintKeys(IE_Pressed);
             PC->ServerRequestRespawn(); break;
         case 6:
+            UE_LOG(LogTemp, Display, TEXT("ER_MESSAGE_CLIENT_%s moving_killer frames=%d between=%d mesh=%.2f capsule=%.2f focus=%.2f"),
+                MovingFrames >= 3 && BetweenUpdates > 0 && MaxMeshTravel < 100. && MaxFocusError < .1 ? TEXT("PASS") : TEXT("FAIL"),
+                MovingFrames,BetweenUpdates,MaxMeshTravel,MaxCapsuleError,MaxFocusError);
             UE_LOG(LogTemp, Display, TEXT("ER_MESSAGE_CLIENT_%s dead_pawn_shows_respawn_prompt"),
                 PC->IsAwaitingRespawn() ? TEXT("PASS") : TEXT("FAIL"));
             SetProbeKeys(PC, {EKeys::LeftMouseButton}, IE_Pressed);
@@ -244,6 +277,10 @@ void AERNetworkProbe::Tick(float DeltaTime)
         Advance(1,.6f); return;
     }
     auto* H = Cast<AERCharacter>(Host->GetPawn()); auto* C = Cast<AERCharacter>(Client->GetPawn());
+    // Strafe after the framing capture, leaving several client frames per snapshot.
+    const double Remaining = Deadline-GetWorld()->GetTimeSeconds();
+    if (Phase == 5 && H && Remaining < 1.1 && Remaining > .35)
+        H->AddMovementInput(FVector::RightVector);
     if (Phase == 6 && C && !C->Health->bDead && Cast<UERMovement>(C->GetCharacterMovement())->IsSprinting())
         bSawRespawnSprint = true;
     if (GetWorld()->GetTimeSeconds() < Deadline) return;
@@ -274,8 +311,11 @@ void AERNetworkProbe::Tick(float DeltaTime)
         case 4: Check(C->Health->Health==28,TEXT("T04_host_second_hitscan_28")); HostShot();
             if (FParse::Param(FCommandLine::Get(),TEXT("ERMessagesGallery")))
                 FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Testing/Messages-KillHUD.png"),true,false);
+            HostUpdateRate = H->GetNetUpdateFrequency();
+            H->SetNetUpdateFrequency(12);
             Advance(5,3.4f); break;
         case 5:
+            H->SetNetUpdateFrequency(HostUpdateRate);
             if (FParse::Param(FCommandLine::Get(),TEXT("ERSkinProbe")))
                 Check(Client->GetPlayerState<AERPlayerState>()->OmegaSkin == NextSkin && Client->GetPlayerState<AERPlayerState>()->ActiveSkin == ClientSkin,TEXT("Skin_pending_until_respawn"));
             for (TActorIterator<AERCorpse> It(GetWorld()); It; ++It) FirstCorpse = *It;

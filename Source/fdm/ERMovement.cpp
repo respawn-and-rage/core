@@ -32,13 +32,15 @@ public:
     float Elapsed = 0, Duration = 0;
     double Retry = 0;
     FERLocomotionState Posture;
+    FERStaminaState InitialStamina;
+    uint8 SprintSequence=0;
     bool PreviousSprint = false, LadderNeedsRelease = false;
     float ViewStamp=0, SceneTime=0;
     uint16 FireSequence=0;
     bool FireHeld=false;
     FERFireWeaponBinding FireWeapon;
     double SprintRequest = 0;
-    virtual void Clear() override { Super::Clear(); Walk = Climb = High = Sprint = Prone = false; Elapsed = Duration = 0; Retry = 0; Start = End = RockInward = FVector::ZeroVector; Posture = FERLocomotionState(); PreviousSprint = LadderNeedsRelease = false; SprintRequest = 0; ViewStamp=SceneTime=0;FireSequence=0;FireHeld=false;FireWeapon=FERFireWeaponBinding(); }
+    virtual void Clear() override { Super::Clear(); Walk = Climb = High = Sprint = Prone = false; Elapsed = Duration = 0; Retry = 0; Start = End = RockInward = FVector::ZeroVector; Posture = FERLocomotionState(); InitialStamina = {}; SprintSequence = 0; PreviousSprint = LadderNeedsRelease = false; SprintRequest = 0; ViewStamp=SceneTime=0;FireSequence=0;FireHeld=false;FireWeapon=FERFireWeaponBinding(); }
     virtual uint8 GetCompressedFlags() const override
     {
         return Super::GetCompressedFlags() | (Walk ? FLAG_Custom_0 : 0) | (Climb ? FLAG_Custom_1 : 0) | (Sprint ? FLAG_Custom_2 : 0) | (Prone ? FLAG_Custom_3 : 0);
@@ -62,17 +64,29 @@ public:
         SceneTime=Move->FireView.SceneTime;
         if (ViewStamp>0 && (TimeStamp<ViewStamp || TimeStamp-ViewStamp>FERShotHistory::MaxRewind)) ViewStamp=0;
         LadderNeedsRelease=Move->bLadderNeedsRelease;
+        InitialStamina = Move->Stamina;
         Posture = Move->Locomotion; PreviousSprint = Move->bPreviousSprintHeld; SprintRequest = Move->SprintRequestUntil;
         Walk = Move->bWalkHeld; Climb = Move->bClimbHeld; Sprint = Move->bSprintHeld; Prone = Move->bProneWanted;
         bForceNoCombine |= Move->IsTraversing() || Move->IsChangingPosture() || Sprint || Move->GetRecoveryRemaining() > 0;
         RockInward=Move->RockClimbInward;
         Start=Move->TraversalStart; End=Move->TraversalEnd; Elapsed=Move->TraversalElapsed; Duration=Move->TraversalDuration; Retry=Move->RetryAfter; High=Move->bHighClimb;
     }
+    virtual void PostUpdate(ACharacter* Character, EPostUpdateMode Mode) override
+    {
+        Super::PostUpdate(Character, Mode);
+        if (Mode != PostUpdate_Record) return;
+        auto& Stamina = CastChecked<UERMovement>(Character->GetCharacterMovement())->Stamina;
+        // Repeat the sequence on subsequent moves so a lost edge still gets reconciled.
+        if (InitialStamina.SprintUntil != Stamina.SprintUntil || InitialStamina.RecoverUntil != Stamina.RecoverUntil)
+            ++Stamina.Sequence;
+        SprintSequence = Stamina.Sequence;
+    }
     virtual void PrepMoveFor(ACharacter* Character) override
     {
         Super::PrepMoveFor(Character);
         auto* Move = Cast<UERMovement>(Character->GetCharacterMovement());
         Move->bLadderNeedsRelease=LadderNeedsRelease;
+        Move->Stamina = InitialStamina;
         Move->Locomotion = Posture; Move->bPreviousSprintHeld = PreviousSprint; Move->SprintRequestUntil = SprintRequest;
         if(Character->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()!=Posture.HalfHeight)
             Character->GetCapsuleComponent()->SetCapsuleHalfHeight(Posture.HalfHeight, true);
@@ -94,6 +108,7 @@ void FERNetworkMoveData::ClientFillNetworkMoveData(const FSavedMove_Character& M
 {
     FCharacterNetworkMoveData::ClientFillNetworkMoveData(Move,Type);
     const auto& Saved=static_cast<const FERSavedMove&>(Move);
+    SprintSequence=Saved.SprintSequence;
     ViewStamp=Saved.ViewStamp;
     SceneTime=Saved.SceneTime;
     FireSequence=Saved.FireSequence;FireHeld=Saved.FireHeld;FireWeapon=Saved.FireWeapon;
@@ -105,7 +120,7 @@ bool FERNetworkMoveData::Serialize(UCharacterMovementComponent& Movement,FArchiv
     Ar.SerializeBits(&HasView,1);
     if(HasView) Ar<<ViewStamp<<SceneTime;
     else ViewStamp=SceneTime=0;
-    Ar<<FireSequence;
+    Ar<<SprintSequence<<FireSequence;
     uint8 Held=FireHeld?1:0;Ar.SerializeBits(&Held,1);FireHeld=Held!=0;
     Ar<<FireWeapon.Slot;Ar<<FireWeapon.Revision;
     return Result && !Ar.IsError();
@@ -142,6 +157,8 @@ double UERMovement::MotionOffset(double Along,double SampleSpeed,double SampleAc
 
 void UERMovement::SimulatedTick(float DeltaSeconds)
 {
+    // During SimulateMovement Unreal temporarily holds the mesh in world space.
+    // Leave relative posture transforms to OnRep_Locomotion and character tick.
     Super::SimulatedTick(DeltaSeconds);
     LimitBrakingTravel();
 }
@@ -171,8 +188,7 @@ void UERMovement::LimitBrakingTravel()
     // an entire packet gap. Limit only visual travel along a braking run.
     if(Stamp<=0 || SampleSpeed<=1. || ProxyAcceleration>=-800. || !Player->GetMesh() ||
         Player->GetMesh()->IsSimulatingPhysics() || Player->Health->bDead || IsOnLadder())return;
-    const FVector Base=Player->GetActorQuat().RotateVector(Player->GetBaseTranslationOffset());
-    const FVector Delta=Player->GetMesh()->GetComponentLocation()-Base-FRepMovement::RebaseOntoLocalOrigin(Snapshot.Location,Player);
+    const FVector Delta=Player->GetVisualCenter()-FRepMovement::RebaseOntoLocalOrigin(Snapshot.Location,Player);
     const double Along=FVector::DotProduct(Delta,Direction);
     const double Stop=SampleSpeed*SampleSpeed/(2.*FMath::Min(3500.,-ProxyAcceleration));
     if(Along<=Stop || Along>100. || (Delta-Direction*Along).SizeSquared2D()>400.)return;
@@ -192,8 +208,7 @@ float UERMovement::ProxySceneTime() const
     const double SampleSpeed=SampleVelocity.Size2D();
     const float Stamp=Player->MotionSampleTime;
     if(Stamp<=0 || SampleSpeed<=1.)return 0;
-    const FVector Base=Player->GetActorQuat().RotateVector(Player->GetBaseTranslationOffset());
-    const FVector Delta=Player->GetMesh()->GetComponentLocation()-Base-FRepMovement::RebaseOntoLocalOrigin(Snapshot.Location,Player);
+    const FVector Delta=Player->GetVisualCenter()-FRepMovement::RebaseOntoLocalOrigin(Snapshot.Location,Player);
     const double Along=FVector::DotProduct(Delta,Direction);
     if((Delta-Direction*Along).SizeSquared2D()>400. || FMath::Abs(Along)>SampleSpeed*.2+20.)return 0;
     double PoseDelta=0;
@@ -318,6 +333,8 @@ void UERMovement::ServerMove_PerformMovement(const FCharacterNetworkMoveData& Mo
         if(auto* Character=Cast<AERCharacter>(CharacterOwner))
         {
             const auto& Intent=static_cast<const FERNetworkMoveData&>(MoveData);
+            // Echo only an ordering token. The server computes both deadlines itself.
+            Stamina.Sequence=Intent.SprintSequence;
             // Use this pawn's accepted history only. Both clocks must fit
             // the same bounded window.
             const FERFireView Current=CaptureView();
@@ -562,9 +579,19 @@ double UERMovement::ServerTime() const
     const auto* State = GetWorld()->GetGameState();
     return State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
 }
-bool UERMovement::IsSprinting() const { return Locomotion.SprintUntil > ServerTime(); }
-float UERMovement::GetSprintRemaining() const { return FMath::Max(0.f, float(Locomotion.SprintUntil - ServerTime())); }
-float UERMovement::GetRecoveryRemaining() const { return IsSprinting() ? 0.f : FMath::Max(0.f, float(Locomotion.RecoverUntil - ServerTime())); }
+// A replicated stop can be slightly ahead of the smoothed client clock. Treating
+// it as a live sprint would spend the remaining stamina a second time on release.
+bool UERMovement::IsSprinting() const { return !Stamina.bInterrupted && Stamina.SprintUntil > ServerTime(); }
+float UERMovement::GetSprintRemaining() const
+{
+    return Stamina.bInterrupted ? 0.f : FMath::Max(0.f, float(Stamina.SprintUntil - ServerTime()));
+}
+float UERMovement::GetRecoveryRemaining() const
+{
+    if (IsSprinting()) return 0.f;
+    const double Now = FMath::Max(ServerTime(), Stamina.SprintUntil);
+    return FMath::Max(0.f, float(Stamina.RecoverUntil - Now));
+}
 float UERMovement::GetStaminaFraction() const
 {
     if (IsSprinting()) return FMath::Clamp(GetSprintRemaining() / float(SprintDuration()), 0.f, 1.f);
@@ -599,16 +626,18 @@ void UERMovement::UpdateSprint(bool bMovementLocked)
     // The gesture can arrive one saved move before its forward acceleration.
     if (bSprintRequested && SprintRequestUntil > Now && bOnGround && Allowed && GetStaminaFraction() > .001f)
     {
-        Locomotion.SprintUntil = Now + SprintDuration() * GetStaminaFraction();
-        Locomotion.RecoverUntil = Locomotion.SprintUntil + RecoveryDuration();
+        Stamina.SprintUntil = Now + SprintDuration() * GetStaminaFraction();
+        Stamina.RecoverUntil = Stamina.SprintUntil + RecoveryDuration();
+        Stamina.bInterrupted = false;
         SprintRequestUntil = 0;
     }
     if (IsSprinting() && (!bSprintRequested || !Allowed))
     {
         // Include stamina already spent before this gesture; interruptions never refill it.
         const double Spent = SprintDuration() - GetSprintRemaining();
-        Locomotion.SprintUntil = Now;
-        Locomotion.RecoverUntil = Now + RecoveryDuration() / SprintDuration() * Spent;
+        Stamina.bInterrupted = true;
+        Stamina.SprintUntil = Now;
+        Stamina.RecoverUntil = Now + RecoveryDuration() / SprintDuration() * Spent;
     }
     bPreviousSprintHeld = bSprintRequested;
 }
@@ -902,16 +931,22 @@ bool UERMovement::CanDelaySendingMove(const FSavedMovePtr& NewMove)
     bSendMoveNow=false;
     return bDelay;
 }
+void UERMovement::PreReplication(IRepChangedPropertyTracker& ChangedPropertyTracker)
+{
+    Super::PreReplication(ChangedPropertyTracker);
+    ReplicatedStamina = Stamina;
+}
+void UERMovement::OnRep_Stamina()
+{
+    if (CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_AutonomousProxy &&
+        ReplicatedStamina.Sequence != Stamina.Sequence) return;
+    Stamina = ReplicatedStamina;
+}
 void UERMovement::OnRep_Locomotion()
 {
     if (CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_SimulatedProxy &&
         CharacterOwner->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()!=Locomotion.HalfHeight)
         CharacterOwner->GetCapsuleComponent()->SetCapsuleHalfHeight(Locomotion.HalfHeight, true);
-    ApplyPosturePresentation();
-}
-void UERMovement::SimulateMovement(float DeltaSeconds)
-{
-    Super::SimulateMovement(DeltaSeconds);
     ApplyPosturePresentation();
 }
 bool UERMovement::DoJump(bool bReplayingMoves, float DeltaTime)
@@ -930,6 +965,7 @@ void UERMovement::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(UERMovement, Locomotion);
+    DOREPLIFETIME(UERMovement, ReplicatedStamina);
 }
 
 bool UERMovement::ClientUpdatePositionAfterServerUpdate()
@@ -938,11 +974,12 @@ bool UERMovement::ClientUpdatePositionAfterServerUpdate()
     // physical key intents too: an older saved move must not release a newly held key.
     const bool Walk = bWalkHeld, Climb = bClimbHeld, Sprint = bSprintHeld, Prone = bProneWanted;
     const bool PreviousSprint = bPreviousSprintHeld;
-    const double Request = SprintRequestUntil, SprintUntil = Locomotion.SprintUntil, RecoverUntil = Locomotion.RecoverUntil;
+    const double Request = SprintRequestUntil;
+    const FERStaminaState CurrentStamina = Stamina;
     const bool Updated = Super::ClientUpdatePositionAfterServerUpdate();
     bWalkHeld = Walk; bClimbHeld = Climb; bSprintHeld = Sprint; bProneWanted = Prone;
     bPreviousSprintHeld = PreviousSprint; SprintRequestUntil = Request;
-    Locomotion.SprintUntil = SprintUntil; Locomotion.RecoverUntil = RecoverUntil;
+    Stamina = CurrentStamina;
     return Updated;
 }
 

@@ -341,7 +341,7 @@ void AERHUD::DrawKillerHealth(const AERCharacter* Victim)
     if (!Canvas || !IsValid(Killer) || !Killer->Health || Killer->Health->bDead) return;
     const FERHUDLayout Layout(FVector2D(Canvas->SizeX,Canvas->SizeY));
     const float S = Layout.Scale;
-    const FVector Head = Killer->GetActorLocation() + FVector(0,0,Killer->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 10.f);
+    const FVector Head = Killer->GetVisualCenter() + FVector(0,0,Killer->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 10.f);
     const FVector Screen = Canvas->Project(Head, true);
     if (Screen.Z <= 0) return;
     // Same health and armor icons and sector rules as the owner's vitals, at a smaller size.

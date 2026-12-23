@@ -150,8 +150,14 @@ bool FERServerMaterialsTest::RunTest(const FString&)
     auto* Pawn=W->SpawnActor<AERCharacter>();auto* M=Cast<UERMovement>(Pawn->GetCharacterMovement());M->ApplyServerSettings();
     TestTrue(TEXT("Movement component reads server speed"),FMath::IsNearlyEqual(M->GetMaxSpeed(),21.f/.036f,.01f));
     TestEqual(TEXT("Stamina reads independent durations"),M->SprintDuration(),7.);
-    M->Locomotion.RecoverUntil=GS->GetServerWorldTimeSeconds()+5.5;
+    M->Stamina.RecoverUntil=GS->GetServerWorldTimeSeconds()+5.5;
     TestTrue(TEXT("Stamina HUD remains proportional to configured recovery"),FMath::IsNearlyEqual(M->GetStaminaFraction(),.5f,.01f));
+    M->Stamina.bInterrupted=true;
+    M->Stamina.SprintUntil=GS->GetServerWorldTimeSeconds()+.05;
+    M->Stamina.RecoverUntil=M->Stamina.SprintUntil+5.5;
+    M->UpdateCharacterStateBeforeMovement(.016f);
+    TestFalse(TEXT("Stop ahead of the estimated server clock cannot resume sprint"),M->IsSprinting());
+    TestTrue(TEXT("Releasing a stopped sprint preserves half stamina"),FMath::IsNearlyEqual(M->GetStaminaFraction(),.5f,.001f));
     W->DestroyWorld(false);return true;
 }
 #endif

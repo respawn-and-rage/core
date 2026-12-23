@@ -143,6 +143,10 @@ through the countdown or respawn starts a sprint as soon as forward movement is 
 spent by a fresh gesture, including releasing and pressing Sprint again while holding forward.
 An active sprint continues through a jump and landing while forward and sprint intent
 are held and stamina remains.
+The server replicates both stamina deadlines and whether the sprint was interrupted.
+The owner predicts changes and sends a sequence with each saved move. Only a matching
+server response replaces that prediction. An interrupted sprint stays stopped even
+when the client clock still trails the stop time.
 Holding Walk or Crouch through the countdown or respawn applies that input when play resumes.
 Hold Ctrl/C to crouch, double
 tap to latch prone, press again to rise; prone entry passes through crouch before
@@ -177,8 +181,10 @@ climbing, including pistols, knives and grenades.
 Traversal uses `UERMovement` and saved moves. `IA_Look` scalar is 0.18.
 `ERViewMotion` integrates cosmetic camera bob over the step cycle and decays local
 view impulses by elapsed time. The camera offsets leave controller and server aim
-unchanged. Remote posture uses Unreal's smoothed mesh transform directly in
-exponential mode. FPS arms, weapon and muzzle flash render as FirstPerson primitives.
+unchanged. Remote posture uses Unreal's smoothed mesh transform in exponential mode.
+Apply relative posture offsets on replication and character tick, outside the proxy
+simulation step where Unreal temporarily holds the mesh in world space.
+FPS arms, weapon and muzzle flash render as FirstPerson primitives.
 Stable capsule dimensions skip redundant collision and overlap updates; posture blending,
 floor checks and ceiling clearance remain active. Weapons automatically stow against fixed
 cover and return when space opens. Approaching another player keeps the weapon drawn.
@@ -266,7 +272,9 @@ player/event/audience. Thresholds keep the catalog suggestions: 40m longshot, �
 The death camera starts after the lethal beat ([WEAPON_TUNING.md](WEAPON_TUNING.md)), then moves
 from above the body toward the killer, zooming 90→60° and framing the killer at about 65% height,
 using a swept sphere that includes the clearance margin. On contact the camera can
-slide along the surface and resumes its approach when the path clears. It is purely cosmetic.
+slide along the surface and resumes its approach when the path clears. The camera and
+killer label track the same visual centre as the smoothed character, excluding the
+skin and posture offsets. This is purely cosmetic.
 The HUD shows the killer's name and health and armor vitals icons in one row above the
 killer's head ([HUD.md](HUD.md)).
 
@@ -280,7 +288,7 @@ automatic respawn, bomb or capture modes. Competitive balance needs real playtes
 | Change | Run |
 | --- | --- |
 | Any gameplay | `test-network.py`; add `--accuracy`, `--skins` as relevant |
-| Movement, posture, stamina | `test-movement.py` (`--posture-only --render`), `test-player-mechanics.py` |
+| Movement, posture, stamina | `test-movement.py` (`--posture-only --render` and `--stamina-lag --render`), `test-player-mechanics.py` |
 | Control bindings | `test-movement.py --remapped-controls`, `test-hud.py --render --countdown` |
 | Mouse sensitivity | `test-lobby.py --settings` checks profile migration and persistence. Inspect Setup with `test-lobby.py --gallery`. |
 | Server settings | `test-server-settings.py` (`--regressions`, `--network`, `--render`) |
@@ -290,6 +298,8 @@ automatic respawn, bomb or capture modes. Competitive balance needs real playtes
 | Aim tracking lab | `test-aim-tracking.py --linear` or `--clicks` with `--fps 30`, `60` or `144`. Add `--render` for Metal captures or use `--presentation` for visible Mac timing. Native tests include `FDM.Input.MouseResponse` and `EclipseRecoil.Player.ViewMotion`. |
 | Messages | `test-gameplay-messages.py`, `test-network.py --render` |
 
-Prone footprint, clearance contacts, thin walls and death camera regression: native
+`test-network.py` checks motion between sparse updates, transient mesh displacement
+and camera alignment while the killer strafes. Prone footprint, clearance contacts,
+thin walls and death camera regression: native
 `EclipseRecoil.Movement.BodyClearance`; floor and weapon contacts across all skins:
 `test-world-poses.py --prone --wall`.

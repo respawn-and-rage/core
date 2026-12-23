@@ -518,7 +518,7 @@ void UERPostureMesh::FinalizeBoneTransform()
             double ChestPitch = IdleDegrees * IdleWeight * FMath::Sin(Phase);
             if (RecoveryRemaining > 0.)
             {
-                const double SinceSprint = FMath::Max(0., Time - M->Locomotion.SprintUntil);
+                const double SinceSprint = FMath::Max(0., Time - M->Stamina.SprintUntil);
                 const double Fatigue = FMath::Clamp(RecoveryRemaining / M->RecoveryDuration(), 0., 1.);
                 const double RecoveryWeight = FMath::SmoothStep(0., .22, SinceSprint) * FMath::Sqrt(Fatigue);
                 const double RecoveryDegrees = FMath::Lerp(2.8, .7, double(WorldAimBlend));

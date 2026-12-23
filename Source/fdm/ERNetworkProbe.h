@@ -17,6 +17,11 @@ private:
     int32 ClientPhase = -1;
     double ClientDeathSeenAt = -1;
     bool bClientLethalBeatChecked = false;
+    float HostUpdateRate = 0;
+    double MaxMeshTravel = 0, MaxFocusError = 0, MaxCapsuleError = 0;
+    int32 MovingFrames = 0, BetweenUpdates = 0;
+    float LastMotionStamp = 0;
+    double LastMeshY = 0;
     bool bClientReleasedRespawnSprint = false;
     bool bReleaseProbeFire = false;
     double ClientRespawnSprintAt = -1;

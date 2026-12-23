@@ -1092,6 +1092,15 @@ void AERCharacter::AddWeaponRecoil(const FVector2D& Impulse)
     RecoilState.Velocity+=Impulse;
     ForceNetUpdate();
 }
+FVector AERCharacter::GetVisualCenter() const
+{
+    const auto* Body = GetMesh();
+    if (!Body || Body->GetAttachParent() != GetCapsuleComponent() || Body->IsSimulatingPhysics())
+        return GetActorLocation();
+    // Remove only the stance/skin offset. A bone would also follow the run cycle.
+    return Body->GetComponentLocation() - GetActorTransform().TransformVector(GetBaseTranslationOffset());
+}
+
 void AERCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
     Super::CalcCamera(DeltaTime, OutResult);
@@ -1118,7 +1127,7 @@ void AERCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
         if (bHasDeathFocus && !IsInDeathBeat())
         {
             const bool KillerPresent = IsValid(DeathFocus);
-            const FVector Focus = KillerPresent ? DeathFocus->GetActorLocation() :
+            const FVector Focus = KillerPresent ? DeathFocus->GetVisualCenter() :
                 bDeathCameraInitialized ? DeathCameraLastFocus : DeathFocusPosition;
             DeathCameraLastFocus = Focus;
             FCollisionQueryParams Query(SCENE_QUERY_STAT(ERDeathCamera),false,this);

@@ -3,8 +3,8 @@
 
 namespace ERNetworkProtocol
 {
-// Quantized upper body motion on simulated proxies.
-constexpr uint32 Version=10;
+// Sprint sequence in packed moves and authoritative stamina snapshots.
+constexpr uint32 Version=11;
 inline FString BuildSignature(const FString& Build){return FString::Printf(TEXT("%s-net%u"),*Build,Version);}
 }
 

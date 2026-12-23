@@ -9,6 +9,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Misc/AutomationTest.h"
 #if WITH_DEV_AUTOMATION_TESTS
@@ -73,6 +74,13 @@ bool FERBodyClearanceTest::RunTest(const FString&)
     FVector Eye; FRotator Sight;
     Pawn->GetActorEyesViewPoint(Eye,Sight);
     TestTrue(TEXT("Server eyes and first-person camera coincide"),Eye.Equals(Pawn->Camera->GetComponentLocation(),.01));
+    Pawn->SetActorRotation(FRotator(0,90,0));
+    const FVector VisualOffset(12,-5,3);
+    Pawn->GetMesh()->AddWorldOffset(VisualOffset);
+    TestTrue(TEXT("Visual centre keeps network correction and removes rotated prone offset"),
+        Pawn->GetVisualCenter().Equals(Pawn->GetActorLocation()+VisualOffset,.01));
+    Pawn->SetActorRotation(FRotator::ZeroRotator);
+    Move->ApplyPosturePresentation();
     // The edge ends at x=0. The feet are still on the sill while the torso is beyond it.
     Box(FVector(-100,-700,175),FVector(200,200,50));
     FFindFloorResult Floor;

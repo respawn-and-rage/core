@@ -60,6 +60,8 @@ public:
     UPROPERTY(Replicated) float MotionSampleTime = 0;
     UPROPERTY(Replicated) uint8 MotionLean = 0;
     double UpperBodyTravel(const FVector& Direction) const;
+    // Capsule centre as displayed, including network smoothing and visual braking.
+    FVector GetVisualCenter() const;
     virtual void FaceRotation(FRotator NewControlRotation, float DeltaTime = 0.f) override;
     UFUNCTION(BlueprintCallable, Category="Training|Editor")
     static bool ValidateFieldClothing(class USkeletalMesh* TargetMesh, bool Skirt);

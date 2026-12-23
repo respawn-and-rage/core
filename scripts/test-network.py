@@ -105,6 +105,7 @@ try:
         for label, passed in [
             ('messages_owner_death_and_killer_camera', 'ER_MESSAGE_CLIENT_PASS mandatory_death_and_killer_camera' in remote and 'ER_MESSAGE_CLIENT_FAIL' not in remote),
             ('messages_killer_full_figure', 'ER_MESSAGE_CLIENT_PASS killer_full_figure' in remote),
+            ('moving_killer', 'ER_MESSAGE_CLIENT_PASS moving_killer' in remote),
             ('messages_lethal_beat_before_killer_camera', 'ER_MESSAGE_CLIENT_PASS lethal_beat_before_killer_camera' in remote),
             ('dead_pawn_shows_respawn_prompt', 'ER_MESSAGE_CLIENT_PASS dead_pawn_shows_respawn_prompt' in remote),
             ('messages_respawn_camera_reset', 'ER_MESSAGE_CLIENT_PASS respawn_clears_killer_camera' in remote),

@@ -8,6 +8,7 @@ struct FERNetworkMoveData : FCharacterNetworkMoveData
 {
     float ViewStamp=0, SceneTime=0;
     uint16 FireSequence=0;
+    uint8 SprintSequence=0;
     bool FireHeld=false;
     FERFireWeaponBinding FireWeapon;
     virtual void ClientFillNetworkMoveData(const FSavedMove_Character& Move,ENetworkMoveType Type) override;
@@ -25,6 +26,14 @@ struct FERLocomotionState
     GENERATED_BODY()
     UPROPERTY() float HalfHeight = 92.5f;
     UPROPERTY() float ProneBlend = 0;
+};
+
+USTRUCT()
+struct FERStaminaState
+{
+    GENERATED_BODY()
+    UPROPERTY() uint8 Sequence = 0;
+    UPROPERTY() bool bInterrupted = false;
     UPROPERTY() double SprintUntil = 0;
     UPROPERTY() double RecoverUntil = 0;
 };
@@ -45,6 +54,8 @@ public:
     bool bPreviousSprintHeld = false;
     double SprintRequestUntil = 0;
     UPROPERTY(ReplicatedUsing=OnRep_Locomotion) FERLocomotionState Locomotion;
+    FERStaminaState Stamina;
+    virtual void PreReplication(IRepChangedPropertyTracker& ChangedPropertyTracker) override;
     void ApplyServerSettings();
     double SprintDuration() const;
     double RecoveryDuration() const;
@@ -69,7 +80,6 @@ public:
     virtual void Crouch(bool bClientSimulation = false) override {}
     virtual void UnCrouch(bool bClientSimulation = false) override {}
     virtual void UpdateCharacterStateAfterMovement(float DeltaSeconds) override {}
-    virtual void SimulateMovement(float DeltaSeconds) override;
     virtual bool ClientUpdatePositionAfterServerUpdate() override;
     // Owner: carry this frame's view in the same packet as a trigger pull.
     void SendMoveThisFrame() {bSendMoveNow=true;}
@@ -130,6 +140,9 @@ protected:
     virtual bool MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& NewRotation, bool bSweep, FHitResult* OutHit = nullptr, ETeleportType Teleport = ETeleportType::None) override;
     virtual bool CanDelaySendingMove(const FSavedMovePtr& NewMove) override;
 private:
+    // Keep the replication baseline intact while the owner predicts newer gestures.
+    UPROPERTY(ReplicatedUsing=OnRep_Stamina) FERStaminaState ReplicatedStamina;
+    UFUNCTION() void OnRep_Stamina();
     FERNetworkMoveContainer NetworkMoveStorage;
     uint16 PackedFireSequence=0;
     void LimitBrakingTravel();
