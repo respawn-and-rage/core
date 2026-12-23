@@ -494,7 +494,7 @@ TSharedPtr<FJsonObject> Plan(const FERProceduralLayout& L,const FERProceduralCon
         for(const auto& Path:L.RooftopRoutes)
             Paths({Path},Path[0].Z<200 ? TEXT("ramp"):TEXT("upper"));
     }
-    else Paths(L.RooftopRoutes,TEXT("upper"));
+    else Paths(L.RooftopRoutes,Id==TEXT("Ruins") ? TEXT("ramp"):TEXT("upper"));
     Paths(L.StairRoutes,TEXT("stairs"));Paths(L.RockScrambles,TEXT("rock_shelf"));
     if(L.FeatureNames.Contains(TEXT("RockCentralMassif")))
         for(int32 Index=L.CrossingRoutes.Num();Index<L.GroundRoutes.Num();++Index)
@@ -823,7 +823,7 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                             && FMath::IsNearlyEqual(Hit.ImpactPoint.Z,Expected,1.);
                     };
                     TestTrue(TEXT("former bed is dry at ground level"),
-                        Map->WaterDepthAt({0,0,-48})==0 && Ceiling(90,-60,0));
+                        Map->WaterDepthAt({0,0,-170})==0 && Ceiling(90,-60,0));
                     TestTrue(TEXT("ground-level tunnel has a ceiling"),Ceiling(110,300,L.RuinsPassageRoof.Min.Z));
                     for(const auto& Box:L.PoolWater)
                         TestFalse(TEXT("water volume stays out of the reclaimed street"),
@@ -834,12 +834,12 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 {
                     const FVector Top(Reach.GetCenter().X,Reach.GetCenter().Y,Reach.Max.Z);
                     for(const FVector& Corner:{FVector(Reach.Min.X,Reach.Min.Y,Reach.Max.Z),FVector(Reach.Max.X,Reach.Max.Y,Reach.Max.Z)})
-                        TestTrue(TEXT("Ruins water stays 24 cm below dry ground"),
-                            FMath::IsNearlyEqual(L.WaterFrame.RotateVector(Corner).Z,-24.,.01));
+                        TestTrue(TEXT("Ruins water stays 85 cm below dry ground"),
+                            FMath::IsNearlyEqual(L.WaterFrame.RotateVector(Corner).Z,-85.,.01));
                     FVector Surface;
                     TestTrue(TEXT("Ruins water surface query matches the common level"),
                         Map->WaterSurfaceAt(L.WaterFrame.RotateVector(Top-FVector(0,0,1)),Surface) &&
-                        FMath::IsNearlyEqual(Surface.Z,-24.,.01));
+                        FMath::IsNearlyEqual(Surface.Z,-85.,.01));
                 }
                 const auto& Channel=L.CrossingRoutes[0];
                 if(TestEqual(TEXT("canal route stations"),Channel.Num(),Flank ? 4:L.RuinsDryStreet.IsValid ? 10:(TeamSize>=3 ? 4:6)))
@@ -855,8 +855,8 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                         for(double Fraction:{0.,.25,.5,.75,1.})
                         {
                             const FVector Feet=FMath::Lerp(A,B,Fraction)-FVector(0,0,100);
-                            if(!L.RuinsDryStreet.IsValid || FMath::Abs(L.WaterFrame.UnrotateVector(Feet).X)>L.RuinsDryStreet.Max.X+48)
-                                TestTrue(TEXT("each wet reach contains water"),Map->WaterDepthAt(Feet)>20);
+                            if(!L.RuinsDryStreet.IsValid || FMath::Abs(L.WaterFrame.UnrotateVector(Feet).X)>L.RuinsDryStreet.Max.X+135)
+                                TestTrue(TEXT("each wet reach contains water"),Map->WaterDepthAt(Feet)>=84);
                         }
                     }
                 }
@@ -872,13 +872,13 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                     auto TraceGrade=[&](double Y,double Expected)
                     {
                         const FVector Sample=L.WaterFrame.RotateVector({Mouth.X,Y,0});
-                        if(TestTrue(TEXT("canal approach has physical ground"),World->LineTraceSingleByChannel(Hit,Sample+FVector(0,0,45),Sample-FVector(0,0,90),ECC_WorldStatic,Q)))
+                        if(TestTrue(TEXT("canal approach has physical ground"),World->LineTraceSingleByChannel(Hit,Sample+FVector(0,0,45),Sample-FVector(0,0,200),ECC_WorldStatic,Q)))
                             TestTrue(TEXT("physical bank and channel heights match the layout"),FMath::IsNearlyEqual(Hit.ImpactPoint.Z,Expected,1.));
                     };
                     for(double Edge:{-1.,1.})
                     {
                         const double Shore=Edge<0 ? Reach->Min.Y:Reach->Max.Y;
-                        TraceGrade(Shore+Edge*60,0.);
+                        TraceGrade(Shore+Edge*140,0.);
                         TraceGrade(Shore,Reach->Max.Z);
                     }
                     TraceGrade(Mouth.Y,Reach->Min.Z);
@@ -890,13 +890,13 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                     for(double Fraction:{.04,.5,.96})
                     {
                         const double AtY=FMath::Lerp(Reach->Min.Y,Reach->Max.Y,Fraction);
-                        const FVector Start=L.WaterFrame.RotateVector({Mouth.X,AtY,55}),Beyond=L.WaterFrame.RotateVector({EndX+Side*40,AtY,55});
+                        const FVector Start=L.WaterFrame.RotateVector({Mouth.X,AtY,Reach->Max.Z+25}),Beyond=L.WaterFrame.RotateVector({EndX+Side*40,AtY,Reach->Max.Z+25});
                         if(TestTrue(TEXT("wet reach ends against solid masonry"),World->LineTraceSingleByChannel(Hit,Start,Beyond,ECC_Visibility,Q)))
                         {
                             TestTrue(TEXT("water reaches the back wall across the full mouth"),
                                 FMath::Abs(EndX-L.WaterFrame.UnrotateVector(Hit.ImpactPoint).X)<50 && Map->WaterDepthAt(L.WaterFrame.RotateVector({L.WaterFrame.UnrotateVector(Hit.ImpactPoint).X-Side*2,AtY,Reach->Min.Z}))>20);
                         }
-                        const FVector Under=L.WaterFrame.RotateVector({EndX-Side*80,AtY,40});
+                        const FVector Under=L.WaterFrame.RotateVector({EndX-Side*80,AtY,Reach->Max.Z+20});
                         TestTrue(TEXT("water extends under a physical stone ceiling"),World->LineTraceTestByChannel(Under,Under+FVector(0,0,200),ECC_WorldStatic,Q));
                     }
                 }
@@ -907,20 +907,20 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                     TestTrue(TEXT("water lies entirely on one flank"),Wet.Min.X*Wet.Max.X>0);
                     for(const auto& P:L.CrossingRoutes[1])
                         TestTrue(TEXT("court alley stays on the opposite dry flank"),
-                            P.X*Wet.GetCenter().X<0 && Map->WaterDepthAt(P-FVector(0,0,148))==0);
+                            P.X*Wet.GetCenter().X<0 && Map->WaterDepthAt(P-FVector(0,0,270))==0);
                     const auto Center=L.RuinsPassageRoof.GetCenter();
                     TestTrue(TEXT("street passes under physical tunnel roof"),World->LineTraceTestByChannel(
                         FVector(Center.X,0,110),FVector(Center.X,0,310),ECC_Visibility,Q));
                 }
-                for(const auto& Flight:L.StairRoutes)
-                    TestTrue(TEXT("gatehouse interrupts the straight approach to each stair"),
-                        World->LineTraceTestByChannel(Flight[0]-L.WaterFrame.RotateVector({0,275,0}),Flight[0],ECC_Visibility,Q));
+                TestTrue(TEXT("no bridge stairs"),L.StairRoutes.IsEmpty());
                 for(const auto& Deck:L.RooftopRoutes)
                 {
+                    TestTrue(TEXT("gatehouse interrupts the straight approach to each ramp"),
+                        World->LineTraceTestByChannel(Deck[0]-L.WaterFrame.RotateVector({0,275,0}),Deck[0],ECC_Visibility,Q));
                     FVector Bed=(Deck[0]+Deck.Last())*.5;Bed.Z=L.PoolWater[0].Min.Z;
-                    TestTrue(TEXT("water below the bridge only"),Map->WaterDepthAt(Bed)>20 && Map->WaterDepthAt(Bed+FVector(0,0,260))==0);
-                    TestTrue(TEXT("canal is covered by the visible deck"),World->LineTraceSingleByChannel(Hit,Bed+FVector(0,0,100),Bed+FVector(0,0,400),ECC_Visibility,Q)
-                        && FMath::IsNearlyEqual(Hit.ImpactPoint.Z,230.,1.));
+                    TestTrue(TEXT("water below the bridge only"),Map->WaterDepthAt(Bed)==85 && Map->WaterDepthAt(Bed+FVector(0,0,170))==0);
+                    TestTrue(TEXT("low span has standing clearance"),World->LineTraceSingleByChannel(Hit,Bed+FVector(0,0,100),Bed+FVector(0,0,400),ECC_Visibility,Q)
+                        && FMath::IsNearlyEqual(Hit.ImpactPoint.Z,40.,1.));
                 }
             }
             if(Id==TEXT("Town") && TeamSize==3)
@@ -1332,6 +1332,12 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 }
                 Walker->Destroy();
             };
+            if(Id==TEXT("Ruins"))
+            {
+                Paths.Append(L.RooftopRoutes);
+                for(const auto& Deck:L.RooftopRoutes)
+                    WalkPath(Deck,TEXT("walk the low timber bridge and both ramps"));
+            }
             const bool Urban=IsUrbanDistrict(T->Archetype);
             TestFalse(TEXT("all breakable map panels use displaced fracture except whole panes"),
                 Map->GetCellWorld().GetPanels().ContainsByPredicate([](const auto& Panel)
@@ -1349,11 +1355,23 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                 if(!L.RoomAccessRoutes.IsEmpty())
                     WalkPath(L.RoomAccessRoutes[0],TEXT("walk through both doors of the first building"));
                 for(const auto& Flight:L.StairRoutes)
-                    WalkPath({Flight[0],Flight.Last()},TEXT("walk up to the landing"));
+                    if(Id==TEXT("Ramelle"))WalkPath(Flight,TEXT("leave the river and turn onto the quay"));
+                    else WalkPath({Flight[0],Flight.Last()},TEXT("walk up to the landing"));
                 if(Id==TEXT("Ramelle"))
                 {
-                    TestTrue(TEXT("two bridges and a submerged lower route"),L.StairRoutes.Num()==4 &&
-                        L.UnderpassRoute.Num()==3 && Map->WaterDepthAt({0,0,-48})>20);
+                    TestTrue(TEXT("two bridges and three exits per bank"),L.CrossingRoutes.Num()==2 &&
+                        L.StairRoutes.Num()==6 && L.UnderpassRoute.Num()==3);
+                    FVector Surface;
+                    TestTrue(TEXT("one metre of water beneath two metres of exposed quay"),
+                        Map->WaterDepthAt({0,0,-300})==100 && Map->WaterSurfaceAt({0,0,-300},Surface) && Surface.Z==-200);
+                    for(const auto& Bridge:L.CrossingRoutes)
+                    {
+                        const double BX=Bridge[0].X;
+                        TestTrue(TEXT("bridge deck flush with the street"),World->LineTraceSingleByChannel(
+                            Hit,{BX,0,100},{BX,0,-50},ECC_Pawn,Q) && FMath::IsNearlyZero(Hit.ImpactPoint.Z,1.));
+                        WalkPath(Bridge,TEXT("walk across the covered bridge at street level"));
+                    }
+                    WalkPath(L.UnderpassRoute,TEXT("wade beneath both covered bridges"));
                     const auto Tops=L.Ladders.FilterByPredicate([](const auto& Entry){return Entry.Frame.GetLocation().Z==960;});
                     TestEqual(TEXT("one bell chamber on each bank"),Tops.Num(),2);
                     for (const auto& Top:Tops)

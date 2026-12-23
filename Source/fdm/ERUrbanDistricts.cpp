@@ -86,7 +86,7 @@ struct FUrbanPlan
         const double Run = B - A;
         const int32 Bays = FMath::Max(1, FMath::RoundToInt32(Run / (District == Style::Station ? 1050. : 710.)));
         const double Span = Run / Bays;
-        const double Base = District == Style::River ? -65. : -10.;
+        const double Base = District == Style::River && !End && A<0 && B>0 ? L.PoolWater[0].Min.Z : -10.;
         const bool Village = District == Style::Village, River = District == Style::River;
         const bool Station = District == Style::Station;
         const auto Point = [&](double U, double V, double Z)
@@ -164,23 +164,18 @@ struct FUrbanPlan
         };
         Cut({-X,A,-80},{-West,B,1800});
         Cut({East,A,-80},{X,B,1800});
-        const auto Floor = [&](double U, double V, double Z1, double Z2)
+        const auto Floor = [&](double U, double V, double Z)
         {
-            L.FlatGroundQuads.Append({{-West,U,Z1},{-West,V,Z2},{East,V,Z2},{East,U,Z1}});
+            L.FlatGroundQuads.Append({{-West,U,Z},{-West,V,Z},{East,V,Z},{East,U,Z}});
         };
-        if (L.PoolWater.IsEmpty()) Floor(A,B,0,0);
-        else
+        if (District==Style::River && A<0 && B>0)
         {
-            const double R = L.PoolWater[0].Max.Y;
-            double Prev = A, Height = ERProcedural::RuinsGroundHeight(L,{0,A});
-            for (double CutY : {-R-48,-R,-R+48,R-48,R,R+48,B})
-            {
-                if (CutY<=Prev || CutY>B) continue;
-                const double Z = ERProcedural::RuinsGroundHeight(L,{0,CutY});
-                Floor(Prev,CutY,Height,Z);
-                Prev=CutY; Height=Z;
-            }
+            const FBox& Channel=L.PoolWater[0];
+            Floor(A,Channel.Min.Y-50,0);
+            Floor(Channel.Min.Y,Channel.Max.Y,Channel.Min.Z);
+            Floor(Channel.Max.Y+50,B,0);
         }
+        else Floor(A,B,0);
         // Continue the frontage around each return instead of filling the
         // entire cut-out with a rectangular building visible from above.
         if (A>-Y)
@@ -385,7 +380,7 @@ struct FUrbanPlan
             Rim(320);
             if (Quay)
                 Route(L.RooftopRoutes, {{Landing.X, CY, 420}, {Landing.X, Front - 100, 420},
-                    {CX - 290, Front - 100, 420}, {CX - 290, -310, 420}, {CX, -310, 420}});
+                    {CX - 290, Front - 100, 420}, {CX - 290, -310, 420}});
             else if (Use == Kind::Hall || Use == Kind::BackRoom)
             {
                 // A service cabinet breaks views across a warehouse roof.
@@ -802,9 +797,8 @@ void FUrbanPlan::Ramelle()
     Bases(-Random.RandRange(330,510));
     L.FeatureNames = {TEXT("Ramelle.Quays"), TEXT("Ramelle.TwinBridges"), TEXT("Ramelle.Belfry")};
     const double River = Random.RandRange(245, 320);
-    L.PoolWater.Emplace(FVector(-X, -River, -48), FVector(X, River, -24));
-    // The same shallow banks as Ruins. Both ends of the lower passage can be waded out.
-    const TArray<double> Cuts{-Y, -River - 48, -River, -River + 48, River - 48, River, River + 48, Y};
+    constexpr double Water=-200, Bed=-300;
+    L.PoolWater.Emplace(FVector(-X,-River,Bed),FVector(X,River,Water));
     const double Bridge = FMath::Clamp(X*Random.FRandRange(.255f,.295f),620.,1120.);
     const double Narrow=FMath::Max(Bridge+608,X*.49);
     // Band walks the boundary in increasing Y. Reverse the order of the
@@ -819,34 +813,42 @@ void FUrbanPlan::Ramelle()
     Band(-538,538,X,X);
     for (int32 I=UE_ARRAY_COUNT(Bank)-1; I>=0; --I)
         Band(-Bank[I].B,-Bank[I].A,Bank[I].East,Bank[I].West);
-    Deck({Bridge - 185, -440, 290}, {Bridge + 185, 440, 320}, M::Stone);
-    for (double Edge : {Bridge - 185, Bridge + 155})
-    {
-        for (double Pier : {-440., 375.})
-            Pair({Edge, Pier, 0}, {Edge + 30, Pier + 65, 290}, M::Stone);
-        // The outside parapet opens onto a timber walk from the lower roof.
-        if (Edge > Bridge)
-            Pair({Edge, -440, 320}, {Edge + 30, 185, 410}, M::Brick);
-        else Pair({Edge, -440, 320}, {Edge + 30, 440, 410}, M::Brick);
-    }
-    for (double Direction : {-1., 1.}) Flight(Bridge, -Direction * 440, Direction, 155, M::Stone);
-    PairPath(L.RooftopRoutes, {{Bridge, -345, 420}, {Bridge, 345, 420}});
-    // The covered ends face opposite quays. Leave both terrace entrances open.
-    for (double U : {Bridge-174,Bridge+156})
-        for (double V : {-365.,-110.,147.})
-            Pair({U,V,410},{U+18,V+18,605},M::Wood);
-    for(double U : {Bridge-184,Bridge+157})
-        Pair({U,-415,586},{U+27,235,610},M::Wood);
-    for(double V : {-375.,-112.,150.})
-        Pair({Bridge-187,V,596},{Bridge+184,V+19,615},M::Wood);
-    Gable({Bridge,-90,613},235,705,false,M::Wood);
-    Reserve({Bridge - 230, -1050, 0}, {Bridge + 230, 1050, 510});
-    L.UnderpassRoute = {{-X + 150, 0, 52}, {0, 0, 52}, {X - 150, 0, 52}};
+    // The quay face meets the street flush. Keep a clear channel between
+    // the flights even at the narrowest river width.
+    Pair({-X,-River-50,Bed},{X,-River,0},M::Stone);
+    L.UnderpassRoute = {{-X+150,0,Bed+100},{0,0,Bed+100},{X-150,0,Bed+100}};
     L.GroundRoutes.Add(L.UnderpassRoute);
-    // A roofed towpath section at each end of the canal, opening under the arches.
-    Pair({X - 485, -265, 195}, {X, 265, 220}, M::Brick);
-    for (double Side : {-1., 1.})
-        Pair({X - 485, Side * 240 - 25, -48}, {X, Side * 240 + 25, 195}, M::Stone);
+    // Close the ends against the house foundations under the covered towpath.
+    Pair({X-485,-River,-30},{X,River,0},M::Brick);
+    for (double Side : {-1.,1.})
+        Pair({X-485,Side*(River-25)-25,Bed},{X,Side*(River-25)+25,-30},M::Stone);
+
+    // Three stone stairs per bank. Each landing opens sideways onto the quay.
+    for (double Start : {-Bridge-885,-285.,Bridge+330})
+    {
+        const double Lane=-River+70, End=Start+450, Exit=End+75;
+        for (int32 I=0;I<15;++I)
+            Pair({Start+30*I,-River,Bed},{Start+30*(I+1),-River+140,Bed+20*(I+1)},M::Stone);
+        Pair({End,-River,Bed},{End+150,-River+140,0},M::Stone);
+        PairPath(L.StairRoutes,{{Start-80,0,Bed+100},{Start-80,Lane,Bed+100},{Start,Lane,Bed+100},
+                                {End,Lane,100},{Exit,Lane,100},{Exit,-River-105,100}});
+        Reserve({Start-135,-River-165,Bed},{End+170,0,200});
+    }
+
+    // Only the channel needs a slab. The covered approaches stand on the street.
+    Pair({Bridge-185,-River,-30},{Bridge+185,River,0},M::Stone);
+    for (double Edge : {Bridge-185,Bridge+155})
+    {
+        Pair({Edge,-440,0},{Edge+30,440,90},M::Brick);
+        for (double V : {-365.,-110.,147.,355.})
+            Pair({Edge+6,V,90},{Edge+24,V+18,285},M::Wood);
+        Pair({Edge+2,-415,266},{Edge+29,415,290},M::Wood);
+    }
+    for (double V : {-375.,-112.,150.,352.})
+        Pair({Bridge-187,V,276},{Bridge+184,V+19,295},M::Wood);
+    Gable({Bridge,0,293},235,890,false,M::Wood);
+    PairPath(L.CrossingRoutes,{{Bridge,-1010,100},{Bridge,1010,100}});
+    Reserve({Bridge-230,-1050,Bed},{Bridge+230,1050,510});
     const int32 Rows = FMath::Max(1, FMath::FloorToInt32((Hub - 1020) / 1350));
     const double Pitch = (Hub - 1020) / Rows;
     for (int32 I = 0; I < Rows; ++I)
@@ -863,7 +865,7 @@ void FUrbanPlan::Ramelle()
             Deck({-Bridge - 415, Start, 295}, {-Bridge - 185, -185, 320}, M::Wood);
             Pair({-Bridge - 415, Start, 320}, {-Bridge - 397, -185, 410}, M::Wood);
             Pair({-Bridge - 397, -203, 320}, {-Bridge - 185, -185, 410}, M::Wood);
-            Pair({-Bridge - 205, Start, 320}, {-Bridge - 185, -440, 410}, M::Wood);
+            Pair({-Bridge - 205, Start, 320}, {-Bridge - 185, -203, 410}, M::Wood);
         }
     }
     const double TowerX=450-X, TowerY=-Hub+612;
@@ -905,11 +907,7 @@ void FUrbanPlan::Ramelle()
             else Building(-U,-V,410,D,Kind::Shop,EUpper::Terrace,M::Brick);
         }
     PairPath(L.GroundRoutes, {{0, -Hub, 100}, {Bridge, -Hub, 100}, {Bridge, -1010, 100}});
-    Path Ford{{0, -Hub, 100}};
-    for (int32 I = 1; I + 1 < Cuts.Num(); ++I)
-        Ford.Add({0, Cuts[I], 100 + ERProcedural::RuinsGroundHeight(L, {0, Cuts[I]})});
-    Ford.Add({0, Hub, 100});
-    PairPath(L.CrossingRoutes, MoveTemp(Ford));
+    PairPath(L.GroundRoutes,{{0,-Hub,100},{0,-505,100},{Bridge,-505,100}});
     Breakable({205, -715, 0}, {345, -570, 100}, M::Wood);
 }
 

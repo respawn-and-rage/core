@@ -60,7 +60,7 @@ geometry. Source maps, scripts and textures stay outside the project.
 | Town | Chinatown and Inferno (1v1–16v16) | A street ring around building masses, passages through them, narrow side alleys, upper rooms and roofs over the street, small courts. |
 | Village | Shoots, St. Marc | Long multi-storey timber blocks facing a central lane, or separate houses and sheds around a yard; side lanes and corner shacks. |
 | Alleys | District graph | Paired streets, stacked plazas and stair halls. Profiles from 2v2 through 8v8 add outer districts and upper connections. |
-| [Ruins](maps/ruins.md) | Aztec, Ancient, Anubis | Winding passages around four to eight enclosed ruins, recessed flanks and one or two raised bridges above a walkable canal. |
+| [Ruins](maps/ruins.md) | Aztec, Ancient, Anubis | Winding passages around four to eight enclosed ruins, recessed flanks and one or two low bridges above a walkable canal. |
 | [Wall](maps/wall.md) | The Wall, The Wall 2 | Slotted central wall, separate flank corridors and destructible brick towers. |
 | [Twbb](maps/twbb.md) | Supplied industrial arena references | Covered L-shaped galleries, graded flanks with undercroft links, and a raised central terrace. |
 | [City](maps/city.md) | ut4_city | T junction, recessed loading yard, staggered shop fronts, trucks and linked warehouse roofs. |

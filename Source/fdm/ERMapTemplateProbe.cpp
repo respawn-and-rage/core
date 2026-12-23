@@ -407,7 +407,7 @@ void AERMapTemplateProbe::TickOutdoor(AERProceduralMap* Map)
     auto* PC=Cast<AERPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(),0));
     auto* Pawn=PC ? Cast<AERCharacter>(PC->GetPawn()):nullptr;
     if(Elapsed>150){FPlatformMisc::RequestExitWithStatus(false,1);return;}
-    const auto& Routes=Urban ? Layout.RoomAccessRoutes:Layout.StairRoutes;
+    const auto& Routes=Urban ? Layout.RoomAccessRoutes:Layout.RooftopRoutes;
     if(!Pawn || !Map->IsMapReady() || Routes.IsEmpty() || (!Urban && Layout.PoolWater.IsEmpty()) || Elapsed<4)return;
     const auto& Path=Routes[0];
     const FVector Forward=(Path.Last()-Path[0]).GetSafeNormal2D();
@@ -467,6 +467,13 @@ void AERMapTemplateProbe::TickOutdoor(AERProceduralMap* Map)
                         Target=Roof.Last();
                     }
                 }
+                else if(GalleryIndex==6)
+                {
+                    // Frame the central stairs and the low bridge from the opposite bank.
+                    const double BridgeX=Layout.CrossingRoutes[0][0].X;
+                    Eye=FVector(-BridgeX*.45,Layout.PoolWater[0].Max.Y+85,215);
+                    Target=FVector(BridgeX*.56,-100,-55);
+                }
                 else if(GalleryIndex==4)
                 {
                     Eye=Target+FVector(-1,0,FMath::Max(Y+1540.,(X+1140)*2.12));
@@ -477,20 +484,20 @@ void AERMapTemplateProbe::TickOutdoor(AERProceduralMap* Map)
                 const auto& Canal=Layout.CrossingRoutes[0];
                 Target=GalleryIndex==2 ? Canal[0]+Layout.WaterFrame.RotateVector({-500,0,33}):BridgeCenter+FVector(0,0,60);
                 Eye=GalleryIndex==0 ? FVector(-X*.72,-Layout.ArenaSize.Y*.42,X*.86):
-                    GalleryIndex==1 ? Path[0]+Layout.WaterFrame.RotateVector({-180,-180,66}):FMath::Lerp(Canal[0],Canal[1],.27)+Layout.WaterFrame.RotateVector({0,100,58});
+                    GalleryIndex==1 ? Path[0]+Layout.WaterFrame.RotateVector({-310,70,165}):FMath::Lerp(Canal[0],Canal[1],.27)+Layout.WaterFrame.RotateVector({0,100,58});
             }
             auto* Camera=GetWorld()->SpawnActor<ACameraActor>(Eye,(Target-Eye).Rotation());
             PC->SetViewTarget(Camera);Phase=10;OutdoorStage=Elapsed;
         }
         else if(Phase==10 && Elapsed-OutdoorStage>3)
         {
-            const TCHAR* Views[]={TEXT("Overview"),Urban ? TEXT("Entrance"):TEXT("Bridge"),Urban ? TEXT("Hatch"):TEXT("Canal"),TEXT("High"),TEXT("Plan"),TEXT("Belfry")};
+            const TCHAR* Views[]={TEXT("Overview"),Urban ? TEXT("Entrance"):TEXT("Bridge"),Urban ? TEXT("Hatch"):TEXT("Canal"),TEXT("High"),TEXT("Plan"),TEXT("Belfry"),TEXT("Quay")};
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/%s-%s.png"),*Name,Views[GalleryIndex]),false,false);
             Phase=11;OutdoorStage=Elapsed;
         }
         else if(Phase==11 && Elapsed-OutdoorStage>2)
         {
-            const int32 Views=Type==EERMapArchetype::Ramelle ? 6 : Urban ? 5 : 3;
+            const int32 Views=Type==EERMapArchetype::Ramelle ? 7 : Urban ? 5 : 3;
             if(++GalleryIndex==Views)FPlatformMisc::RequestExitWithStatus(false,0);
             else Phase=0;
         }
@@ -510,7 +517,7 @@ void AERMapTemplateProbe::TickOutdoor(AERProceduralMap* Map)
         const double Remaining=FVector::DotProduct(Path.Last()-Location,Forward);
         if(Remaining>25 && Elapsed-OutdoorStage<18)
         {
-            RuinsReachedDeck|=FMath::Abs(FVector::DotProduct(Location-BridgeCenter,Forward))<140 && Location.Z>335 && Pawn->GetCharacterMovement()->IsMovingOnGround();
+            if(!Urban)RuinsReachedDeck|=FMath::Abs(FVector::DotProduct(Location-BridgeCenter,Forward))<140 && FMath::Abs(Location.Z-Path[2].Z)<15 && Pawn->GetCharacterMovement()->IsMovingOnGround();
             Pawn->AddMovementInput(Forward);
             return;
         }

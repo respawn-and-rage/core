@@ -28,7 +28,7 @@ NOTES = {'CentralBuilding': 'Edificio centrale: 1 piano + tetto', 'MiddleEastern
          'Twbb': 'Gallerie a L · fianchi in quota · sottopasso a gomito',
          'City': 'Incrocio a T · tetti dei magazzini',
          'LittleTown': 'Mercato coperto · terrazze comunicanti',
-         'Ramelle': 'Due campanili · guado · ponti coperti',
+         'Ramelle': 'Due campanili · argini in pietra · ponti coperti',
          'Turnpike': 'Stazione · gallerie sopraelevate · banchine'}
 DISTRICTS = {'City', 'LittleTown', 'Ramelle', 'Turnpike'}
 BACKGROUND = '#f7f6f1'
@@ -1116,7 +1116,7 @@ def ruins_radar(plans, output):
                 continue
             radar.polygon([point(v) for v in hull(corners)], '#505d4b')
         for route in plan['routes']:
-            if route['kind']=='stairs':
+            if route['kind']=='ramp':
                 radar.line([point(v) for v in route['points']], '#d2ac78', max(4,scale*2))
         if plan.get('canal_tunnel'):
             for solid in plan['solids']:

@@ -31,7 +31,7 @@ common = [str(editor), str(root / 'RespawnAndRage.uproject'), '-nosound', '-unat
 
 if args.game or args.network or args.render:
     views = ('Overview', 'Entrance', 'Hatch', 'High', 'Plan')
-    results = [run_game(name, views + ('Belfry',) if name == 'Ramelle' else views, args, root, out, common)
+    results = [run_game(name, views + ('Belfry', 'Quay') if name == 'Ramelle' else views, args, root, out, common)
                for name in args.templates]
     raise SystemExit(0 if all(results) else 1)
 

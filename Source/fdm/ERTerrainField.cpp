@@ -35,7 +35,12 @@ float TerrainFieldHeight(const FERProceduralLayout& L,FVector2D P)
 
 float GroundHeight(const FERProceduralLayout& L,FVector2D P)
 {
-    if(!L.FlatGroundQuads.IsEmpty() && !L.PoolWater.IsEmpty())return float(RuinsGroundHeight(L,P));
+    if(!L.FlatGroundQuads.IsEmpty() && !L.PoolWater.IsEmpty())
+    {
+        const FBox& River=L.PoolWater[0];
+        if(L.FeatureNames.Contains(TEXT("Ramelle.Quays")))return River.IsInsideXY(FVector(P,0)) ? float(River.Min.Z):0.f;
+        return float(RuinsGroundHeight(L,P));
+    }
     if(!L.TerrainHeights.IsEmpty())return TerrainFieldHeight(L,P);
     if(L.CircularArena)return CentralGroundHeight(L,P);
     if(!L.VillageBlocks.IsEmpty())return VillageGroundHeight(L,P);
