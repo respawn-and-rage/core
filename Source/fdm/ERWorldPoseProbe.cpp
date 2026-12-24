@@ -258,7 +258,8 @@ bool AERWorldPoseProbe::CheckPose(bool Client)
     const FVector LeftForearm=(Body->GetSocketLocation(TEXT("hand_l"))-Body->GetSocketLocation(TEXT("lowerarm_l"))).GetSafeNormal();
     const float LeftContinuation=FVector::DotProduct(LeftForearm,Body->GetSocketTransform(TEXT("ER_Palm_L")).GetUnitAxis(EAxis::X));
     const float ElbowHeight=Gun.GetLocation().Z-Body->GetSocketLocation(TEXT("lowerarm_r")).Z;
-    const bool Scale=Gun.GetScale3D().Equals(FVector(D->WorldWeaponScale),.001);
+    const float LengthScale=Walled() ? CastChecked<UERPostureMesh>(Body)->GetWeaponLengthScale() : 1.f;
+    const bool Scale=Gun.GetScale3D().Equals(FVector(LengthScale,1.,1.)*D->WorldWeaponScale,.005);
     bool Clearance=true;
     if(ProneGallery())
     {
@@ -269,7 +270,7 @@ bool AERWorldPoseProbe::CheckPose(bool Client)
         const auto Bounds=D->Mesh->GetBounds();
         FCollisionQueryParams Query(SCENE_QUERY_STAT(ERProneWeaponProbe),false,Subject);
         const bool BodyClear=BodyBounds.IsValid!=0 && !GetWorld()->OverlapBlockingTestByChannel(BodyBounds.GetCenter(),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeBox(BodyBounds.GetExtent()),Query);
-        const bool WeaponClear=!GetWorld()->OverlapBlockingTestByChannel(Gun.TransformPosition(Bounds.Origin),Gun.GetRotation(),ECC_Pawn,FCollisionShape::MakeBox(Bounds.BoxExtent*Gun.GetScale3D().GetAbs()),Query);
+        const bool WeaponClear=Walled() || !GetWorld()->OverlapBlockingTestByChannel(Gun.TransformPosition(Bounds.Origin),Gun.GetRotation(),ECC_Pawn,FCollisionShape::MakeBox(Bounds.BoxExtent*Gun.GetScale3D().GetAbs()),Query);
         Clearance=ElbowZ>=0 && (FParse::Param(FCommandLine::Get(),TEXT("ERProneCalibration")) || (VertexFloor>=-.5 && BodyClear)) && WeaponClear;
         if(!Clearance)UE_LOG(LogTemp,Display,TEXT("ER_PRONE_OBSTRUCTION sample=%d body=%d weapon=%d bounds=%s gun=%s"),Sample,BodyClear,WeaponClear,*BodyBounds.ToString(),*Bounds.GetBox().TransformBy(Gun).ToString());
         UE_LOG(LogTemp,Display,TEXT("ER_PRONE_CLEARANCE sample=%d elbows=%.3f clear=%d client=%d"),Sample,ElbowZ,Clearance,Client);
@@ -278,9 +279,11 @@ bool AERWorldPoseProbe::CheckPose(bool Client)
     {
         const FBox GunBounds=D->Mesh->GetBounds().GetBox().TransformBy(Gun);
         const bool Drawn=!Subject->IsWeaponStowed() && Subject->WorldRifle->GetVisibleFlag();
-        const bool Clear=GunBounds.Max.X<=30145. && GunBounds.Min.Z>=-.5;
-        UE_LOG(LogTemp,Display,TEXT("ER_WALL_CLEARANCE sample=%d weapon=%s drawn=%d front=%.2f floor=%.2f top=%.2f client=%d"),
-            Sample,*D->DisplayName,Drawn,GunBounds.Max.X-30145.,GunBounds.Min.Z,GunBounds.Max.Z,Client);
+        // The gun may end inside the 10cm wall, never beyond it. A longer gun also proves the hand came back.
+        const bool Clear=GunBounds.Max.X<=30155.5 && GunBounds.Min.Z>=-.5;
+        const double Hand=FVector::DotProduct(Body->GetSocketLocation(TEXT("hand_r"))-Body->GetSocketLocation(TEXT("upperarm_r")),Subject->GetActorForwardVector());
+        UE_LOG(LogTemp,Display,TEXT("ER_WALL_CLEARANCE sample=%d weapon=%s drawn=%d hand=%.1f length=%.3f front=%.2f floor=%.2f top=%.2f client=%d"),
+            Sample,*D->DisplayName,Drawn,Hand,Gun.GetScale3D().X/D->WorldWeaponScale,GunBounds.Max.X-30145.,GunBounds.Min.Z,GunBounds.Max.Z,Client);
         Clearance&=Drawn && Clear;
     }
     bool OpticAligned=true;
@@ -296,7 +299,7 @@ bool AERWorldPoseProbe::CheckPose(bool Client)
     }
     const bool FreePistolHand=D->bOneHanded && D->Payload==EERPayload::Bullet;
     const bool LeftPlacement=FreePistolHand ? L>12.f : L<1.5f;
-    const bool Good=OpticAligned && R<.5f && LeftPlacement && (Dot>.995 || ProneGallery() || Walled()) && WristAngle<1.f && (ProneGallery() || Walled() || D->bOneHanded || LeftContinuation>0.f) && Scale && SkinSeat && Clearance && D->bWorldReferencePose && Subject->GetTeamAppearance().Matches(Body);
+    const bool Good=OpticAligned && R<.5f && LeftPlacement && (Dot>.995 || (ProneGallery() && !Walled())) && WristAngle<1.f && (ProneGallery() || Walled() || D->bOneHanded || LeftContinuation>0.f) && Scale && SkinSeat && Clearance && D->bWorldReferencePose && Subject->GetTeamAppearance().Matches(Body);
     if(!Good && !Client)
     {
         const FVector Shoulder=Body->GetSocketLocation(TEXT("upperarm_l")),Elbow=Body->GetSocketLocation(TEXT("lowerarm_l"));
@@ -402,7 +405,7 @@ void AERWorldPoseProbe::Tick(float Delta)
     const bool Gallery=FApp::CanEverRender() && FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseGallery"));
     const int32 Skin=ProbeSkin(Sample),Case=ProbeCase(Sample);
     const bool Shot=Gallery && (SingleGallery() || AllGallery() || Skin==0 || Skin==5 || Skin==10 || Skin==15);
-    if(Age-Changed<(ProneGallery() && GetNetMode()==NM_Standalone ? 1.25f:GetNetMode()==NM_Standalone ? .4f:.75f))return;
+    if(Age-Changed<((ProneGallery() || Walled()) && GetNetMode()==NM_Standalone ? 1.25f:GetNetMode()==NM_Standalone ? .4f:.75f))return;
     if(ProneGallery() && Subject->GetMesh()->GetSkeletalMeshAsset()->GetResourceForRendering()->LODRenderData[0].GetNumVertices()==0)
     {
         Subject->GetMesh()->SetForcedLOD(1);

@@ -1808,7 +1808,7 @@ void AERCharacter::UpdateWeaponPresentation()
         if(WorldRifle->GetAttachSocketName()!=TEXT("ER_Palm_R"))WorldRifle->AttachToComponent(GetMesh(),FAttachmentTransformRules::KeepRelativeTransform,TEXT("ER_Palm_R"));
         WorldRifle->SetAbsolute(false,false,true);
         const float ParentScale=GetMesh()->GetSocketTransform(TEXT("ER_Palm_R")).GetScale3D().X;
-        WorldRifle->SetRelativeTransform(ERWorldWeaponPose::Attachment(*Data,ParentScale));
+        WorldRifle->SetRelativeTransform(ERWorldWeaponPose::Attachment(*Data,ParentScale,CastChecked<UERPostureMesh>(GetMesh())->GetWeaponLengthScale()));
     }
     else if(GetMesh()->GetSkeletalMeshAsset() && WorldRifle->GetAttachSocketName()!=TEXT("HandGrip_R"))
     {

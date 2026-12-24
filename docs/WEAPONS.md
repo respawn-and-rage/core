@@ -193,8 +193,11 @@ queries do not change shot direction or authoritative muzzle obstruction checks.
 A held weapon never stops movement and stays usable against walls and players: firing, aiming and
 reloading continue, and the authoritative eye-to-muzzle sweep decides what a shot hits.
 
-- **World pose:** `UERPostureMesh::RetractWeapon` lifts a long gun over low cover when that line is
-  free. Otherwise it points the gun down, then swings it across the chest, so it never shows above cover.
+- **World pose:** `UERPostureMesh::RetractWeapon` always keeps the gun parallel to the aim. It lifts a long
+  gun over low cover when that line is free. Otherwise the gun slides back: the stock passes under the arm,
+  the chest turns, and the hand stops 10cm behind the shoulder (a pistol stops beside the chest).
+  A longer gun ends inside the cover. The model is shortened about the grip, by at most 40%, only as far as its
+  muzzle would leave the far side. `test-world-poses.py --wall` checks this against a 10cm wall.
 - **First person:** the rig pulls back and dips; the offset fades out with iron sights.
 - **Knives, grenades and Claymore** have no fitted pose, so other players do not see them while they overlap cover.
 - **Launcher:** `UERMovement::IsLaunchObstructed` refuses the shot when cover on the aim line is within

@@ -128,7 +128,7 @@ public:
     // Distance from the body axis to the muzzle of the drawn weapon, in cm.
     double GetWeaponReach() const;
     // Free length along a weapon line, up to Length. Walkable ground does not count as cover.
-    double GetWeaponRoom(const FVector& Start,const FVector& Direction,double Length,bool bIncludePlayers) const;
+    double GetWeaponRoom(const FVector& Start,const FVector& Direction,double Length,bool bIncludePlayers,float Radius=4.f) const;
     // Cover this close would return the explosion to the shooter.
     bool IsLaunchObstructed(const FVector& Eye,const FRotator& Aim) const;
     bool IsWeaponAtRock() const;

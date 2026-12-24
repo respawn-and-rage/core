@@ -736,7 +736,7 @@ double UERMovement::GetWeaponReach() const
         FMath::Max(0.,Bounds.Origin.X+Bounds.BoxExtent.X-Data->WorldStockContact.X)*Data->WorldWeaponScale;
 }
 
-double UERMovement::GetWeaponRoom(const FVector& Start,const FVector& Direction,double Length,bool bIncludePlayers) const
+double UERMovement::GetWeaponRoom(const FVector& Start,const FVector& Direction,double Length,bool bIncludePlayers,float Radius) const
 {
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ERWeaponRoom),false,CharacterOwner);
     FCollisionResponseParams Solid;
@@ -746,7 +746,7 @@ double UERMovement::GetWeaponRoom(const FVector& Start,const FVector& Direction,
     if(bIncludePlayers)Solid.CollisionResponse.SetResponse(ECC_Pawn,ECR_Block);
     FHitResult Hit;
     if(!GetWorld()->SweepSingleByChannel(Hit,Start,Start+Direction*Length,FQuat::Identity,ECC_Pawn,
-        FCollisionShape::MakeSphere(4.f),Query,Solid))return Length;
+        FCollisionShape::MakeSphere(Radius),Query,Solid))return Length;
     // The floor ahead of a low or downward aim is not cover.
     if(!Hit.bStartPenetrating && Hit.ImpactNormal.Z>.7)return Length;
     return Hit.bStartPenetrating ? 0. : Hit.Distance;

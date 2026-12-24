@@ -7,6 +7,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Camera/CameraComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "HAL/PlatformMisc.h"
@@ -458,7 +459,12 @@ void AERMovementProbe::Tick(float DeltaTime)
                 Client->TeleportTo(FVector(-900,1900,95), FRotator::ZeroRotator);
                 Client->Controller->SetControlRotation(FRotator::ZeroRotator);
             }
-            if (Phase == 37) Move->bProneWanted = true;
+            if (Phase == 37)
+            {
+                // Lying down needs open floor. The ledge checks leave the host against a block.
+                Host->TeleportTo(FVector(-900,-1900,95),FRotator::ZeroRotator);
+                Move->bProneWanted = true;
+            }
             if (Phase == 39) Move->bProneWanted = false;
         }
         if (Phase == 33)

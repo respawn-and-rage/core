@@ -52,12 +52,14 @@ public:
     float PreviewBreathPeriod = 0;
     FERShotHistory ShotHistory;
     float GetWorldAimBlend() const {return WorldAimBlend;}
+    float GetWeaponLengthScale() const {return 1.f-WeaponTuck.Z;}
 private:
     float WorldAimBlend=0;
-    // Retraction of the world weapon near cover: pitch down and yaw inward (degrees), pull back and lift (cm).
-    FVector4f WeaponTuck=FVector4f(0,0,0,0),WeaponTuckTarget=FVector4f(0,0,0,0);
+    // World weapon near cover, always parallel to the aim: X pull back and Y lift in cm, Z length hidden past the cover.
+    FVector3f WeaponTuck=FVector3f::ZeroVector,WeaponTuckTarget=FVector3f::ZeroVector;
+    float WeaponBackWeight() const;
     void RetractWeapon(const UERWeaponData& Data,const class UERMovement& Movement,FTransform& Gun,
-        const FVector& Aim,const FVector& Right,const FVector& Up,float ProneWeight);
+        const FVector& ShoulderPosition,const FVector& Aim,const FVector& Right,const FVector& Up,float ProneWeight);
     TWeakObjectPtr<class USkeletalMesh> CachedRigMesh;
     FERPostureRigCache RigCache;
     float CachedKneeOffset=0,CachedToeOffset=0,CachedPelvisDepth=4;
