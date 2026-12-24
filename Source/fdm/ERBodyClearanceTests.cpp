@@ -121,49 +121,32 @@ bool FERBodyClearanceTest::RunTest(const FString&)
         Pawn->Weapon->Data=Data;
         Move->MoveUpdatedComponent(FVector(360,0,0),FQuat::Identity,true,&Hit);
         // UE pulls a swept capsule back by up to 1cm plus .001 of the move.
-        TestTrue(*FString::Printf(TEXT("%s stows at wall and body reaches cover x=%.2f stowed=%d"),Key,
-            Pawn->GetActorLocation().X,Pawn->IsWeaponStowed()),
+        TestTrue(*FString::Printf(TEXT("%s stays drawn while the body reaches cover x=%.2f"),Key,Pawn->GetActorLocation().X),
             Hit.bBlockingHit && FMath::Abs(Pawn->GetActorLocation().X+Pawn->GetCapsuleComponent()->GetScaledCapsuleRadius()-75.)<1.5
-            && Pawn->IsWeaponStowed() && Pawn->Weapon->Data==Data);
-        Pawn->SetActorRotation(FRotator(0,180,0));
-        TestFalse(TEXT("Turning clear restores weapon"),Pawn->IsWeaponStowed());
-        Pawn->SetActorRotation(FRotator::ZeroRotator);
-        TestTrue(TEXT("Facing the same wall stows it again"),Pawn->IsWeaponStowed());
-        Move->MoveUpdatedComponent(FVector(-220,0,0),FQuat::Identity,true,&Hit);
-        TestTrue(TEXT("Backing away restores selection"),!Pawn->IsWeaponStowed() && Pawn->Weapon->Data==Data);
-
+            && !Pawn->IsWeaponStowed());
+        Move->ApplyPosturePresentation();
+        const FVector WallEye=Pawn->GetPawnViewLocation();
+        const double Reach=Move->GetWeaponReach();
+        TestTrue(TEXT("Cover shortens the weapon room"),Move->GetWeaponRoom(WallEye,FVector::ForwardVector,Reach,true)<45.);
+        TestEqual(TEXT("Turning clear restores full room"),Move->GetWeaponRoom(WallEye,-FVector::ForwardVector,Reach,true),Reach);
+        TestEqual(TEXT("Only the launcher is held back by near cover"),
+            Move->IsLaunchObstructed(WallEye,FRotator::ZeroRotator),Data->Payload==EERPayload::LaunchedHE);
+        TestFalse(TEXT("The launcher fires away from cover"),Move->IsLaunchObstructed(WallEye,FRotator(0,180,0)));
+        Wall->SetWorldLocation(FVector(80,0,30));
+        TestFalse(TEXT("The launcher fires over low cover"),Move->IsLaunchObstructed(WallEye,FRotator::ZeroRotator));
+        Wall->SetWorldLocation(FVector(80,0,100));
     }
     // Approach a stationary player's projecting weapon from the muzzle end.
     Pawn->SetActorLocation(FVector(-400,400,120));
     auto* Other=World->SpawnActor<AERCharacter>(FVector(-100,400,120),FRotator(0,180,0));
     Move->MoveUpdatedComponent(FVector(300,0,0),FQuat::Identity,true,&Hit);
-    TestTrue(TEXT("Armed approach keeps weapon drawn and reserves distance to peer"),
-        Hit.GetActor()==Other && Pawn->GetActorLocation().X<-170 && !Pawn->IsWeaponStowed());
-    Pawn->SetActorLocation(FVector(-400,400,120));
-    auto* GunBox=Other->HeldWeaponClearance.Get();
-    GunBox->SetWorldTransform(FTransform(FQuat::Identity,FVector(-185,400,110)));
-    GunBox->SetBoxExtent(FVector(40,8,8));
-    GunBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-    Pawn->Weapon=nullptr;
-    Move->MoveUpdatedComponent(FVector(300,0,0),FQuat::Identity,true,&Hit);
-    AddInfo(FString::Printf(TEXT("Peer contact x=%.2f hit=%s gun=%s"),Pawn->GetActorLocation().X,*GetNameSafe(Hit.GetComponent()),*GunBox->GetComponentLocation().ToString()));
-    TestTrue(TEXT("Unarmed approach stops at stationary gun"),Hit.GetComponent()==GunBox);
-    const double ContactX=Pawn->GetActorLocation().X;
-    Move->MoveUpdatedComponent(FVector(-30,0,0),FQuat::Identity,true,&Hit);
-    TestTrue(TEXT("Player can back away from a gun"),Pawn->GetActorLocation().X<ContactX-29);
-    // A rotating neighbour can overlap the clearance probe while the physical capsule is clear.
-    Pawn->SetActorLocation(FVector(-255,400,120));
-    const FVector BeforeContact=Pawn->GetActorLocation();
-    for(int32 Frame=0;Frame<30;++Frame)
-        Move->SafeMoveUpdatedComponent(FVector(1,0,0),FQuat::Identity,true,Hit);
-    AddInfo(FString::Printf(TEXT("Contact x=%.3f, blocking=%d"),Pawn->GetActorLocation().X,int32(Hit.bBlockingHit)));
-    TestTrue(TEXT("Repeated clearance contact blocks without kicking the player backwards"),
-        Hit.bBlockingHit && Pawn->GetActorLocation().Equals(BeforeContact,.01));
-    Move->SafeMoveUpdatedComponent(FVector(-20,0,0),FQuat::Identity,true,Hit);
-    TestTrue(TEXT("Can withdraw from overlapping clearance"),Pawn->GetActorLocation().X<BeforeContact.X-19);
-    GunBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Move->MoveUpdatedComponent(FVector(150,0,0),FQuat::Identity,true,&Hit);
-    TestTrue(TEXT("Stowing releases the reserved space"),Pawn->GetActorLocation().X>ContactX+20);
+    TestTrue(*FString::Printf(TEXT("Armed players stop only at body contact x=%.2f"),Pawn->GetActorLocation().X),
+        Hit.GetActor()==Other && FMath::Abs(Pawn->GetActorLocation().X+168.)<1.5 && !Pawn->IsWeaponStowed());
+    const double PeerReach=Move->GetWeaponReach();
+    TestTrue(TEXT("Another player shortens the weapon room"),
+        Move->GetWeaponRoom(Pawn->GetPawnViewLocation(),FVector::ForwardVector,PeerReach,true)<45.);
+    TestEqual(TEXT("Players do not hold back the launcher"),
+        Move->GetWeaponRoom(Pawn->GetPawnViewLocation(),FVector::ForwardVector,PeerReach,false),PeerReach);
     auto* Rifle=World->SpawnActor<AERWeapon>();
     Rifle->Data=LoadObject<UERWeaponData>(nullptr,TEXT("/Game/EclipseRecoil/Weapons/Sketchfab/Assault/DA_Assault"));
     Pawn->Weapon=Rifle;

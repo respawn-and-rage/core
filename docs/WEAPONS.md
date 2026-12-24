@@ -182,14 +182,25 @@ Items without a reference pose (knife, hand grenades, Claymore) share a two-hand
 the authored wrist rotation, so the grip on `HandGrip_R` is unchanged, and the empty left arm
 relaxed at the hip. The carry fades out with the prone blend; the grenade throw pose applies on top.
 
-Fixed cover temporarily stows the selected item when its ready volume overlaps the obstacle.
-The body can keep moving up to the obstacle. Turning or moving clear restores the selected item.
-Other players and their drawn weapons still reserve space, including when the approaching
-player is unarmed. Ladders and climbable rocks retain their traversal rules. The FPS rig uses the camera's separate FirstPerson scale. Prone carry
+The FPS rig uses the camera's separate FirstPerson scale. Prone carry
 keeps the stock at shoulder height and changes the elbow bend pole. During prone optical ADS,
 the head faces along the sights and the rear ocular follows the same line as the player’s view. The prone torso
 and per-mesh ground clearance are described in [CHARACTERS](CHARACTERS.md). These cosmetic
 queries do not change shot direction or authoritative muzzle obstruction checks.
+
+### Cover and players
+
+A held weapon never stops movement and stays usable against walls and players: firing, aiming and
+reloading continue, and the authoritative eye-to-muzzle sweep decides what a shot hits.
+
+- **World pose:** `UERPostureMesh::RetractWeapon` lifts a long gun over low cover when that line is
+  free. Otherwise it points the gun down, then swings it across the chest, so it never shows above cover.
+- **First person:** the rig pulls back and dips; the offset fades out with iron sights.
+- **Knives, grenades and Claymore** have no fitted pose, so other players do not see them while they overlap cover.
+- **Launcher:** `UERMovement::IsLaunchObstructed` refuses the shot when cover on the aim line is within
+  the weapon's reach. The reticle turns amber. Players do not count as cover here.
+
+Ladders, climbable rocks and mantling still stow weapons, see [GAMEPLAY](GAMEPLAY.md).
 
 ## FPS presentation
 
@@ -359,4 +370,4 @@ movement and matching muzzle and confirmation events.
 Use `-ERMuzzleGallery` on standalone `L_FireTraining?ERFullArsenalTest?ERAlphaBots=0?EROmegaBots=0`
 with rendering enabled for before, two shot frames and after captures in `Saved/Testing`.
 Use `test-world-poses.py --prone --wall` for elbow and full weapon bounds against
-a collision floor and thin cover on both peers; `EclipseRecoil.Movement.BodyClearance` covers thin walls.
+a collision floor and thin cover on both peers. Omit `--prone` or use `--crouch` for the other postures; `EclipseRecoil.Movement.BodyClearance` covers thin walls.

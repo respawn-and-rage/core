@@ -15,7 +15,6 @@
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/Character.h"
 #include "Components/CapsuleComponent.h"
-#include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Misc/ConfigCacheIni.h"
@@ -446,7 +445,7 @@ FNetworkPredictionData_Client* UERMovement::GetPredictionData_Client() const
     if (!ClientPredictionData) const_cast<UERMovement*>(this)->ClientPredictionData = new FERPredictionData(*this);
     return ClientPredictionData;
 }
-bool UERMovement::FindLedge(FVector& Destination, float& Height, double ApproachReach) const
+bool UERMovement::FindLedge(FVector& Destination, float& Height) const
 {
     if (!CharacterOwner || !UpdatedComponent || Locomotion.HalfHeight < 92.f || bProneWanted || IsChangingPosture()) return false;
     const auto* Capsule = CharacterOwner->GetCapsuleComponent();
@@ -458,7 +457,7 @@ bool UERMovement::FindLedge(FVector& Destination, float& Height, double Approach
     FCollisionQueryParams Params(SCENE_QUERY_STAT(ERLedge), false, CharacterOwner);
     FHitResult Wall, Top;
     // A short wall feeler prevents mounting distant blocks or ordinary stairs.
-    if (!GetWorld()->LineTraceSingleByChannel(Wall, Feet + FVector(0,0,35), Feet + FVector(0,0,35) + Forward*FMath::Max(Radius+25.0,ApproachReach), ECC_Visibility, Params)) return false;
+    if (!GetWorld()->LineTraceSingleByChannel(Wall, Feet + FVector(0,0,35), Feet + FVector(0,0,35) + Forward*(Radius+25), ECC_Visibility, Params)) return false;
     if (Cast<APawn>(Wall.GetActor()) || FMath::Abs(Wall.ImpactNormal.Z) > .2f) return false;
     auto SampleTop = [&](float Along,FHitResult& Hit)
     {
@@ -468,7 +467,7 @@ bool UERMovement::FindLedge(FVector& Destination, float& Height, double Approach
     // Start just inside the face. A fixed probe55cm beyond it skips thin
     // parapets completely, even when they have a valid walkable top.
     const float Near=FVector::DotProduct(Wall.ImpactPoint-Feet,Forward)+2;
-    const float Preferred=ApproachReach > 0.0 ? FMath::Max(Radius+55,Near+30) : Radius+55;
+    const float Preferred=Radius+55;
     if(!SampleTop(Near,Top))return false;
     Height = Top.ImpactPoint.Z - Feet.Z;
     if (Height <= Step || Height > Climb || (Height > Vault && !bClimbHeld) || (IsFalling() && !bClimbHeld)) return false;
@@ -727,44 +726,39 @@ FRotator UERMovement::ConstrainProneRotation(const FRotator& Rotation) const
     }
     return Accepted.Rotator();
 }
-static FCollisionShape ReadyWeaponBox(const UERWeaponData* Data,const UCapsuleComponent* Capsule,
-    const FVector& Position,const FQuat& Rotation,float Blend,FVector& WeaponCentre)
-{
-    const float Scale=Capsule->GetShapeScale();
-    const FVector Forward = Rotation.GetForwardVector();
-    const auto Bounds = Data->Mesh->GetBounds();
-    const double MuzzleReach = FMath::Max(0.0, Bounds.Origin.X + Bounds.BoxExtent.X - Data->WorldStockContact.X) * Data->WorldWeaponScale;
-    // Reserve the horizontal space occupied by the ready weapon. The box
-    // begins in front of the torso and stays above the floor during sweeps.
-    const double Start = 20.0 * Scale;
-    const double End = FMath::Max(Start+8.0, FMath::Lerp(52.0,UERMovement::ProneBodyCentreX+85.0,double(Blend))*Scale + MuzzleReach);
-    WeaponCentre = Position + Forward*((Start+End)*.5)
-        + FVector::UpVector*(FMath::Lerp(39.5,25.0-Capsule->GetUnscaledCapsuleHalfHeight(),double(Blend)))*Scale;
-    return FCollisionShape::MakeBox(FVector((End-Start)*.5,18*Scale,9*Scale));
-}
-
-bool UERMovement::IsWeaponAtCover() const
+double UERMovement::GetWeaponReach() const
 {
     const auto* Player=Cast<AERCharacter>(CharacterOwner);
     const auto* Data=Player && Player->Weapon ? Player->Weapon->Data.Get() : nullptr;
-    if(!Data || !Data->Mesh || !UpdatedComponent || IsOnLadder() || (IsMantling() && CustomMovementMode==3))return false;
-    const auto* Capsule=Player->GetCapsuleComponent();
-    FCollisionQueryParams Query(SCENE_QUERY_STAT(ERWeaponCover),false,Player);
-    FCollisionResponseParams Fixed;
-    Fixed.CollisionResponse.SetAllChannels(ECR_Ignore);
-    Fixed.CollisionResponse.SetResponse(ECC_WorldStatic,ECR_Block);
-    // Test the drawn pose even when hidden, so stowing cannot clear its own obstruction.
-    if(Data->bWorldReferencePose)
-    {
-        FVector Centre;
-        const FQuat Rotation=UpdatedComponent->GetComponentQuat();
-        const auto Shape=ReadyWeaponBox(Data,Capsule,UpdatedComponent->GetComponentLocation(),Rotation,Locomotion.ProneBlend,Centre);
-        return GetWorld()->OverlapBlockingTestByChannel(Centre,Rotation,Capsule->GetCollisionObjectType(),Shape,Query,Fixed);
-    }
-    const auto* Box=Player->HeldWeaponClearance.Get();
-    return Player->WorldRifle->GetSkeletalMeshAsset()==Data->Mesh &&
-        GetWorld()->OverlapBlockingTestByChannel(Box->GetComponentLocation(),Box->GetComponentQuat(),
-            Capsule->GetCollisionObjectType(),FCollisionShape::MakeBox(Box->GetScaledBoxExtent()),Query,Fixed);
+    if(!Data || !Data->Mesh)return 0.;
+    const auto Bounds=Data->Mesh->GetBounds();
+    return 52.*Player->GetCapsuleComponent()->GetShapeScale()+
+        FMath::Max(0.,Bounds.Origin.X+Bounds.BoxExtent.X-Data->WorldStockContact.X)*Data->WorldWeaponScale;
+}
+
+double UERMovement::GetWeaponRoom(const FVector& Start,const FVector& Direction,double Length,bool bIncludePlayers) const
+{
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(ERWeaponRoom),false,CharacterOwner);
+    FCollisionResponseParams Solid;
+    Solid.CollisionResponse.SetAllChannels(ECR_Ignore);
+    Solid.CollisionResponse.SetResponse(ECC_WorldStatic,ECR_Block);
+    Solid.CollisionResponse.SetResponse(ECC_WorldDynamic,ECR_Block);
+    if(bIncludePlayers)Solid.CollisionResponse.SetResponse(ECC_Pawn,ECR_Block);
+    FHitResult Hit;
+    if(!GetWorld()->SweepSingleByChannel(Hit,Start,Start+Direction*Length,FQuat::Identity,ECC_Pawn,
+        FCollisionShape::MakeSphere(4.f),Query,Solid))return Length;
+    // The floor ahead of a low or downward aim is not cover.
+    if(!Hit.bStartPenetrating && Hit.ImpactNormal.Z>.7)return Length;
+    return Hit.bStartPenetrating ? 0. : Hit.Distance;
+}
+
+bool UERMovement::IsLaunchObstructed(const FVector& Eye,const FRotator& Aim) const
+{
+    const auto* Player=Cast<AERCharacter>(CharacterOwner);
+    const auto* Data=Player && Player->Weapon ? Player->Weapon->Data.Get() : nullptr;
+    if(!Data || (Data->Payload!=EERPayload::LaunchedHE && Data->Payload!=EERPayload::Rocket))return false;
+    const double Reach=GetWeaponReach();
+    return GetWeaponRoom(Eye,Aim.Vector(),Reach,false)<Reach;
 }
 
 bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& NewRotation, bool bSweep, FHitResult* OutHit, ETeleportType Teleport)
@@ -772,75 +766,15 @@ bool UERMovement::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& Ne
     if (!bSweep || !CharacterOwner || Teleport != ETeleportType::None)
         return Super::MoveUpdatedComponentImpl(Delta, NewRotation, bSweep, OutHit, Teleport);
     const FQuat Rotation = ConstrainProneRotation(NewRotation.Rotator()).Quaternion();
+    const float Blend = Locomotion.ProneBlend;
+    // Only bodies stop movement. A held weapon yields to walls and players in its pose.
+    if (Blend<=0.f)return Super::MoveUpdatedComponentImpl(Delta, Rotation, true, OutHit, Teleport);
     const auto* Capsule = CharacterOwner->GetCapsuleComponent();
-    const float Scale = Capsule->GetShapeScale(), Blend = Locomotion.ProneBlend;
+    const float Scale = Capsule->GetShapeScale();
     const FVector Centre = UpdatedComponent->GetComponentLocation() + Rotation.RotateVector(FVector(ProneBodyCentreX * Blend,0,35.f-Capsule->GetUnscaledCapsuleHalfHeight()) * Scale);
     FCollisionQueryParams Query(SCENE_QUERY_STAT(ERProneMove), false, CharacterOwner);
     FHitResult BodyHit;
     bool Blocked=false;
-    const auto* Player = Cast<AERCharacter>(CharacterOwner);
-    const auto* Data = Player && Player->Weapon ? Player->Weapon->Data.Get() : nullptr;
-    const bool HoldingWeapon=Data && Data->Mesh && !Player->Health->bDead && !Player->IsWeaponStowed();
-    // During ladder traversal the capsule sweeps the rung path. A carried sidearm
-    // can overlap a rung while the pawn aligns to the ladder or crosses the top.
-    const bool OnLadderPath=IsOnLadder() || (IsMantling() && CustomMovementMode==3);
-    // Fixed cover stows the item. Only the body sweeps stop the pawn there.
-    FCollisionResponseParams WeaponResponse;
-    WeaponResponse.CollisionResponse.SetResponse(ECC_WorldStatic,ECR_Ignore);
-    if (HoldingWeapon && !OnLadderPath && Data->bWorldReferencePose)
-    {
-        FVector WeaponCentre;
-        const auto Shape=ReadyWeaponBox(Data,Capsule,UpdatedComponent->GetComponentLocation(),Rotation,Blend,WeaponCentre);
-        FHitResult Cover;
-        if (GetWorld()->SweepSingleByChannel(Cover, WeaponCentre, WeaponCentre+Delta, Rotation,
-            Capsule->GetCollisionObjectType(), Shape, Query, WeaponResponse)
-            && FMath::Abs(Cover.ImpactNormal.Z)<.5 && FVector::DotProduct(Delta,Cover.ImpactNormal)<0)
-        {
-            BodyHit=Cover;
-            BodyHit.Location-=WeaponCentre-UpdatedComponent->GetComponentLocation();
-            Blocked=true;
-        }
-    }
-    // Only held weapons answer this channel. Movement toward a stationary
-    // player's gun must stop even when the approaching pawn has empty hands.
-    auto SweepClearance=[&](const FVector& Start,const FQuat& Orientation,const FCollisionShape& Shape,ECollisionChannel Channel)
-    {
-        FHitResult Hit;
-        const bool Contact=Channel==ECC_GameTraceChannel2
-            ? GetWorld()->SweepSingleByObjectType(Hit,Start,Start+Delta,Orientation,FCollisionObjectQueryParams(Channel),Shape,Query)
-            : GetWorld()->SweepSingleByChannel(Hit,Start,Start+Delta,Orientation,Channel,Shape,Query,WeaponResponse);
-        const bool TrailingFloor = Blend > .5f && IsFalling() && Delta.Z < 0 && IsWalkable(Hit) &&
-            !IsWithinEdgeTolerance(UpdatedComponent->GetComponentLocation(),Hit.ImpactPoint,Capsule->GetScaledCapsuleRadius());
-        if(Contact && !TrailingFloor &&
-            FVector::DotProduct(Delta,Hit.ImpactNormal)<-UE_KINDA_SMALL_NUMBER && (!Blocked || Hit.Time<BodyHit.Time))
-        {
-            BodyHit=Hit;
-            BodyHit.Location-=Start-UpdatedComponent->GetComponentLocation();
-            Blocked=true;
-        }
-    };
-    if(!Delta.IsNearlyZero())
-    {
-        SweepClearance(UpdatedComponent->GetComponentLocation(),Rotation,Capsule->GetCollisionShape(),ECC_GameTraceChannel2);
-        if(HoldingWeapon && Player->HeldWeaponClearance->IsQueryCollisionEnabled())
-        {
-            const auto* Box=Player->HeldWeaponClearance.Get();
-            const auto Shape=FCollisionShape::MakeBox(Box->GetScaledBoxExtent());
-            if(!OnLadderPath)SweepClearance(Box->GetComponentLocation(),Box->GetComponentQuat(),Shape,Capsule->GetCollisionObjectType());
-            SweepClearance(Box->GetComponentLocation(),Box->GetComponentQuat(),Shape,ECC_GameTraceChannel2);
-        }
-    }
-    // A clearance probe can start inside cover after a turn. Report a stop at
-    // time zero, otherwise SafeMove pushes the whole capsule out on every retry.
-    // The physical capsule and prone body still resolve their own penetrations.
-    if (Blocked && BodyHit.bStartPenetrating)
-    {
-        BodyHit.bStartPenetrating=false;
-        BodyHit.PenetrationDepth=0.f;
-        BodyHit.Time=0.f;
-        BodyHit.Location=UpdatedComponent->GetComponentLocation();
-    }
-    if (Blend>0.f)
     for(float Side : {-5.f,0.f,5.f})
     {
         const FVector SideCentre=Centre+Rotation.RotateVector(FVector(0,Side*Blend*Scale,0));
@@ -995,32 +929,12 @@ bool UERMovement::CanClimbLadder() const
     return C && !C->Health->bDead && Locomotion.HalfHeight>=92 && !bProneWanted && !bWantsToCrouch &&
         !IsChangingPosture();
 }
-bool UERMovement::ShouldLowerWeaponForLedge() const
-{
-    if (IsMantling()) return CustomMovementMode == 1;
-    if ((!IsMovingOnGround() && !IsFalling()) || GetWorld()->GetTimeSeconds() < RetryAfter ||
-        !CharacterOwner || FVector::DotProduct(Acceleration.GetSafeNormal2D(), CharacterOwner->GetActorForwardVector()) < .5)
-        return false;
-
-    const auto* Player = Cast<AERCharacter>(CharacterOwner);
-    const auto* Data = Player && Player->Weapon ? Player->Weapon->Data.Get() : nullptr;
-    if (!Data || !Data->Mesh || !Data->bWorldReferencePose) return false;
-
-    const auto Bounds = Data->Mesh->GetBounds();
-    const double MuzzleReach = FMath::Max(0.0, Bounds.Origin.X + Bounds.BoxExtent.X - Data->WorldStockContact.X) * Data->WorldWeaponScale;
-    const double Reach = 52.0 * Player->GetCapsuleComponent()->GetShapeScale() + MuzzleReach;
-    FVector Destination;
-    float Height;
-    return FindLedge(Destination, Height, Reach + 5.0);
-}
-
 bool UERMovement::IsWeaponAtRock() const
 {
     const auto* Player=Cast<AERCharacter>(CharacterOwner);
     const auto* Data=Player && Player->Weapon ? Player->Weapon->Data.Get() : nullptr;
     if(!Data || !Data->Mesh || !CanClimbLadder() || !IsMovingOnGround())return false;
-    const auto Bounds=Data->Mesh->GetBounds();
-    const double Reach=52.+FMath::Max(0.,Bounds.Origin.X+Bounds.BoxExtent.X-Data->WorldStockContact.X)*Data->WorldWeaponScale;
+    const double Reach=GetWeaponReach();
     FHitResult Rock;
     return FindRockClimbFace(Player->GetActorForwardVector(),FMath::Max(1.,Reach-Player->GetCapsuleComponent()->GetScaledCapsuleRadius()),Rock) && !IsWalkable(Rock);
 }
@@ -1034,8 +948,7 @@ bool UERMovement::IsWeaponAtLadder() const
     if(!Data || !Data->Mesh || !CanClimbLadder() || !UpdatedComponent ||
         GetWorld()->GetTimeSeconds()<RetryAfter ||
         (!IsMovingOnGround() && Acceleration.IsNearlyZero()))return false;
-    const auto Bounds=Data->Mesh->GetBounds();
-    const double Reach=52.0+FMath::Max(0.0,Bounds.Origin.X+Bounds.BoxExtent.X-Data->WorldStockContact.X)*Data->WorldWeaponScale;
+    const double Reach=GetWeaponReach();
     const float Half=Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
     const FVector Position=UpdatedComponent->GetComponentLocation();
     for(TActorIterator<AERLadder> It(GetWorld());It;++It)

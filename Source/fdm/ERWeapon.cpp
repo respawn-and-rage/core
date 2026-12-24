@@ -511,6 +511,7 @@ void AERWeapon::TryFire()
         }
         else Aim=Character->ApplyAimOffsets(View->Control);
     }
+    if (ShotMovement->IsLaunchObstructed(Eye,Aim)) { StopFire(); return; }
 #if !UE_BUILD_SHIPPING
     if(FParse::Param(FCommandLine::Get(),TEXT("ERAimPunchAudit")))
     {

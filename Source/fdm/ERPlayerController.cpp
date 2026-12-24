@@ -1819,7 +1819,9 @@ void AERHUD::DrawHUD()
             const float TargetRadius = FMath::Max(26.f, Capacity*.55f) * Scale + (W * .5f / FMath::Tan(HalfFov)) * FMath::Tan(FMath::DegreesToRadians(Spread));
             if (ReticleWeapon.Get() != Weapon) { ReticleWeapon = const_cast<AERWeapon*>(Weapon); ReticleRadius = TargetRadius / W; }
             ReticleRadius = FMath::Lerp(TargetRadius / W, ReticleRadius, ERViewMotion::Retention(18.f, GetWorld()->GetDeltaSeconds()));
-            const bool bUnavailable = Stowed || Weapon->bReloading || Cast<UERMovement>(Character->GetCharacterMovement())->bHighClimb;
+            const auto* Movement = CastChecked<UERMovement>(Character->GetCharacterMovement());
+            const bool bUnavailable = Stowed || Weapon->bReloading || Movement->bHighClimb ||
+                Movement->IsLaunchObstructed(Character->GetPawnViewLocation(), Character->GetEffectiveAimRotation());
             const FLinearColor AmmoColor = bUnavailable ? FLinearColor(1.f,.7f,.25f,.8f) :
                 (Remaining <= Capacity / 5 ? FLinearColor(1.f,.4f,.18f,.95f) : FLinearColor(.8f,.95f,1.f,.9f));
             // Keep ammunition and the real spread cone visible through every aiming mode.

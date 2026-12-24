@@ -128,10 +128,16 @@ void BuildProneFixture(UWorld* World,bool WithWall)
         Part->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
         Part->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,Material));
         Part->SetCollisionProfileName(TEXT("BlockAll"));Obstacle->SetActorScale3D(Scale);
+        return Part;
     };
     Block(FVector(30000,0,-10),FVector(30,30,.2),TEXT("/Game/EclipseRecoil/Art/MI_Floor.MI_Floor"));
     if(FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseSideWall")))Block(FVector(30000,60,100),FVector(4,.1,2),TEXT("/Game/EclipseRecoil/Art/MI_Wall.MI_Wall"));
-    if(WithWall)Block(FVector(30150,0,100),FVector(.1,4,2),TEXT("/Game/EclipseRecoil/Art/MI_Wall.MI_Wall"));
+    if(WithWall)
+    {
+        auto* Wall=Block(FVector(30150,0,100),FVector(.1,4,2),TEXT("/Game/EclipseRecoil/Art/MI_Wall.MI_Wall"));
+        // Upright captures look at the body from beyond the wall.
+        Wall->SetHiddenInGame(!FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseProne")) && !FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseFirstPerson")));
+    }
 }
 bool ProneFixtureReady(UWorld* World,bool WithWall)
 {
@@ -147,6 +153,8 @@ bool ProneGallery(){return FParse::Param(FCommandLine::Get(),TEXT("ERWorldPosePr
 const int32 Slots[]={1,2,3,4,5,6,7,4,5,6,7,5,5};
 bool AllGallery(){return FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseAllGallery"));}
 bool HandDetail(){return FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseHands"));}
+bool FirstPerson(){return FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseFirstPerson"));}
+bool Walled(){return FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseWall"));}
 int32 Override(const TCHAR* Key){int32 Value=INDEX_NONE;FParse::Value(FCommandLine::Get(),Key,Value);return Value;}
 bool SingleGallery(){return Override(TEXT("ERWorldPoseSkin="))!=INDEX_NONE && Override(TEXT("ERWorldPoseCase="))!=INDEX_NONE;}
 int32 ProbeSkin(int32 Sample){const int32 Value=Override(TEXT("ERWorldPoseSkin="));return Value!=INDEX_NONE ? Value:AllGallery() ? Sample:Sample/Cases;}
@@ -177,6 +185,8 @@ void AERWorldPoseProbe::Configure()
         Subject->SetActorLocation(FVector(30000,0,Height+2.15f));
         Movement->ApplyPosturePresentation();
     }
+    // Body in contact with the wall face at x=30145.
+    if(Walled() && !ProneGallery())Subject->SetActorLocation(FVector(30110.5,0,Subject->GetActorLocation().Z));
     auto* State=Subject->GetPlayerState<AERPlayerState>();
     const int32 Skin=ProbeSkin(Sample),Case=ProbeCase(Sample);State->Team=Skin<10 ? EERTeam::Alpha:EERTeam::Omega;State->ActiveSkin=Skin%10;State->ForceNetUpdate();
     Subject->ServerSelectWeapon(ProbeSlot(Sample));
@@ -209,17 +219,14 @@ bool AERWorldPoseProbe::CheckPose(bool Client)
     const auto* Defaults=Subject->GetClass()->GetDefaultObject<AERCharacter>();
     if(!Defaults->ReferenceArsenal.IsValidIndex(ProbeSlot(Sample)) || D!=Defaults->ReferenceArsenal[ProbeSlot(Sample)])
     {UE_LOG(LogTemp,Error,TEXT("ER_WORLD_POSE_FAIL sample=%d replicated weapon mismatch client=%d"),Sample,Client);Failed=true;return false;}
-    if(ProneGallery() && FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseWall")) && Subject->IsWeaponStowed())
+    const auto Gun=Subject->WorldRifle->GetComponentTransform();
+    if(!D->bWorldReferencePose && Walled() && !Subject->WorldRifle->GetVisibleFlag())
     {
-        FBox Bounds(ForceInit);
-        const double Floor=LowestVisibleZ(Body,nullptr,&Bounds);
-        const bool Hidden=!Subject->WorldRifle->GetVisibleFlag() && !Subject->HeldWeaponClearance->IsQueryCollisionEnabled();
-        const bool Good=Hidden && Subject->GetTeamAppearance().Matches(Body) && Floor>=-.5 && Bounds.Max.X<=30145.;
-        UE_LOG(LogTemp,Display,TEXT("ER_WORLD_POSE_%s sample=%d skin=%d stowed=1 hidden=%d floor=%.2f front=%.2f client=%d"),
-            Good ? TEXT("PASS"):TEXT("FAIL"),Sample,Skin,Hidden,Floor,Bounds.Max.X,Client);
+        const bool Good=!Subject->IsWeaponStowed() && Subject->GetTeamAppearance().Matches(Body);
+        UE_LOG(LogTemp,Display,TEXT("ER_WORLD_POSE_%s sample=%d skin=%d item=%d hidden_in_cover=1 client=%d"),
+            Good ? TEXT("PASS"):TEXT("FAIL"),Sample,Skin,ProbeSlot(Sample),Client);
         Failed|=!Good;return Good;
     }
-    const auto Gun=Subject->WorldRifle->GetComponentTransform();
     if(!D->bWorldReferencePose)
     {
         const FTransform Expected=D->GripTransform*Body->GetSocketTransform(TEXT("HandGrip_R"));
@@ -267,8 +274,17 @@ bool AERWorldPoseProbe::CheckPose(bool Client)
         if(!Clearance)UE_LOG(LogTemp,Display,TEXT("ER_PRONE_OBSTRUCTION sample=%d body=%d weapon=%d bounds=%s gun=%s"),Sample,BodyClear,WeaponClear,*BodyBounds.ToString(),*Bounds.GetBox().TransformBy(Gun).ToString());
         UE_LOG(LogTemp,Display,TEXT("ER_PRONE_CLEARANCE sample=%d elbows=%.3f clear=%d client=%d"),Sample,ElbowZ,Clearance,Client);
     }
+    if(Walled())
+    {
+        const FBox GunBounds=D->Mesh->GetBounds().GetBox().TransformBy(Gun);
+        const bool Drawn=!Subject->IsWeaponStowed() && Subject->WorldRifle->GetVisibleFlag();
+        const bool Clear=GunBounds.Max.X<=30145. && GunBounds.Min.Z>=-.5;
+        UE_LOG(LogTemp,Display,TEXT("ER_WALL_CLEARANCE sample=%d weapon=%s drawn=%d front=%.2f floor=%.2f top=%.2f client=%d"),
+            Sample,*D->DisplayName,Drawn,GunBounds.Max.X-30145.,GunBounds.Min.Z,GunBounds.Max.Z,Client);
+        Clearance&=Drawn && Clear;
+    }
     bool OpticAligned=true;
-    if(ProneGallery() && Subject->Weapon->HasOpticalScope() && Subject->Weapon->ScopeLevel)
+    if(ProneGallery() && !Walled() && Subject->Weapon->HasOpticalScope() && Subject->Weapon->ScopeLevel)
     {
         const FVector Eye=Subject->GetPawnViewLocation();
         const FVector Lens=Gun.TransformPosition(D->IronSightOffset);
@@ -280,7 +296,7 @@ bool AERWorldPoseProbe::CheckPose(bool Client)
     }
     const bool FreePistolHand=D->bOneHanded && D->Payload==EERPayload::Bullet;
     const bool LeftPlacement=FreePistolHand ? L>12.f : L<1.5f;
-    const bool Good=OpticAligned && R<.5f && LeftPlacement && (Dot>.995 || (ProneGallery() && !FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseWall")))) && WristAngle<1.f && (ProneGallery() || D->bOneHanded || LeftContinuation>0.f) && Scale && SkinSeat && Clearance && D->bWorldReferencePose && Subject->GetTeamAppearance().Matches(Body);
+    const bool Good=OpticAligned && R<.5f && LeftPlacement && (Dot>.995 || ProneGallery() || Walled()) && WristAngle<1.f && (ProneGallery() || Walled() || D->bOneHanded || LeftContinuation>0.f) && Scale && SkinSeat && Clearance && D->bWorldReferencePose && Subject->GetTeamAppearance().Matches(Body);
     if(!Good && !Client)
     {
         const FVector Shoulder=Body->GetSocketLocation(TEXT("upperarm_l")),Elbow=Body->GetSocketLocation(TEXT("lowerarm_l"));
@@ -295,6 +311,7 @@ bool AERWorldPoseProbe::CheckPose(bool Client)
 void AERWorldPoseProbe::Capture(int32 Angle)
 {
     auto* PC=UGameplayStatics::GetPlayerController(GetWorld(),0);if(!PC)return;
+    if(FirstPerson()){PC->SetViewTarget(Subject);Captured=Age;return;}
     if(!Camera)Camera=GetWorld()->SpawnActor<ACameraActor>();
     const FVector Centre=HandDetail() ? Subject->GetMesh()->GetSocketLocation(TEXT("ER_Palm_L")):Subject->GetActorLocation()+(ProneGallery() ? FVector(35,0,0):FVector(10,0,SingleGallery() ? 42:15));
     const FVector Views[]={HandDetail() ? FVector(130,100,70):FVector(270,210,40),HandDetail() ? FVector(170,0,50):FVector(320,0,20),HandDetail() ? FVector(0,160,50):SingleGallery() ? FVector(0,300,20):FVector(-240,-210,50),HandDetail() ? FVector(35,10,175):FVector(70,25,390)};
@@ -322,7 +339,7 @@ void AERWorldPoseProbe::Tick(float Delta)
     Super::Tick(Delta);Age+=Delta;
     if(!HasAuthority())
     {
-        if(ProneGallery() && !Ready)
+        if((ProneGallery() || Walled()) && !Ready)
         {
             BuildProneFixture(GetWorld(),FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseWall")));
             Ready=true;
@@ -353,15 +370,18 @@ void AERWorldPoseProbe::Tick(float Delta)
         if(!Subject || !Subject->Weapon || Age<5)return;
         Subject->bAlwaysRelevant=true;Subject->TeleportTo(FVector(30000,0,92.5),FRotator::ZeroRotator,false,true);Subject->GetCharacterMovement()->DisableMovement();
         PC->SetIgnoreMoveInput(true);PC->SetIgnoreLookInput(true);if(PC->GetHUD())PC->GetHUD()->bShowHUD=false;
-        Subject->FirstPersonBody->SetHiddenInGame(true);Subject->FirstPersonRifle->SetHiddenInGame(true);Subject->FirstPersonSight->SetHiddenInGame(true);
-        Subject->GetMesh()->SetOwnerNoSee(false);Subject->WorldRifle->SetOwnerNoSee(false);Subject->WorldSight->SetOwnerNoSee(false);
-        if(ProneGallery())BuildProneFixture(GetWorld(),FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseWall")));
+        if(!FirstPerson())
+        {
+            Subject->FirstPersonBody->SetHiddenInGame(true);Subject->FirstPersonRifle->SetHiddenInGame(true);Subject->FirstPersonSight->SetHiddenInGame(true);
+            Subject->GetMesh()->SetOwnerNoSee(false);Subject->WorldRifle->SetOwnerNoSee(false);Subject->WorldSight->SetOwnerNoSee(false);
+        }
+        if(ProneGallery() || Walled())BuildProneFixture(GetWorld(),FParse::Param(FCommandLine::Get(),TEXT("ERWorldPoseWall")));
         if(FApp::CanEverRender())
         {
             auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
             for(int32 I=0;I<2;++I)
             {
-                if(ProneGallery())continue;
+                if(ProneGallery() || Walled())continue;
                 auto* Back=GetWorld()->SpawnActor<AStaticMeshActor>(FVector(30000-(I ? 100:0),0,I ? 180:-10),FRotator::ZeroRotator);
                 Back->GetStaticMeshComponent()->SetStaticMesh(Cube);Back->GetStaticMeshComponent()->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")));
                 Back->SetActorScale3D(I ? FVector(.1,30,8):FVector(30,30,.2));Back->GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -395,7 +415,7 @@ void AERWorldPoseProbe::Tick(float Delta)
         if(Captured==0){Capture(View);return;}
         if(Age-Captured<.6f)return;
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("Testing/WorldPoses/Skin%02d-Case%02d-View%d%s.png"),Skin,Case,View,HandDetail() ? TEXT("-Hands"):TEXT("")),false,false);
-        if(++View<(AllGallery() || SingleGallery() ? 4:2)){Captured=0;Changed=Age;return;}
+        if(++View<(FirstPerson() ? 1:AllGallery() || SingleGallery() ? 4:2)){Captured=0;Changed=Age;return;}
         AdvanceAt=Age;return;
     }
     ++Sample;Changed=Age;ForceNetUpdate();if(Sample<TestTotal)Configure();

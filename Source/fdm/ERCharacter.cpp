@@ -591,10 +591,16 @@ void AERCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime)
 void AERCharacter::UpdateFirstPersonRig(float DeltaTime, bool bStowed, bool bOptic, bool bGrenade)
 {
     const auto* Movement = CastChecked<UERMovement>(GetCharacterMovement());
-    const bool bLowerForApproach = bStowed && !Movement->IsTraversing() && Movement->ShouldLowerWeaponForLedge();
-    const bool bHideStowed = bStowed && !bLowerForApproach;
-    LedgeWeaponLowerBlend = FMath::FInterpConstantTo(LedgeWeaponLowerBlend,
-        bLowerForApproach ? 1.f : 0.f, DeltaTime, 8.f);
+    float Tuck = 0.f;
+    if (IsLocallyControlled() && !bStowed && !Health->bDead)
+    {
+        const double Reach = Movement->GetWeaponReach();
+        const double Touching = GetCapsuleComponent()->GetScaledCapsuleRadius() + 6.;
+        if (Reach > Touching)
+            Tuck = FMath::Clamp((Reach - Movement->GetWeaponRoom(GetPawnViewLocation(), GetViewRotation().Vector(), Reach, true)) /
+                (Reach - Touching), 0., 1.);
+    }
+    FirstPersonTuck = FMath::FInterpTo(FirstPersonTuck, Tuck, DeltaTime, 12.f);
     const double LocalNow=GetWorld()->GetTimeSeconds();
     const bool bHideGrenade=(Weapon && AppliedWeaponData && AppliedWeaponData->Payload==EERPayload::Claymore && Weapon->MagazineAmmo<=0) || (bGrenade && ((Weapon && Weapon->IsGrenadeHandHidden()) ||
         (IsLocallyControlled() && ((bLocalGrenadeInputHeld && LocalNow<LocalGrenadeCookDeadline) || LocalNow<LocalGrenadeHideUntil))));
@@ -615,24 +621,24 @@ void AERCharacter::UpdateFirstPersonRig(float DeltaTime, bool bStowed, bool bOpt
             // Keep the authored aiming anchor on the optical centre at its weapon-specific eye distance.
             FirstPersonBody->SetRelativeLocation(Base+FVector(AppliedWeaponData->IronSightEyeDistance-Sight.X,-Sight.Y,-Sight.Z-AppliedWeaponData->IronSightDrop)*AimBlend);
         }
-        if (LedgeWeaponLowerBlend > 0.f)
+        // Sights stay on the optical centre while aiming.
+        if (const float Pull = FirstPersonTuck * (1.f - AimBlend); Pull > .001f)
         {
-            const float Lower = LedgeWeaponLowerBlend;
-            FirstPersonBody->AddRelativeLocation(FVector(0,0,-14.f*Lower));
-            FirstPersonBody->SetRelativeRotation((FQuat(FRotator(-25.f*Lower,0,0))*
+            FirstPersonBody->AddRelativeLocation(FVector(-8.f,0,-4.f) * Pull);
+            FirstPersonBody->SetRelativeRotation((FQuat(FRotator(-10.f*Pull,0,0))*
                 FirstPersonBody->GetRelativeRotation().Quaternion()).Rotator());
         }
     }
-    FirstPersonRifle->SetVisibility(Weapon && !bOptic && !Health->bDead && !(Movement->bHighClimb || bHideStowed) && !bHideGrenade);
-    FirstPersonSight->SetVisibility(!bOptic && !Health->bDead && !(Movement->bHighClimb || bHideStowed) && AppliedWeaponData && AppliedWeaponData->SightMesh);
-    const bool bHideLeft = Movement->bHighClimb || bHideStowed || (AppliedWeaponData && AppliedWeaponData->bOneHanded && !(Weapon && Weapon->bReloading));
+    FirstPersonRifle->SetVisibility(Weapon && !bOptic && !Health->bDead && !(Movement->bHighClimb || bStowed) && !bHideGrenade);
+    FirstPersonSight->SetVisibility(!bOptic && !Health->bDead && !(Movement->bHighClimb || bStowed) && AppliedWeaponData && AppliedWeaponData->SightMesh);
+    const bool bHideLeft = Movement->bHighClimb || bStowed || (AppliedWeaponData && AppliedWeaponData->bOneHanded && !(Weapon && Weapon->bReloading));
     if (bLeftArmHidden != bHideLeft)
     {
         bLeftArmHidden = bHideLeft;
         if (bLeftArmHidden) FirstPersonBody->HideBoneByName(TEXT("upperarm_l"), EPhysBodyOp::PBO_None);
         else FirstPersonBody->UnHideBoneByName(TEXT("upperarm_l"));
     }
-    const bool bHideRight=bHideGrenade || bHideStowed;
+    const bool bHideRight=bHideGrenade || bStowed;
     if(bRightArmHidden!=bHideRight)
     {
         bRightArmHidden=bHideRight;
@@ -695,9 +701,8 @@ void AERCharacter::Tick(float DeltaTime)
     // Simulated proxies only need the world rig and shared pose state.
     const bool bUpdateViewRig = HasAuthority() || IsLocallyControlled();
     if (bUpdateViewRig) UpdateFirstPersonRig(DeltaTime, bStowed, bOptic, bGrenade);
-    WorldRifle->SetVisibility(Weapon && !bStowed && !Health->bDead && (bReadyToThrow || !(Weapon && Weapon->IsGrenadeHandHidden())));
-    HeldWeaponClearance->SetCollisionEnabled(WorldRifle->GetVisibleFlag() && AppliedWeaponData && AppliedWeaponData->Mesh
-        ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+    WorldRifle->SetVisibility(Weapon && !bStowed && !Health->bDead && !IsHeldItemInCover() &&
+        (bReadyToThrow || !(Weapon && Weapon->IsGrenadeHandHidden())));
     WorldSight->SetVisibility(!Health->bDead && !bStowed && AppliedWeaponData && AppliedWeaponData->SightMesh);
     UpdateWeaponLight(bStowed || Movement->bHighClimb);
     const double FlashRemaining = MuzzleFlashUntil - GetWorld()->GetTimeSeconds();
@@ -1693,9 +1698,19 @@ bool AERCharacter::CanHoldWeaponOnLadder() const
 bool AERCharacter::IsWeaponStowed() const
 {
     const auto* M=Cast<UERMovement>(GetCharacterMovement());
-    return Weapon && M && (M->IsRockClimbing() || M->IsWeaponAtCover() || M->IsWeaponAtRock() || M->IsWeaponAtLadder() || (!CanHoldWeaponOnLadder() &&
-        (M->IsOnLadder() || (M->IsMantling() && M->CustomMovementMode==3) ||
-            M->ShouldLowerWeaponForLedge())));
+    return Weapon && M && (M->IsRockClimbing() || M->IsWeaponAtRock() || M->IsWeaponAtLadder() || (!CanHoldWeaponOnLadder() &&
+        (M->IsOnLadder() || M->IsMantling())));
+}
+bool AERCharacter::IsHeldItemInCover() const
+{
+    // Knives and grenades have no fitted world pose to retract, so peers would see them through a wall.
+    if(!AppliedWeaponData || AppliedWeaponData->bWorldReferencePose || WorldRifle->GetSkeletalMeshAsset()!=AppliedWeaponData->Mesh)return false;
+    FCollisionResponseParams Fixed;
+    Fixed.CollisionResponse.SetAllChannels(ECR_Ignore);
+    Fixed.CollisionResponse.SetResponse(ECC_WorldStatic,ECR_Block);
+    return GetWorld()->OverlapBlockingTestByChannel(HeldWeaponClearance->GetComponentLocation(),HeldWeaponClearance->GetComponentQuat(),
+        ECC_Pawn,FCollisionShape::MakeBox(HeldWeaponClearance->GetScaledBoxExtent()),
+        FCollisionQueryParams(SCENE_QUERY_STAT(ERHeldItemCover),false,this),Fixed);
 }
 void AERCharacter::ServerSelectWeapon_Implementation(int32 Slot)
 {

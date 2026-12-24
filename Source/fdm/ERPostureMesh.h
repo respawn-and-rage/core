@@ -54,6 +54,10 @@ public:
     float GetWorldAimBlend() const {return WorldAimBlend;}
 private:
     float WorldAimBlend=0;
+    // Retraction of the world weapon near cover: pitch down and yaw inward (degrees), pull back and lift (cm).
+    FVector4f WeaponTuck=FVector4f(0,0,0,0),WeaponTuckTarget=FVector4f(0,0,0,0);
+    void RetractWeapon(const UERWeaponData& Data,const class UERMovement& Movement,FTransform& Gun,
+        const FVector& Aim,const FVector& Right,const FVector& Up,float ProneWeight);
     TWeakObjectPtr<class USkeletalMesh> CachedRigMesh;
     FERPostureRigCache RigCache;
     float CachedKneeOffset=0,CachedToeOffset=0,CachedPelvisDepth=4;

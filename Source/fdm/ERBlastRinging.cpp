@@ -1,4 +1,5 @@
 #include "ERCharacter.h"
+#include "Engine/World.h"
 #include "ERGrenadeExplosion.h"
 #include "AudioDevice.h"
 #include "Components/AudioComponent.h"

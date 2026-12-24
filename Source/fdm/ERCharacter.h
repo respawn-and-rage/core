@@ -291,7 +291,9 @@ private:
     FVector FirstPersonBodyBaseLocation = FVector::ZeroVector;
     FRotator FirstPersonBodyBaseRotation = FRotator::ZeroRotator;
     float IronAimBlend = 0;
-    float LedgeWeaponLowerBlend = 0;
+    // 0 at full extension, 1 when cover or a player touches the body. Presentation only.
+    float FirstPersonTuck = 0;
+    bool IsHeldItemInCover() const;
     void UpdateWeaponPresentation();
     void UpdateFirstPersonRig(float DeltaTime, bool bStowed, bool bOptic, bool bGrenade);
     friend class FERClaymoreLifecycleTest;

@@ -152,9 +152,8 @@ Hold Ctrl/C to crouch, double
 tap to latch prone, press again to rise; prone entry passes through crouch before
 lowering to the floor. Standing waits for ceiling clearance. Forward
 input vaults; Space+forward climbs, also while airborne. `FindLedge` handles parapets
-down to 20cm wide. When forward input targets a valid ledge within the ready
-weapon's reach, long weapons lower for the approach. The body closes the gap
-with normal collision before starting the mantle.
+down to 20cm wide. The body closes the gap with normal collision before starting the mantle;
+long weapons stow only during it.
 
 Prone reserves a horizontal body footprint before lowering. Movement sweeps that
 footprint as well as the central capsule; turns sample intervening orientations
@@ -186,10 +185,8 @@ Apply relative posture offsets on replication and character tick, outside the pr
 simulation step where Unreal temporarily holds the mesh in world space.
 FPS arms, weapon and muzzle flash render as FirstPerson primitives.
 Stable capsule dimensions skip redundant collision and overlap updates; posture blending,
-floor checks and ceiling clearance remain active. Weapons automatically stow against fixed
-cover and return when space opens. Approaching another player keeps the weapon drawn.
-Overlapping a neighbour’s weapon after a turn blocks further approach without pushing the player backwards.
-The physical capsule retains Unreal's normal overlap recovery.
+floor checks and ceiling clearance remain active. Only bodies block movement: a held weapon
+retracts near cover and players and stays usable, see [WEAPONS](WEAPONS.md#cover-and-players).
 
 ## Controls
 
@@ -302,4 +299,4 @@ automatic respawn, bomb or capture modes. Competitive balance needs real playtes
 and camera alignment while the killer strafes. Prone footprint, clearance contacts,
 thin walls and death camera regression: native
 `EclipseRecoil.Movement.BodyClearance`; floor and weapon contacts across all skins:
-`test-world-poses.py --prone --wall`.
+`test-world-poses.py --prone --wall`, also without `--prone` and with `--crouch`.

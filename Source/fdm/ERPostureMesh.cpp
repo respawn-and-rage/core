@@ -1,5 +1,6 @@
 #include "ERPostureMesh.h"
 #include "Misc/App.h"
+#include "Misc/ConfigCacheIni.h"
 #include "ERCharacter.h"
 #include "ERMovement.h"
 #include "Components/CapsuleComponent.h"
@@ -208,6 +209,8 @@ void UERPostureMesh::TickComponent(float DeltaTime,ELevelTick TickType,FActorCom
     const auto* C=Cast<AERCharacter>(GetOwner());const auto* D=C && C->Weapon ? C->Weapon->Data.Get():nullptr;
     const bool Aiming=D && D->bWorldReferencePose && C->Weapon->ScopeLevel>0 && !C->Health->bDead && !C->IsWeaponStowed();
     WorldAimBlend=FMath::FInterpConstantTo(WorldAimBlend,Aiming ? 1.f:0.f,FMath::Min(DeltaTime,.05f),7.f);
+    if(!D || !D->bWorldReferencePose || C->Health->bDead || C->IsWeaponStowed())WeaponTuckTarget=FVector4f(0,0,0,0);
+    WeaponTuck+=(WeaponTuckTarget-WeaponTuck)*(1.f-FMath::Exp(-16.f*DeltaTime));
     if(D && D->bWorldReferencePose)
     {
         bEnableUpdateRateOptimizations=false;
@@ -217,6 +220,61 @@ void UERPostureMesh::TickComponent(float DeltaTime,ELevelTick TickType,FActorCom
         VisibilityBasedAnimTickOption=RemoteView ? EVisibilityBasedAnimTickOption::AlwaysTickPose:EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
     }
     Super::TickComponent(DeltaTime,TickType,ThisTickFunction);
+}
+
+void UERPostureMesh::RetractWeapon(const UERWeaponData& Data,const UERMovement& Movement,FTransform& Gun,
+    const FVector& Aim,const FVector& Right,const FVector& Up,float ProneWeight)
+{
+    const FTransform& Frame=GetComponentTransform();
+    const bool Pistol=Data.bOneHanded && Data.Payload==EERPayload::Bullet;
+    // Long guns swing about the stock contact and pistols about the grip, so the hands stay near the body.
+    const FVector Pivot=Pistol ? Gun.GetLocation() : Gun.TransformPosition(Data.WorldStockContact);
+    const auto Bounds=Data.Mesh->GetBounds();
+    const double Length=FMath::Max(1.,(Bounds.Origin.X+Bounds.BoxExtent.X-(Pistol ? 0. : Data.WorldStockContact.X))*Data.WorldWeaponScale);
+    const FVector Start=Frame.TransformPosition(Pivot),Line=Frame.TransformVectorNoScale(Aim).GetSafeNormal();
+    const double Unit=1./FMath::Max(.1,GetComponentScale().X);
+    // Half the thickness of a turned gun. Sweep from the body axis: a pistol held ahead may already be past a thin wall.
+    constexpr double Margin=6.;
+    const FVector Body=Movement.UpdatedComponent->GetComponentLocation();
+    const double Ahead=ProneWeight<.5 ? FMath::Max(0.,FVector::DotProduct(Start-Body,Line.GetSafeNormal2D())) : 0.;
+    const double Wanted=Ahead+Length+Margin;
+    auto Room=[&](double Lift){return Movement.GetWeaponRoom(Start-Line*Ahead+FVector(0,0,Lift),Line,Wanted,true)-Ahead;};
+    const double Free=Room(0.);
+    FVector4f Target(0,0,0,0);
+    if(Free<Length+Margin)
+    {
+        const double Lift=25.*(1.-ProneWeight);
+        if(!Pistol && ProneWeight<.5 && Room(Lift)>=Length+Margin)
+            Target.W=Lift; // Low cover: carry the gun over its top.
+        else
+        {
+            const double Flat=(Free-Margin)*Line.Size2D();
+            const double AimPitch=-FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Line.Z,-1.,1.)));
+            // Point down first, which never shows above cover. Beyond the support hand's reach, swing across the chest.
+            const auto* Capsule=CastChecked<AERCharacter>(GetOwner())->GetCapsuleComponent();
+            const double Height=Start.Z-(Body.Z-Capsule->GetScaledCapsuleHalfHeight());
+            const double FloorPitch=FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp((Height-12.)/Length,0.,1.)));
+            const double Down=FMath::Max(AimPitch,FMath::Min3(FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Flat/Length,0.,1.))),Pistol ? 65. : 35.,FloorPitch)*(1.-ProneWeight));
+            const double Reach=Length*FMath::Cos(FMath::DegreesToRadians(Down));
+            auto Swing=[Reach](double Depth){return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Depth/FMath::Max(1.,Reach),0.,1.)));};
+            // Swinging about the shoulder would cut through the vest. Slide a long gun in front of the chest as it turns.
+            constexpr double Chest=27.;
+            const double Turned=FMath::Clamp(Swing(Flat)/45.,0.,1.)*(1.-ProneWeight);
+            const double Slide=Pistol ? 0. : FMath::Max(0.,FMath::Min(Chest,Ahead+Flat-3.)-Ahead)*Turned;
+            const double Across=FMath::Min(Swing(Flat-Slide),Pistol ? 75. : 88.);
+            Target.X=Down-AimPitch;
+            Target.Y=Across;
+            Target.Z=FMath::Clamp(Reach*FMath::Cos(FMath::DegreesToRadians(Across))-Flat+Slide,0.,Pistol ? 46. : 10.)-Slide;
+            // Bring a long gun up to the support shoulder as it turns, and a pistol down from the face to the ribs.
+            Target.W=(1.-ProneWeight)*(Pistol ? -.5*Target.Z : 10.*Turned);
+        }
+    }
+    WeaponTuckTarget=Target;
+    if(WeaponTuck.IsNearlyZero3(.01f) && FMath::Abs(WeaponTuck.W)<.01f)return;
+    const FQuat Turn=FQuat(Up,-FMath::DegreesToRadians(WeaponTuck.Y))*FQuat(Right,FMath::DegreesToRadians(WeaponTuck.X));
+    const FVector Forward=FVector::VectorPlaneProject(Aim,Up).GetSafeNormal();
+    Gun.SetLocation(Pivot+Turn.RotateVector(Gun.GetLocation()-Pivot)+(Up*WeaponTuck.W-Forward*WeaponTuck.Z)*Unit);
+    Gun.SetRotation(Turn*Gun.GetRotation());
 }
 
 void UERPostureMesh::GroundRunningBoots(const UERMovement& Movement)
@@ -648,6 +706,7 @@ void UERPostureMesh::FinalizeBoneTransform()
                 const FVector Target = GetComponentTransform().InverseTransformPosition(PreviewAimTarget.GetValue());
                 Gun.SetRotation(FRotationMatrix::MakeFromXZ(Target - Gun.GetLocation(), Up).ToQuat());
             }
+            if(M)RetractWeapon(*Data,*M,Gun,Aim,Right,Up,Blend);
             auto FitPalm=[&](bool LeftHand,FVector Contact,FQuat PalmRotation)
             {
                 const auto* Socket=LeftHand ? PalmL:PalmR;const int32 Hand=Ref.FindBoneIndex(Socket->BoneName);
