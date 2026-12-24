@@ -36,7 +36,9 @@ have flat sheet-metal roofs.
 - Solid beams use the shared [fracture grid](../DESTRUCTION.md). Their layer health
   scales with depth against the 2 cm timber reference.
 - Floors are boards: plank runs clear of ladder wells are one panel each. Ladders are fixed
-  instanced timber.
+  instanced steel.
+- The log palisade breaks in runs of about ten metres. An invisible barrier behind it still
+  stops pawns, so a breach opens a view, not a way out. Stairs and stream bridges break too.
 - Each base has a variant (gallery, covered porch or barracks), a corner lookout, a side shack
   with roof access. Lateral walls 240cm, with standing bypasses recorded in `VillageSideWalls`
   and `VillageSideBypasses`.

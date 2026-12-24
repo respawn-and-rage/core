@@ -1,6 +1,7 @@
 #include "ERProceduralMap.h"
 #include "ERBlockCombat.h"
 #include "Misc/AutomationTest.h"
+#include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERExpansionLayoutTest,"EclipseRecoil.Destruction.MultiFloorLayout",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)

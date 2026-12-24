@@ -6,17 +6,19 @@ using the shared material library.
 
 **Code:** `ERTwbb.cpp`, `ERMapSizing.cpp`, `setup_twbb.py`.
 
-An elongated outline widens into two chamfered courts. The covered spawn galleries form an L
+An elongated outline widens into two courts. Each shoulder is chamfered, narrow or opens into a
+container yard, independently of the other. The covered spawn galleries form an L
 at 45 degrees to the central axis. Each arm has an exit to
 the square loading court. All starts stay inside the galleries. A timber stack and a concrete
 screen give cover inside each court.
 Low gateway wings give access to three routes. Each outside lane climbs to a raised gallery
 and returns to court level at the far end. A doorway and a transverse ramp from each gallery
 lead beneath the central terrace. Staggered concrete partitions force two turns through the
-undercroft and screen the opposing central entrances. The paved terrace has a narrow light well
+undercroft and screen the opposing central entrances. The brick dividers beside the undercroft
+and the inner gallery walls can be breached. The paved terrace has a narrow light well
 and two opposed ramps from the middle route. The half-turn pairs both teams' structures, routes
-and starts. The seed varies the gallery lengths, perimeter chamfers, flank height and the
-undercroft turns.
+and starts. The seed pairs the shoulders, widens or tightens the neck, offsets the courts and
+moves the gates, deck, ramps and undercroft turns. It can also mirror the arena left to right.
 
 ## Verify
 

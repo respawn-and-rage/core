@@ -1,4 +1,5 @@
 #include "ERTraversalProbe.h"
+#include "Engine/StaticMesh.h"
 #include "ERLadder.h"
 #include "ERCharacter.h"
 #include "ERMovement.h"

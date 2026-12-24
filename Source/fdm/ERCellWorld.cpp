@@ -86,7 +86,7 @@ bool FERCellWorld::Build(const TArray<FERCellPanelDesc>& Desc, const FERCellSett
             K.CellSize, K.WoodDepth, K.DrywallBoard, K.SheetThickness, S.CellSize, S.WoodDepth, S.DrywallBoard, S.SheetThickness);
         return false;
     }
-    if (S.ChunkCells < 4 || S.ChunkCells > 64 || Desc.IsEmpty() || Desc.Num() > 4096 || !(S.MinCollisionThickness > 0)) { Error = TEXT("invalid cell settings or panel count"); return false; }
+    if (S.ChunkCells < 4 || S.ChunkCells > 64 || Desc.IsEmpty() || Desc.Num() > 4096 || !(S.MinCollisionThickness > 0)) { Error = FString::Printf(TEXT("invalid cell settings or panel count panels=%d"), Desc.Num()); return false; }
     TArray<FERCellPanel> NewPanels; TArray<FERCellChunk> NewChunks; TSet<int32> Ids;
     int64 Cells = 0, Voids = 0;
     const bool HasSkins=Desc.ContainsByPredicate([](const auto& P){return !P.Skin.IsEmpty();});
@@ -172,6 +172,7 @@ bool FERCellWorld::Build(const TArray<FERCellPanelDesc>& Desc, const FERCellSett
         if(D.Surface)H=HashCombineFast(H,FCrc::StrCrc32(*D.Surface->GetPathName()));
         if(D.InteriorSurface)H=HashCombineFast(H,FCrc::StrCrc32(*D.InteriorSurface->GetPathName()));
         H = HashCombineFast(H, ::GetTypeHash(uint32(D.bPane) | (uint32(D.bIndestructible) << 1) | (uint32(D.bAnchorBottom) << 2) | (uint32(D.bAnchored) << 3)));Mix(D.AnchorHeight);
+        if(D.bSpan || !D.EndBearing.IsZero()){H=HashCombineFast(H,0x5350414eu+uint32(D.bSpan));Mix(D.EndBearing.X);Mix(D.EndBearing.Y);}
         for (const FBox2D& Hole : D.Holes) { Mix(Hole.Min.X); Mix(Hole.Min.Y); Mix(Hole.Max.X); Mix(Hole.Max.Y); }
         for (const FVector& V : {D.Transform.GetLocation(), D.Transform.GetRotation().GetAxisX(), D.Transform.GetRotation().GetAxisZ(), D.Size, D.Cell}) { Mix(V.X); Mix(V.Y); Mix(V.Z); }
     }
@@ -209,6 +210,7 @@ FERCellWorld FERCellWorld::MakeSupportSnapshot() const
         Copy.Id=P.Id;Copy.Dims=P.Dims;Copy.Cell=P.Cell;Copy.Size=P.Size;Copy.Transform=P.Transform;Copy.Bounds=P.Bounds;
         Copy.FirstChunk=P.FirstChunk;Copy.ChunksX=P.ChunksX;Copy.ChunksZ=P.ChunksZ;Copy.bSkinned=P.bSkinned;
         Copy.bAnchored=P.bAnchored;Copy.bIndestructible=P.bIndestructible;Copy.bAnchorBottom=P.bAnchorBottom;Copy.AnchorHeight=P.AnchorHeight;
+        Copy.bSpan=P.bSpan;Copy.EndBearing=P.EndBearing;
     }
     for(const auto& C:Chunks)
     {
@@ -256,7 +258,8 @@ bool FERCellWorld::IsAnchored(const FERCellId& Id) const
 {
     if (!IsValid(Id)) return false;
     const auto& P = Panels[Id.Panel];
-    return P.bAnchored || P.bIndestructible || (P.bAnchorBottom && (Id.Z == 0 || Id.Z * P.Cell.Z < P.AnchorHeight));
+    return P.bAnchored || P.bIndestructible || (P.bAnchorBottom && (Id.Z == 0 || Id.Z * P.Cell.Z < P.AnchorHeight)) ||
+        P.BearsOnEnd(Id.X, Id.X);
 }
 FERCellBatchResult FERCellWorld::DetachCells(const TArray<FERCellId>& Ids)
 {

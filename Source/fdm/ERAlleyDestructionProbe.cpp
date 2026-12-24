@@ -93,8 +93,18 @@ void AERDustTemplateProbe::TickArchitecture(AERProceduralMap* M,AERCharacter* C,
             Check(ERAlleyDestruction::FindRoof(M,ArchitectureRoof,RoofCell,EERBlockMaterial::Brick),TEXT("architecture_undamaged_brick_roof_selected_after_facade_blast"));RoofPanel=RoofCell.Panel;
             Place(ArchitectureRoof+FVector(0,0,98));ArchitectureStage=6;StageTime=Elapsed;
         }
-        else if(Elapsed-StageTime>10){Check(false,TEXT("architecture_facade_pawn_timeout"));Place(ArchitectureRoof+FVector(0,0,98));ArchitectureStage=6;StageTime=Elapsed;}
-        else C->AddMovementInput(Delta.GetSafeNormal());
+        else if(Elapsed-StageTime>10){
+            FHitResult Hit;const bool Blocked=GetWorld()->SweepSingleByChannel(Hit,C->GetActorLocation()+FVector(0,0,3),C->GetActorLocation()+Delta+FVector(0,0,3),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(34,92.5),Query());
+            UE_LOG(LogTemp,Display,TEXT("ER_DUST_STOPPED pos=%s from=%s target=%s blocker=%s at=%s normal=%s"),*C->GetActorLocation().ToCompactString(),*ArchitectureOutside.ToCompactString(),*ArchitectureInside.ToCompactString(),
+                Blocked ? *GetNameSafe(Hit.GetComponent()):TEXT("none"),*Hit.ImpactPoint.ToCompactString(),*Hit.ImpactNormal.ToCompactString());
+            Check(false,TEXT("architecture_facade_pawn_timeout"));Place(ArchitectureRoof+FVector(0,0,98));ArchitectureStage=6;StageTime=Elapsed;}
+        else
+        {
+            // The blast leaves a ragged lip on the floor. Hop over it as a player would.
+            C->AddMovementInput(Delta.GetSafeNormal());
+            if(Elapsed-StageTime>3 && Move->IsMovingOnGround() && Move->Velocity.Size2D()<20)C->Jump();
+            else if(!Move->IsMovingOnGround())C->StopJumping();
+        }
     }
     else if(ArchitectureStage==6 && Elapsed-StageTime>1)
     {

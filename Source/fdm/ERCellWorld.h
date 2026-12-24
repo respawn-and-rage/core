@@ -44,6 +44,12 @@ struct FERCellPanelDesc
     // Support: the bottom row rests on the ground or a fixed slab; or every cell is fixed.
     bool bAnchorBottom = false, bAnchored = false;
     float AnchorHeight = 0; // With bAnchorBottom, rows below this also hold: a skin's trim may sit clear of its bottom row.
+    // Crosses a void: the ground height never holds it. EndBearing is the length held
+    // at the start (X) and at the end (Y) of local X; contacts carry the rest.
+    bool bSpan = false;
+    FVector2D EndBearing = FVector2D::ZeroVector;
+    bool BearsOnEnd(int32 FirstX, int32 LastX) const
+    { return FirstX * Cell.X < EndBearing.X - .01 || (LastX + 1) * Cell.X > Size.X - EndBearing.Y + .01; }
     // A hollow imported shell. Original triangles drive visual AND collision
     // geometry; the ordinary calibrated cells carry damage, support and masks.
     TArray<FERMeshCorner> Skin;

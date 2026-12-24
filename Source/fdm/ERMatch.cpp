@@ -188,6 +188,9 @@ void AERGameMode::InitGame(const FString& MapName, const FString& Options, FStri
             // The authority decides; clients follow the descriptor, never a local flag.
             if(GetNetMode() != NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("ERIndustrialMapProbe")))
                 It->LayoutConfig.CrossingOverride=UGameplayStatics::GetIntOption(Options,TEXT("MapCrossing"),0);
+            // The unsized town study, for its own probes. Clients receive the size in the descriptor.
+            if(MapName.EndsWith(TEXT("L_MiddleEasternAlleys")) && UGameplayStatics::GetIntOption(Options,TEXT("AlleysTown"),0)!=0)
+                It->LayoutConfig.ExpectedTeamSize=0;
 #endif
             if (GetNetMode() == NM_Standalone && MapName.EndsWith(TEXT("L_MiddleEasternAlleys")))
             {

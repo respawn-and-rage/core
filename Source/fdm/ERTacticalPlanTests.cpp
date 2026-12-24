@@ -256,8 +256,9 @@ bool FERDistrictRuntimeTest::RunTest(const FString&)
             const double Area=ERProcedural::PlayableAreaM2(Candidate);
             Areas.Add(FMath::RoundToInt32(Area));
             TestTrue(TEXT("Seed respects area budget"),FMath::Abs(Area-Team*1300.)<=Team*130.);
+            const double Side=Candidate.FeatureNames.Contains(TEXT("SidesSwapped")) ? -1.:1.;
             TestTrue(TEXT("Classic bases are staggered across Mid"),
-                Candidate.SpawnZones.Num()==2 && Candidate.SpawnZones[0].Center.X>=600 &&
+                Candidate.SpawnZones.Num()==2 && Side*Candidate.SpawnZones[0].Center.X>=600 &&
                 Candidate.SpawnZones[1].Center.X==-Candidate.SpawnZones[0].Center.X);
             TestTrue(TEXT("Both spawn banks"),Candidate.AlphaSpawns.Num()>=Team && Candidate.OmegaSpawns.Num()>=Team);
         }
@@ -273,6 +274,7 @@ bool FERDistrictRuntimeTest::RunTest(const FString&)
         {
             if(!TestEqual(TEXT("Two flights and landings"),Flight.Num(),36))continue;
             const double Sign=Flight[17].Y>Flight[0].Y ? 1.:-1.;
+            const double Across=L.FeatureNames.Contains(TEXT("SidesSwapped")) ? -Sign:Sign;
             FHitResult Barrier;
             const auto Guarded=[&](FVector Start,FVector Travel)
             {
@@ -280,9 +282,9 @@ bool FERDistrictRuntimeTest::RunTest(const FString&)
                 return World->LineTraceSingleByChannel(Barrier,Start,Start+Travel,ECC_Pawn);
             };
             TestTrue(TEXT("U-turn rear guard"),Guarded(Flight[17],{0,120*Sign,0}));
-            TestTrue(TEXT("U-turn side guards"),Guarded(Flight[17],{-120*Sign,0,0}) &&
-                Guarded(Flight[18],{120*Sign,0,0}));
-            TestTrue(TEXT("Guard over the lower flight"),Guarded(Flight.Last()-FVector(200*Sign,0,0),{0,150*Sign,0}));
+            TestTrue(TEXT("U-turn side guards"),Guarded(Flight[17],{-120*Across,0,0}) &&
+                Guarded(Flight[18],{120*Across,0,0}));
+            TestTrue(TEXT("Guard over the lower flight"),Guarded(Flight.Last()-FVector(200*Across,0,0),{0,150*Sign,0}));
             TestFalse(TEXT("Metre-wide U-turn"),World->SweepSingleByChannel(Barrier,Flight[17],Flight[18],
                 FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(50,92.5)));
         }
@@ -341,7 +343,7 @@ bool FERDistrictRuntimeTest::RunTest(const FString&)
                 Move->MoveAutonomous(0,1.f/60,0,Delta.GetSafeNormal2D()*Move->GetMaxAcceleration());
                 if(Move->MovementMode==MOVE_Custom)break;
             }
-            TestTrue(FString::Printf(TEXT("Walk from %s to %s, ended at %s"),*Start.ToString(),*End.ToString(),*Walker->GetActorLocation().ToString()),
+            TestTrue(FString::Printf(TEXT("Walk from %s to %s, ended at %s on the way to point %d"),*Start.ToString(),*End.ToString(),*Walker->GetActorLocation().ToString(),TargetIndex),
                 FVector::Dist(End,Walker->GetActorLocation())<45. && Move->IsMovingOnGround());
             Walker->Destroy();
         }

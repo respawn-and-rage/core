@@ -161,7 +161,7 @@ void Lots(FERProceduralLayout& L, const TArray<FStreet>& Streets, const TArray<F
         const double Height=Random.RandRange(5,9)*100;
         // Continue the block down past the lowest terrain to keep its facade sealed.
         constexpr double Bottom=-135;
-        Box(L,FVector(Center,(Bottom+Height)*.5),FVector(Extent*2,Height-Bottom),EERBlockMaterial::Brick,
+        Box(L,FVector(Center,(Bottom+Height)*.5),FVector(Extent*2,Height-Bottom),EERBlockMaterial::Stone,
             FMath::RadiansToDegrees(FMath::Atan2(Along.Y,Along.X)));
         auto& Footprint=L.InaccessibleGroundPolygons.AddDefaulted_GetRef();
         for(const auto& P : Corners)Footprint.Emplace(P,0);
@@ -244,8 +244,8 @@ bool ERAlleyStreetLayout::Build(const FERProceduralConfig& Config, FERProcedural
     Lots(L,Streets,Reserved,Config.Seed);
     for(const double Side : {-1.,1.})
     {
-        Box(L,{Side*(HalfWidth+20),0,470},{40,HalfLength*2+80,1140},EERBlockMaterial::Brick);
-        Box(L,{0,Side*(HalfLength+20),470},{HalfWidth*2,40,1140},EERBlockMaterial::Brick);
+        Box(L,{Side*(HalfWidth+20),0,470},{40,HalfLength*2+80,1140},EERBlockMaterial::Stone);
+        Box(L,{0,Side*(HalfLength+20),470},{HalfWidth*2,40,1140},EERBlockMaterial::Stone);
     }
 
     // Protected spawn courts with a dogleg around the detached masonry screen.

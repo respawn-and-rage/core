@@ -47,7 +47,8 @@ fight from. Fill is not a goal.
   taken by structures that give rooms, enclosures and height, not by more obstacles.
 - **More than one level.** A fight has a floor above or below it: an upper room behind windows,
   a roof, a terrace, a lower passage. Each level is reached by its own climb.
-- **Variety between seeds.** A seed should change the layout as well as its dimensions.
+- **Variety between seeds.** A seed should change the layout as well as its dimensions: streets,
+  openings, blocks and landmarks move or change number. Jitter on one plan is not variety.
 - **General rules first.** A rule that makes maps play better belongs in a shared pass that reads
   only common layout data, so every template, present or future, inherits it.
 
@@ -84,6 +85,11 @@ geometry. Source maps, scripts and textures stay outside the project.
   Oblique cell seams are rejected atomically; imported members stay whole and are
   paired by reflection without being resized. Teams never
   roll independently. Symmetry is not a claim of balance.
+- **Seeded plans.** `ERProcedural::PlanChoice` picks a discrete plan and gives each aligned group of
+  seeds every plan once. Keep it on `PlanSeed`, the match seed, so composition retries preserve it.
+  `SwapLayoutSides` then mirrors a finished box-built layout left to right (urban districts, Town,
+  Alleys Classic, Wall and Twbb). It must cover every positional field those builders fill, and
+  tests must read the hand of the plan from the layout instead of assuming a side.
 - **No initial spawn exposure:** every opposing start pair must have blocked visibility and
   direct projectile lines on the intact map, at every supported size and seed. The common
   gameplay builder requires opaque known-solid cover, then authority checks real collision
@@ -102,8 +108,13 @@ geometry. Source maps, scripts and textures stay outside the project.
 - **Few, large pieces.** Every destructible panel is at least one draw call and one collision
   body. Build floors, walls and covers from the largest panels the design allows (a run of
   planks is one board; split only around openings and wells). Small repeated details such as
-  ladder rails and rungs are fixed instanced pieces, never cell panels. Check `panels=` and
+  ladder rails and rungs are fixed instanced metal, never cell panels; join small brick or timber
+  members with `JoinPieces` so they break as one panel. Check `panels=` and
   `chunks=` in `ER_BLOCK_GENERATED` when a template changes.
+- **Brick and timber always break.** A builder may lay them as plain fixed boxes: the shared pass
+  converts them (see [DESTRUCTION.md](DESTRUCTION.md)). What must never open, such as street fronts
+  and perimeter walls, uses Stone, Concrete or Metal, also for its flush trim and shutters. Do not
+  hang fixed pieces on a brick or timber wall: they would float once it falls.
 - All peers rebuild the same layout behind the loading gate. See [DESTRUCTION.md](DESTRUCTION.md).
 - Gameplay generation distributes the existing player slots over 1–3 paired spawn zones.
   The seed requests the count; up to seven valid compositions (geometry-rejected attempts do
@@ -395,6 +406,8 @@ and map-palette setup scripts apply to archived pre-catalog recipes.
 
 `preview-map-sizing.py --verify-seeds 512`, `test-lobby.py --industrial --map-sizing`,
 `test-map-playability.py`, `test-map-selection.py`. Native: `EclipseRecoil.Maps.OutdoorSkyRoll`, `EclipseRecoil.Maps.*`, `EclipseRecoil.Destruction.SharedMapThemes`.
+`EclipseRecoil.Maps.Variety` compares the walls and routes of eight consecutive seeds on every
+template at 2v2, 3v3 and 8v8, ignoring scale and mirrors, and fails when they repeat one plan.
 `EclipseRecoil.Maps.Interiors` covers the shared open-ground and furniture passes on every template. Every template meets the same
 bar: 516 seeds natively, several physical seeds with real capsules, a real pawn on stairs and doors,
 damage, regeneration, and initial plus late client snapshots.

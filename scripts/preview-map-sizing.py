@@ -26,7 +26,7 @@ NOTES = {'CentralBuilding': 'Edificio centrale: 1 piano + tetto', 'MiddleEastern
          'Rocky': 'Creste, cenge e conca centrale', 'Ruins': 'Corti del tempio, ponti e canale',
          'Wall': 'Muro 7,2 m · corridoi e passerella della torre a +4,2 m',
          'Twbb': 'Gallerie a L · fianchi in quota · sottopasso a gomito',
-         'City': 'Incrocio a T · tetti dei magazzini',
+         'City': 'Vie laterali · tetti dei magazzini',
          'LittleTown': 'Mercato coperto · terrazze comunicanti',
          'Ramelle': 'Due campanili · argini in pietra · ponti coperti',
          'Turnpike': 'Stazione · gallerie sopraelevate · banchine'}

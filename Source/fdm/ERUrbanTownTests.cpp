@@ -37,8 +37,9 @@ bool FERUrbanTownLayoutTest::RunTest(const FString&)
         TestEqual(TEXT("both base bypasses and their half-turn mates are reserved"),L.SpawnExitRoutes.Num(),4);
         ERLayoutQueries::FLayoutSolids SpawnSolids(L);
         const double HX=L.ArenaSize.X*.5,HY=L.ArenaSize.Y*.5;
+        const double Hand=L.AlphaSpawns[0].GetLocation().X<0 ? 1.:-1.;
         for(double Side:{-45.,45.})TestTrue(TEXT("two separated standing lanes fit the perimeter spawn bypass"),
-            SpawnSolids.PawnClear({-HX+120+Side,-HY+550,100},{-HX+120+Side,-HY+800,100}));
+            SpawnSolids.PawnClear({Hand*(-HX+120+Side),-HY+550,100},{Hand*(-HX+120+Side),-HY+800,100}));
         for(const auto& Path:L.RoomAccessRoutes)for(const auto& P:Path)TestTrue(TEXT("ground route height"),P.Z>=100 && P.Z<=112);
         for(int32 J=0;J<L.TownBuildings.Num();J+=2)
             TestTrue(TEXT("building footprints are half-turn pairs"),L.TownBuildings[J].TransformBy(FTransform(FRotator(0,180,0))).GetCenter().Equals(L.TownBuildings[J+1].GetCenter(),.01));

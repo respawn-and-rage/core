@@ -18,7 +18,9 @@ parapet use destructible brick cells and rely on the lower brick walls
 for support.
 
 The two asymmetric bases and their routes are paired by a 180° rotation.
-The seed varies court proportions and slit widths. The build reserves the
+The seed chooses a straight divider, a divider stepped to either side at mid-court or one
+with posterns, then sets the base offset, the room count, the court proportions and the
+slit widths. The whole arena can be mirrored left to right. The build reserves the
 courts from generated obstacles and spawn pockets.
 
 ## Verify

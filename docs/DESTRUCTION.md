@@ -102,7 +102,13 @@ several; concrete and stone resist by design. Never claim a fixed grenade count 
 `FERCellSupport`: nodes are face-connected components within a chunk, edges per chunk pair
 (neighbours plus precomputed panel contacts), refreshed only for changed chunks. Union-find
 from anchors (`bAnchorBottom`, also up to `AnchorHeight`; `bAnchored`, indestructible, ground
-rows). This is connectivity, not load simulation. Ordinary upper decks are never permanently anchored.
+rows). A span over a void (`bSpan`) ignores the ground height and holds only by its
+`EndBearing` lengths and contacts. Fixed pieces are not in the graph, so a panel resting on one
+needs an anchor. **Brick and timber always break.** `ERProcedural::ReleaseMasonry`
+(`ERMasonryRelease.cpp`) runs on every generated map after the lamps are placed. It turns each fixed
+Brick or Wood box into cells and derives its anchors from the fixed solids and ground it touches.
+Pieces tagged by `JoinPieces` (steps, railings, posts, trim, palisade logs) become one skinned
+panel (`ReleasedMembers`). This is connectivity, not load simulation. Ordinary upper decks are never permanently anchored.
 
 Evaluation runs on the 50ms timer, never inside a blast snapshot. Relabelling, contact
 refresh, union-find, collection and canonical sorting resume under `WorkPerStep` and
@@ -157,7 +163,9 @@ through Unreal into the private maps mount.
 
 ## Verify
 
-Native: `EclipseRecoil.Destruction.*`. `Cells.BudgetedSupport` compares sliced checks
+Native: `EclipseRecoil.Destruction.*`. `MaterialRule` generates every template and rejects fixed
+brick or timber and anything unsupported on the intact map; it takes `-ERMapPlanTemplates=`,
+`-ERMapPlanTeamSize=` and `-ERMaterialRuleSeeds=` for a wider sweep. `Cells.BudgetedSupport` compares sliced checks
 against the synchronous reference, including damage during a retained snapshot;
 `Cells.IncrementalSkin` compares every vertex, triangle, material, normal and UV against
 full reconstruction; `Cells.BatchedDirtyMasks` covers border and partial-word deltas.

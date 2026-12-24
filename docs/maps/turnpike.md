@@ -7,8 +7,10 @@ street under the tracks or follow the outside stairs to the raised line. The upp
 office corridors open onto the viaduct through gaps in the parapets. Downstairs
 the covered side walks overlook cargo yards and stepped freight docks.
 
-The seed offsets the offices and docks. Longer plans add offices to the galleries.
-The eastern yard has a separate annex where there is room for it.
+The seed chooses a single yard with an annex, paired yards, tight wings or broad forecourts
+in front of the bases. Station doors face each other or stand at opposite ends of the hall.
+Goods sheds replace some docks, and the platform stair moves along the viaduct. Longer plans
+add offices to the galleries.
 
 ## Verify
 

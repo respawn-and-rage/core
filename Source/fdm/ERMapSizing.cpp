@@ -17,7 +17,10 @@ float ERProcedural::TargetAreaM2(int32 TeamSize,const UERMapTemplate& T,int32 Ma
     case ECentralFamily::Lake:return 9000.f*TeamSize/3.f;
     case ECentralFamily::Bank:return 5000.f*TeamSize/3.f;
     case ECentralFamily::Safehouse:return 4000.f*TeamSize/3.f;
-    default:return TargetAreaM2(TeamSize,T.Archetype);
+    default:
+        // Alleys has authored profiles from 2v2 through 8v8. Other sizes use the nearest one.
+        if(T.Archetype==EERMapArchetype::MiddleEasternAlleys)TeamSize=FMath::Clamp(TeamSize,2,8);
+        return TargetAreaM2(TeamSize,T.Archetype);
     }
 }
 
@@ -47,7 +50,7 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
     case EERMapArchetype::UrbanTown:
     {
         FRandomStream Shape(int32(HashCombine(uint32(Seed),0x544f574eu)));
-        const double Gross=Area/.72,Ratio=Shape.FRandRange(1.12f,1.3f);
+        const double Gross=Area/.72,Ratio=Shape.FRandRange(1.06f,1.42f);
         const double Width=FMath::Max(4000.,FMath::GridSnap(FMath::Sqrt(Gross*10000/Ratio),50.));
         T.SizingArena={Width,FMath::Max(5000.,FMath::GridSnap(Gross*10000/Width,50.))};
     }
@@ -58,17 +61,17 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
     case EERMapArchetype::Turnpike:
     {
         // Start near the net playable area, then fit the actual street outline.
-        const auto District=[&](double Fraction,double Ratio,double MinWidth,double MinLength)
+        const auto District=[&](double Fraction,double Least,double Most,double MinWidth,double MinLength)
         {
             const double Gross=Area*10000./Fraction;
-            const double Aspect=Ratio*Composition.FRandRange(.955f,1.045f);
+            const double Aspect=Composition.FRandRange(float(Least),float(Most));
             const double Width=FMath::Max(MinWidth,FMath::GridSnap(FMath::Sqrt(Gross/Aspect),50.));
             T.SizingArena={Width,FMath::Max(MinLength,FMath::GridSnap(Gross/Width,50.))};
         };
-        if (T.Archetype==EERMapArchetype::City) District(.66,1.47,4800,6400);
-        else if (T.Archetype==EERMapArchetype::LittleTown) District(.81,1.03,4300,4500);
-        else if (T.Archetype==EERMapArchetype::Ramelle) District(.77,1.24,4400,5400);
-        else District(.815,1.13,4600,4750);
+        if (T.Archetype==EERMapArchetype::City) District(.66,1.33,1.62,4800,6400);
+        else if (T.Archetype==EERMapArchetype::LittleTown) District(.81,.92,1.2,4300,4500);
+        else if (T.Archetype==EERMapArchetype::Ramelle) District(.77,1.16,1.4,4400,5400);
+        else District(.815,1.02,1.3,4600,4750);
         return true;
     }
     case EERMapArchetype::Twbb:
@@ -85,7 +88,7 @@ bool ERProcedural::ConfigureTeamSize(UERMapTemplate& T,int32 TeamSize,int32 Seed
     {
         // Fit the court area after excluding the gallery plinths
         // and the divider. The corridor width stays fixed.
-        const double Aspect=Composition.FRandRange(.88f,.94f);
+        const double Aspect=Composition.FRandRange(.78f,.95f);
         constexpr double Plinth=680., Divider=260.;
         const double Edge=Aspect*Plinth+Divider;
         const double Width=(Edge+FMath::Sqrt(FMath::Square(Edge)-4*Aspect*(Plinth*Divider-Area*10000.)))/(2*Aspect);

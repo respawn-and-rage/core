@@ -31,6 +31,8 @@ struct FERBlockCollapseSettings
     UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0.1",ClampMax="20")) float DebrisSettleAfter=2;
 };
 
+// Protocol 170: destructible decks, parapets and timber roofs on the Ramelle and Ruins bridges.
+// Protocol 169: seeded plans and mirrored sides in every box-built district.
 // Protocol 165: Central Building annex ladder foundations and hill approach clearance.
 // Protocol 164: Level Village waterways and paired passages in open-ground structures.
 // Protocol 163: Alleys Classic long ramps, upper walks, gateways and sunken courts.
@@ -111,7 +113,8 @@ struct FERBlockCollapseSettings
 // Protocol 120: authored solid-cell volumes for Alleys masonry.
 // Protocol 121: connected exits for the destructible houses in Alleys.
 // Protocol 122: upper-level ladder rails align with the grip traces.
-namespace ERCellProtocol { inline constexpr uint32 Version=168; }
+// Protocol 171: fixed brick and timber become destructible panels on every map.
+namespace ERCellProtocol { inline constexpr uint32 Version=171; }
 USTRUCT()
 struct FERBlockNetworkDescriptor
 {

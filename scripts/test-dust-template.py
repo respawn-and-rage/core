@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Actual Middle Eastern Alleys door, underpass, stair and bridge traversal; optional LAN/Metal."""
+"""Walk the Alleys districts with a real pawn, then check damage and regeneration; optional LAN/Metal.
+
+--town and the study captures use the unsized town recipe instead of the playable districts."""
 import argparse, json, os, re, subprocess, time
 from pathlib import Path
 from client_shutdown import settle_clients
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--render', action='store_true')
+p.add_argument('--town', action='store_true', help='Gates, roofs, towers and lower passage of the unsized town study')
 p.add_argument('--architecture', action='store_true', help='Real weapon, HE, controlled facade/roof cuts, pawn traversal, support collapse and peer reconstruction')
 p.add_argument('--network', action='store_true')
 p.add_argument('--gallery', action='store_true', help='Capture held alley cameras after shader/asset compilation, without the gameplay probe')
@@ -30,6 +33,7 @@ exe = Path(os.environ.get('UE_ROOT', '/Users/Shared/Epic Games/UE_5.9')) / 'Engi
 label = 'alleys' + ('-network' if args.network else '-local') + ('-metal' if args.render else '')
 if args.gallery:label += '-gallery'
 if args.architecture:label += '-architecture'
+if args.town:label += '-town'
 if args.plans:label += '-plans'
 if args.tower:label += '-tower'
 if args.passage:label += '-passage'
@@ -84,6 +88,7 @@ def wait(marker,role='host'):
 
 try:
     url = f'/Game/EclipseRecoil/Maps/L_MiddleEasternAlleys?Name=Host?Primary=4?MapSeed={args.seed}'
+    if args.town or args.architecture or args.gallery: url += '?AlleysTown=1'
     if args.network: url += '?listen'
     extra=['-port=17793', '-MULTIHOME=127.0.0.1']
     if args.network:extra.append('-ERDustLateReceipt='+str(receipt))

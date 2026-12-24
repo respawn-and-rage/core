@@ -139,17 +139,20 @@ bool BuildVillage(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERPr
     {
         const float Half=Axis ? HX:HY;
         const int32 Poles=FMath::CeilToInt(2*Half/32.f);const float Pitch=2*Half/Poles;
+        int32 FirstPole=L.FixedPieces.Num();
         for(int32 I=0;I<Poles;++I)
         {
             const float Along=-Half+(I+.5f)*Pitch;
             const float Height=Cosmetic.FRandRange(380,440),Diameter=Cosmetic.FRandRange(24,28);
             const FQuat Lean(Axis ? FVector::YAxisVector:FVector::XAxisVector,FMath::DegreesToRadians(Cosmetic.FRandRange(-2,2)));
             const FVector Base=Axis ? FVector(Along,-HY-18,0):FVector(-HX-18,Along,0);
-            FERLayoutFixedPiece Pole;Pole.Material=EERBlockMaterial::Wood;Pole.Mesh=R.PalisadePoleMesh;
+            FERLayoutFixedPiece Pole;Pole.Material=EERBlockMaterial::Wood;Pole.Mesh=R.PalisadePoleMesh;Pole.Log=true;
             Pole.Transform=FTransform(Lean,Base+Lean.RotateVector({0,0,Height*.5f}),FVector(Diameter,Diameter,Height)/100);
             L.FixedPieces.Add(Pole);Pole.Transform=Pole.Transform*HalfTurn;L.FixedPieces.Add(Pole);
+            // About ten metres of palisade break as one panel.
+            if((I+1)%32==0 || I+1==Poles){ERProcedural::JoinPieces(L,FirstPole,true);FirstPole=L.FixedPieces.Num();}
         }
-        FERLayoutFixedPiece Barrier;Barrier.Material=EERBlockMaterial::Wood;Barrier.CollisionOnly=true;Barrier.PawnBarrier=true;
+        FERLayoutFixedPiece Barrier;Barrier.Material=EERBlockMaterial::Metal;Barrier.CollisionOnly=true;Barrier.PawnBarrier=true;
         const FVector Position=Axis ? FVector(0,-HY-10,L.ArenaSize.Z*.5f):FVector(-HX-10,0,L.ArenaSize.Z*.5f);
         const FVector Size=Axis ? FVector(L.ArenaSize.X+40,20,L.ArenaSize.Z):FVector(20,L.ArenaSize.Y+40,L.ArenaSize.Z);
         Barrier.Transform=FTransform(FQuat::Identity,Position,Size/100);L.FixedPieces.Add(Barrier);Barrier.Transform=Barrier.Transform*HalfTurn;L.FixedPieces.Add(Barrier);
@@ -232,6 +235,7 @@ bool BuildVillage(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERPr
         const FTransform Frame(FRotator(0,Yaw,0),Mouth);
         const int32 Count=FMath::CeilToInt(Height/20);const float Step=Height/Count,Length=Count*30;
         TArray<FVector> Path{Frame.TransformPosition({0,-Length-80,100})};
+        const int32 FirstStep=L.FixedPieces.Num();
         for(int32 I=0;I<Count;++I)
         {
             const float Y=-Length+(I+.5f)*30,H=(I+1)*Step;
@@ -240,6 +244,7 @@ bool BuildVillage(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERPr
             L.FixedPieces.Add(V);if(MirrorConstruction){V.Transform=V.Transform*HalfTurn;L.FixedPieces.Add(V);}
             Path.Add(Frame.TransformPosition({0,Y,H+100}));
         }
+        ERProcedural::JoinPieces(L,FirstStep,MirrorConstruction);
         Path.Add(Frame.TransformPosition({0,35,Height+100}));L.StairRoutes.Add(Path);
         if(MirrorConstruction){for(auto& P:Path)P=HalfTurn.TransformPosition(P);L.StairRoutes.Add(Path);}
     };
@@ -359,9 +364,9 @@ bool BuildVillage(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERPr
                 if(Plan.SelfSymmetric && Side>0)continue;
                 const float Direction=Level%2 ? 1.f:-1.f;
                 const FTransform Frame(FRotator(0,-90*Direction,0),{BX+Side*(RoomX+RoomW*.5f+80),BY-Direction*(D*.5f-110),Floor-300});
-                // Fixed instanced timber: one cell panel per rung would cost a draw each.
-                for(float DY:{-39.f,39.f})Fixed(Frame.TransformPosition({0,DY,152.5f}),{8,8,305},EERBlockMaterial::Wood);
-                for(float H=25;H<300;H+=25)Fixed(Frame.TransformPosition({0,0,H}),{76,6,6},EERBlockMaterial::Wood);
+                // Fixed instanced steel: one cell panel per rung would cost a draw each.
+                for(float DY:{-39.f,39.f})Fixed(Frame.TransformPosition({0,DY,152.5f}),{8,8,305},EERBlockMaterial::Metal);
+                for(float H=25;H<300;H+=25)Fixed(Frame.TransformPosition({0,0,H}),{76,6,6},EERBlockMaterial::Metal);
                 L.Ladders.Add({Frame,305,300});L.Ladders.Add({Frame*HalfTurn,305,300});
                 L.VillageUpperLadders.Add({Frame,305,300});L.VillageUpperLadders.Add({Frame*HalfTurn,305,300});
             }
@@ -429,10 +434,10 @@ bool BuildVillage(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERPr
     if(!R.StorageStructure)Hut(Store.X,Store.Y,0,StoreW,StoreD,StoreH,false);
     Wood(Store+FVector(0,0,StoreH*.5f-3),{StoreW,StoreD,6});GraySheet(Store+FVector(0,0,StoreH*.5f+.1f),{StoreW+40,StoreD+40,.2f});
     const FBox Shack(Store-FVector(StoreW,StoreD,StoreH)*.5f,Store+FVector(StoreW,StoreD,StoreH)*.5f);L.TownBuildings.Add(Shack);L.TownBuildings.Add(Shack.TransformBy(HalfTurn));
-    // Timber ladder on the inward side of the shack roof, away from the flank.
+    // Steel ladder on the inward side of the shack roof, away from the flank.
     const FTransform Ladder(FRotator(0,180,0),{Store.X-StoreW*.5f-10,Store.Y,0});
-    for(float Y:{-39.f,39.f})Fixed(Ladder.TransformPosition({0,Y,(StoreH+110)*.5f}),{8,8,StoreH+110},EERBlockMaterial::Wood);
-    for(float H=25;H<StoreH;H+=25)Fixed(Ladder.TransformPosition({0,0,H}),{6,76,6},EERBlockMaterial::Wood);
+    for(float Y:{-39.f,39.f})Fixed(Ladder.TransformPosition({0,Y,(StoreH+110)*.5f}),{8,8,StoreH+110},EERBlockMaterial::Metal);
+    for(float H=25;H<StoreH;H+=25)Fixed(Ladder.TransformPosition({0,0,H}),{6,76,6},EERBlockMaterial::Metal);
     L.Ladders.Add({Ladder,StoreH+110,StoreH});L.Ladders.Add({Ladder*HalfTurn,StoreH+110,StoreH});
     Wood({0,-HY+800,90},{600,24,180});GraySheet({0,-HY+812.1f,90},{600,.2f,180});
     }
@@ -599,7 +604,7 @@ bool BuildVillage(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERPr
         // A sparse candidate cannot pass just because its area is correct.
         if(Pairs<Minimum)return false;
     }
-    FERLayoutFixedPiece Backdrop;Backdrop.Transform=FTransform(FQuat::Identity,FVector(0,0,L.PoolWater.IsEmpty() ? -22:-82),FVector(L.ArenaSize.X+200000,L.ArenaSize.Y+200000,4)/100);Backdrop.Material=EERBlockMaterial::Wood;Backdrop.VisualOnly=true;L.FixedPieces.Add(Backdrop);
+    FERLayoutFixedPiece Backdrop;Backdrop.Transform=FTransform(FQuat::Identity,FVector(0,0,L.PoolWater.IsEmpty() ? -22:-82),FVector(L.ArenaSize.X+200000,L.ArenaSize.Y+200000,4)/100);Backdrop.Material=EERBlockMaterial::Stone;Backdrop.VisualOnly=true;L.FixedPieces.Add(Backdrop);
     if(!R.ExteriorTrees.IsEmpty())for(int32 I=0;I<64;++I)
     {
         auto* Mesh=R.ExteriorTrees[I%R.ExteriorTrees.Num()].Get();if(!Mesh)return false;
@@ -610,7 +615,7 @@ bool BuildVillage(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERPr
     }
     if(R.SkyDomeMesh)
     {
-        FERLayoutFixedPiece Sky;Sky.Mesh=R.SkyDomeMesh;Sky.VisualOnly=true;Sky.Material=EERBlockMaterial::Wood;
+        FERLayoutFixedPiece Sky;Sky.Mesh=R.SkyDomeMesh;Sky.VisualOnly=true;Sky.Material=EERBlockMaterial::Stone;
         Sky.Transform=FTransform(FQuat::Identity,FVector::ZeroVector,FVector(200000,200000,200000)/100);L.FixedPieces.Add(Sky);
     }
     ApplyVillageTerrain(L);

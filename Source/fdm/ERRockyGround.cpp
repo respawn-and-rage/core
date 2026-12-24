@@ -73,15 +73,21 @@ bool ERProcedural::BuildRocky(const FERProceduralConfig& C,const FERBlockRoomCon
     // and a composition retry (another C.Seed) changes only the details.
     const int32 LandformSeed=Recipe->SizingTeamSize>0 ? Recipe->CompositionSeed:C.Seed;
     const uint32 RidgeVariant=HashCombineFast(uint32(LandformSeed),0x79d94b13u)%3u;
-    const uint32 Landform=HashCombine(uint32(LandformSeed),0x1527a0dfu)%7u;
-    const bool OffsetHills=Radius>=3750. && Landform==3;
-    const bool TerracedBasin=Radius>=3750. && Landform==4;
-    const bool DiagonalRidge=Radius>=3750. && !Mirror && Landform==2;
-    const bool CentralMassif=Radius>=3750. && Landform==5;
-    const bool BrokenPlateaus=Radius>=3750. && Landform==1;
+    // A compact arena keeps the landforms that reach their full height within it:
+    // the high saddle, the plateaus, the offset hills and the massif.
+    constexpr double RoomyRadius=3500.;
+    const bool CompactGround=Radius<4000.;
+    constexpr uint32 CompactLandforms[]={0,1,3,5};
+    const uint32 Landform=CompactGround ? CompactLandforms[PlanChoice(LandformSeed,4,0x524f434bu)]:
+        HashCombine(uint32(LandformSeed),0x1527a0dfu)%7u;
+    const bool OffsetHills=Radius>=RoomyRadius && Landform==3;
+    const bool TerracedBasin=Radius>=RoomyRadius && Landform==4;
+    const bool DiagonalRidge=Radius>=RoomyRadius && !Mirror && Landform==2;
+    const bool CentralMassif=Radius>=RoomyRadius && Landform==5;
+    const bool BrokenPlateaus=Radius>=RoomyRadius && Landform==1;
     const bool SeparateLandform=OffsetHills || TerracedBasin || DiagonalRidge || CentralMassif || BrokenPlateaus;
-    const bool HasGully=Radius>=3750. && !SeparateLandform && RidgeVariant!=1;
-    const bool HighSaddle=Radius>=3750. && !SeparateLandform && !HasGully;
+    const bool HasGully=!CompactGround && !SeparateLandform && RidgeVariant!=1;
+    const bool HighSaddle=Radius>=RoomyRadius && !SeparateLandform && !HasGully;
     const double SummitSide=Switchback>0 ? 1.:-1.;
     const FVector2D Summit=DiagonalRidge ? FVector2D(SummitSide*1150.,-790.):
         CentralMassif ? FVector2D(SummitSide*480.,-850.):
@@ -651,7 +657,7 @@ bool ERProcedural::BuildRocky(const FERProceduralConfig& C,const FERBlockRoomCon
             break;
         }
     }
-    if(!CentreBlocked && Radius>=3750.)return false;
+    if(!CentreBlocked && Radius>=RoomyRadius)return false;
 
     const FVector2D InnerCover=SummitShelf+FVector2D(-SummitSide*360.,-115.);
     AddBed(InnerCover+FVector2D(-90.,-65.),InnerCover+FVector2D(100.,84.),85,175,41);

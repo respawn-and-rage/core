@@ -129,11 +129,20 @@ static bool BuildLevel(const FERProceduralConfig& C, const FERBlockRoomConfig& B
         }
     Out=MoveTemp(L); return true;
 }
+int32 ERProcedural::PlanSeed(const FERProceduralConfig& C)
+{
+    return C.TemplateAsset && C.TemplateAsset->SizingTeamSize>0 ? C.TemplateAsset->CompositionSeed:C.Seed;
+}
 bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoomConfig& B,FERProceduralLayout& Out,const FERCellSettings& Cells)
 {
-    if(C.TemplateAsset && IsUrbanDistrict(C.TemplateAsset->Archetype)) return BuildUrbanDistrict(C,Out,Cells);
-    if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Twbb) return BuildTwbb(C,Out,Cells);
-    if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Wall) return BuildWall(C,Out,Cells);
+    const EERMapArchetype Type=C.TemplateAsset ? C.TemplateAsset->Archetype:EERMapArchetype::LegacyAssembly;
+    if(IsUrbanDistrict(Type) || Type==EERMapArchetype::Twbb || Type==EERMapArchetype::Wall)
+    {
+        const bool Built=Type==EERMapArchetype::Twbb ? BuildTwbb(C,Out,Cells):
+            Type==EERMapArchetype::Wall ? BuildWall(C,Out,Cells):BuildUrbanDistrict(C,Out,Cells);
+        if(Built && PlanChoice(PlanSeed(C),2,0x53494445u))SwapLayoutSides(Out);
+        return Built;
+    }
     if(C.TemplateAsset && C.TemplateAsset->Symmetry==EERTemplateSymmetry::Mirror &&
        C.TemplateAsset->Archetype!=EERMapArchetype::LegacyAssembly && C.TemplateAsset->Archetype!=EERMapArchetype::Rocky && C.TemplateAsset->Archetype!=EERMapArchetype::Ruins &&
        (C.TemplateAsset->Archetype!=EERMapArchetype::CentralBuilding || !C.TemplateAsset->CentralBuilding.CircularTerrain))
@@ -154,7 +163,12 @@ bool ERProcedural::BuildGeometry(const FERProceduralConfig& C,const FERBlockRoom
         Out=MoveTemp(Next);return true;
     }
     if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Ruins) return BuildRuins(C,Out,Cells);
-    if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::UrbanTown) return BuildUrbanTown(C,B,Out,Cells);
+    if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::UrbanTown)
+    {
+        if(!BuildUrbanTown(C,B,Out,Cells))return false;
+        if(!C.TemplateAsset->ReflectionBuild && PlanChoice(PlanSeed(C),2,0x53494445u))SwapLayoutSides(Out);
+        return true;
+    }
     if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Rocky) return BuildRocky(C,B,Out,Cells);
     if(C.TemplateAsset && C.TemplateAsset->Archetype==EERMapArchetype::Village)
     {
@@ -536,6 +550,22 @@ void ERProcedural::AddPieceCells(int32 Id, EERBlockMaterial Material, const FBox
     Board(3,FBox(FVector(B.Max.X-W,B.Min.Y,B.Min.Z),FVector(B.Max.X,B.Max.Y,B.Max.Z-W)),0,bBottom);
     Board(4,FBox(FVector(B.Min.X,B.Min.Y,B.Max.Z-W),B.Max),2,false);
 }
+FERCellPanelDesc& ERProcedural::AddSolidPanel(int32 Id, EERBlockMaterial Material, const FTransform& Frame, FVector Size, const FERCellSettings& Cells, TArray<FERCellPanelDesc>& Out)
+{
+    FTransform Box(Frame.GetRotation(),Frame.GetLocation());
+    if(Size.Y>Size.X)
+    {
+        Box=FTransform(FRotator(0,90,0))*Box;
+        Swap(Size.X,Size.Y);
+    }
+    auto& P=Out.AddDefaulted_GetRef();
+    P.Id=Id*8;P.Material=Material;P.Size=Size;
+    P.Transform=FTransform(Box.GetRotation(),Box.TransformPosition(-Size*.5));
+    P.Cell=FVector(FERCellWorld::FitCell(Size.X,Cells.CellSize),FERCellWorld::FitCell(Size.Y,Cells.CellSize),
+                   FERCellWorld::FitCell(Size.Z,Cells.CellSize));
+    P.bVerticalFractureEdges=Size.Z<Size.Y*.5;
+    return P;
+}
 AERProceduralMap::AERProceduralMap()
 {
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Water(
@@ -629,6 +659,7 @@ bool AERProceduralMap::GenerateLogicalWorld()
             EROutdoorBackdrop::IsNight(LayoutConfig.OutdoorLighting.SkyChoice), NextLamps, NextLightZones);
     if(LayoutConfig.TemplateAsset && LayoutConfig.TemplateAsset->Archetype==EERMapArchetype::UrbanTown)
         BuildTownConstruction(Next,CellSettings.CellSize);
+    ERProcedural::ReleaseMasonry(Next, CellSettings);
     if (Next.RockyCoverOnly) ERProcedural::BuildRockDamagePanels(Next, CellSettings.CellSize);
     FERCellWorld::ConfigureFracture(Next.Panels, CellSettings);
     if (!BuildCellWorld(Next.Panels)) return false;

@@ -6,8 +6,8 @@
 `DA_Town` / `L_Town` is an original urban layout inspired by the supplied Chinatown
 overhead reference. The open-air ring bends around angled facades, recesses and
 projecting closed lots. Compact layouts have one broad, stepped building mass per
-half, with paired closed service buildings that split the corner courts into
-staggered lanes. Larger layouts add more parcels. A bent covered passage joins the wings,
+half. Paired closed service buildings divide the corner courts: staggered either way
+or joined in one long block with a lane on each side. Larger layouts add more parcels. A bent covered passage joins the wings,
 with outdoor courts in their recesses. Doors sit on different axes and deeper
 wings add a third room, creating successive turns through the complex. Screened
 spawn pockets sit at opposite ends of the ring. Each primary bank reserves two dogleg exits around
@@ -18,7 +18,7 @@ At every team size from 1v1 to 16v16, each aligned seed pair contains one Chinat
 a roofed central arcade, through-shops and paired open markets with staggered counters.
 Inferno has open mid, residential through-rooms and a bent outdoor lane through a masonry
 arch. The courtyard wall cuts the sightline between the lane mouths. Markets and bent
-lanes can sit on either side of the through-shops. Geometry and area
+lanes can take any lot of the middle row, and larger towns often open a second one elsewhere. Geometry and area
 retries keep the family of the match seed. Both layouts retain the two base exits and
 the Town net playable-area budget. In 3v3 the inner spawn exit turns 2.2 m before the
 front screen so an equipped player can approach head-on from the nearest slot. The
@@ -44,11 +44,13 @@ Metal window frames and glazed panels mark the upper facades; metal awnings mark
 the ground-floor portals. The ground is flat asphalt. In daylight, ceiling fixtures are restricted to indoor rooms. Outdoor lighting is available at night.
 
 Closed central wings, projecting perimeter lots and triangular corner recesses are
-excluded from the intact floor plan. Destruction can breach closed lots. Their clipped polygon/rectangle union is excluded from the measured ground area; sizing
+excluded from the intact floor plan. Destruction can breach closed lots, but not the concrete
+perimeter wall and its diagonal corners. Their clipped polygon/rectangle union is excluded from the measured ground area; sizing
 fits the net playable footprint, rather than the outer rectangle. The plan exporter
 shows these exclusions in black.
 
-The seed varies bounds, parcel widths, setbacks, courtyard cuts, wing orientation,
+The seed mirrors the plan left to right and varies bounds, lot count, row depth, the positions
+of closed lots and street recesses, parcel widths, setbacks, courtyard cuts, wing orientation,
 masonry and storeys; the area budget adds
 blocks and screens for larger teams. Every sampled building and route has a half-turn
 mate. The optional mirror mode uses the shared fold. Team sizing changes dimensions

@@ -72,6 +72,21 @@ bool RamelleHalfTurn(const FERProceduralLayout& L)
             !Opposite(A.Transform.GetRotation().GetAxisZ()).Equals(B.Transform.GetRotation().GetAxisZ(),.001) ||
             A.Roof!=B.Roof || A.VisualOnly!=B.VisualOnly || (!A.VisualOnly && A.Material!=B.Material)) return false;
     }
+    // Bridges, balconies and timber roofs are damage cells rather than fixed pieces.
+    // A hollow crate emits several boards, so mates are not always consecutive.
+    if (L.GroundPanelStart<=0 || L.GroundPanelStart%2!=0) return false;
+    for (int32 I=0; I<L.GroundPanelStart; ++I)
+    {
+        const auto& A=L.Panels[I];
+        const FVector Expected=Opposite(A.Transform.TransformPosition(A.Size*.5));
+        bool Paired=false;
+        for (int32 J=0; J<L.GroundPanelStart && !Paired; ++J)
+        {
+            const auto& B=L.Panels[J];
+            Paired=Expected.Equals(B.Transform.TransformPosition(B.Size*.5),.01) && A.Size.Equals(B.Size,.01) && A.Material==B.Material;
+        }
+        if (!Paired) return false;
+    }
     for (int32 I=0; I<L.GroundLadderStart; I+=2)
     {
         const auto& A=L.Ladders[I];
@@ -1377,10 +1392,11 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                     for (const auto& Top:Tops)
                     {
                         const FVector P=Top.Frame.GetLocation();
-                        TestTrue(TEXT("belfries occupy diagonally opposite corners"),P.X*P.Y>0 && FMath::Abs(P.X)>L.ArenaSize.X*.5-500);
+                        const double Hand=L.FeatureNames.Contains(TEXT("SidesSwapped")) ? -1.:1.;
+                        TestTrue(TEXT("belfries occupy diagonally opposite corners"),Hand*P.X*P.Y>0 && FMath::Abs(P.X)>L.ArenaSize.X*.5-500);
                         for (int32 Level=0; Level<4; ++Level)
                         {
-                            const FVector Foot=Top.Frame.TransformPosition({0,Level%2==0 ? 290. : 0.,(Level-3)*320.});
+                            const FVector Foot=Top.Frame.TransformPosition({0,Level%2==0 ? Hand*290. : 0.,(Level-3)*320.});
                             TestTrue(TEXT("each alternating hatch has a ladder"),L.Ladders.ContainsByPredicate([&](const auto& Entry)
                                 {return Entry.Frame.GetLocation().Equals(Foot,.01) && Entry.DeckHeight==320;}));
                             const FVector Landing=Foot+Top.Frame.TransformVector({-100,0,420});
@@ -1413,7 +1429,7 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                             East|=A.X>0;
                             High|=A.Z>=740;
                         }
-                        Cross|=A.X<0 && B.X>0;
+                        Cross|=A.X*B.X<0;
                     }
                     TestTrue(TEXT("both banks, cross street and high roofs have continuous walks"),West && East && High && Cross);
                     if(Id==TEXT("City"))
@@ -1599,21 +1615,30 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                     World->LineTraceTestByChannel({0,-190,400},{0,190,400},ECC_Pawn,Q));
                 const double Outer=L.ArenaSize.X*.5;
                 const double HalfLength=L.ArenaSize.Y*.5;
+                // The base stands on its starts, and the crest route follows the divider.
+                const double Hand=L.FeatureNames.Contains(TEXT("SidesSwapped")) ? -1.:1.;
+                double BaseX=0;
+                for(const auto& Start:L.AlphaSpawns)BaseX+=Start.GetLocation().X/L.AlphaSpawns.Num();
+                const auto* Crest=L.RooftopRoutes.FindByPredicate([](const auto& Path){return Path[0].Z>800;});
+                if(!TestNotNull(TEXT("the divider has a crest route"),Crest))return false;
+                const auto DividerY=[&](double X){return X*(*Crest)[0].X>0 ? (*Crest)[0].Y:Crest->Last().Y;};
+                const double Step=FMath::Abs((*Crest)[0].Y);
                 for(double Side:{-1.,1.})
                 {
+                    const double Connector=Side*(Hand*700-BaseX);
                     const double Rear=Side*(HalfLength-5);
                     const double Court=Side*600;
-                    const double WingX=-Side*(Outer-170);
+                    const double WingX=-Hand*Side*(Outer-170);
                     for(double XSide:{-1.,1.})
                         TestTrue(TEXT("both flank corridors have a solid footing in this court"),
                             World->LineTraceTestByChannel({XSide*(Outer-500),Court,110},
                                 {XSide*(Outer-100),Court,110},ECC_Pawn,Q));
                     TestTrue(TEXT("tower connector meets the raised flank at the rear perimeter"),
-                        World->LineTraceSingleByChannel(Hit,{Side*700,Rear,515},{Side*700,Rear,400},ECC_Pawn,Q) &&
+                        World->LineTraceSingleByChannel(Hit,{Connector,Rear,515},{Connector,Rear,400},ECC_Pawn,Q) &&
                         FMath::IsNearlyEqual(Hit.ImpactPoint.Z,420.,1.));
                     TestFalse(TEXT("tower connector has an open edge facing the court"),
-                        World->LineTraceTestByChannel({Side*700,Rear-Side*100,480},
-                            {Side*700,Rear-Side*360,480},ECC_Pawn,Q));
+                        World->LineTraceTestByChannel({Connector,Rear-Side*100,480},
+                            {Connector,Rear-Side*360,480},ECC_Pawn,Q));
                     TestTrue(TEXT("covered wing reaches nearly to the opposite wall"),
                         World->LineTraceSingleByChannel(Hit,{WingX,Rear,395},{WingX,Rear,280},ECC_Pawn,Q) &&
                         FMath::IsNearlyEqual(Hit.ImpactPoint.Z,300.,1.));
@@ -1630,15 +1655,15 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                     for(ECollisionChannel Channel:{ECC_Visibility,ECC_GameTraceChannel1})
                     {
                         TestFalse(TEXT("slit passes sight and projectiles at ground eye height"), World->LineTraceTestByChannel(
-                            {X,-200,172},{X,200,172},Channel,Q));
+                            {X,DividerY(X)-200,172},{X,DividerY(X)+200,172},Channel,Q));
                         TestTrue(TEXT("the stone below the slit stays closed"), World->LineTraceTestByChannel(
-                            {X,-200,100},{X,200,100},Channel,Q));
+                            {X,DividerY(X)-200,100},{X,DividerY(X)+200,100},Channel,Q));
                     }
                 }
                 for(double Side:{-1.,1.})
                 {
                     const double Front=Side*(HalfLength-400);
-                    const FVector Eye(0,Front+Side*65,932);
+                    const FVector Eye(-Side*BaseX,Front+Side*65,932);
                     const FVector Stance(Eye.X,Eye.Y,855);
                     TestFalse(TEXT("the tower viewpoint fits a standing player"),
                         World->OverlapBlockingTestByChannel(Stance,FQuat::Identity,ECC_Pawn,Capsule,Q));
@@ -1648,8 +1673,8 @@ bool FERMapSizingPhysicsTest::RunTest(const FString&)
                     for(ECollisionChannel Channel:{ECC_Visibility,ECC_GameTraceChannel1})
                     {
                         TestTrue(TEXT("low parapet still provides cover at floor level"),
-                            World->LineTraceTestByChannel({0,Front+Side*75,810},{0,Front-Side*75,810},Channel,Q));
-                        for(double Depth:{HalfLength-1080,280.})
+                            World->LineTraceTestByChannel({Eye.X,Front+Side*75,810},{Eye.X,Front-Side*75,810},Channel,Q));
+                        for(double Depth:{HalfLength-1080,Step+280.})
                             for(double Across:{-.28,0.,.28})
                             {
                                 const FVector Target(Across*Outer,Side*Depth,165);

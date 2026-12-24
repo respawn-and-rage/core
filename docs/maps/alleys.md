@@ -27,8 +27,11 @@ two-level overlap in the local reference. Long, Short and the tunnel have
 separate traversal paths including their actual thresholds. The route graph
 uses the vestibule and market entrances on opposite sides of each base,
 and registers the flights once as stairs. Larger profiles
-add market links, outer courts and stairs. The seed varies junctions,
-approaches, setbacks and street widths while retaining these landmarks.
+add market links, outer courts and stairs. The seed chooses one of four street networks
+while retaining these landmarks: direct streets, a lane behind the houses, a second upper
+gallery or a square beside Mid. It also trades length for width, moves the halls, market and
+covered bend, and can mirror the district left to right. Late attempts of a seed that finds
+no valid plan use the direct network with compact dimensions.
 
 Galleries builds a labelled room graph before painting either floor. The seed
 moves the halls and junctions, swaps the upper covered branch with the lower
@@ -49,12 +52,13 @@ The offline travel option is `?AlleysGalleries=1`. Hosted games retain Classic.
 Offline, listen and dedicated matches use BuildDistricts for both scoring modes.
 The authority supplies the match seed and expected team size through the existing
 layout descriptor. Lobby size takes precedence over Map.ExpectedTeamSize. Geometry
-uses the nearest profile from 2 through 8 without changing player limits.
+uses the nearest profile from 2 through 8 without changing player limits, and
+`TargetAreaM2` gives other sizes the budget of that profile.
 Map.FixedSeed controls replay. Explicit standalone development URLs still select
 their respective studies. Unsized editor recipes retain the original builder.
 
 The native generator needs no external source files at runtime. It targets
-1,300 m² per team-size unit. The 3v3 bases have a longitudinal separation of 76 m. Main streets get an extra 105 cm per side
+1,300 m² per team-size unit. Main streets get an extra 105 cm per side
 before area fitting and snapping to the one-metre grid. Each 8 × 10 m stair hall
 contains two opposing flights of 16 steps with a shared landing. One-metre brick
 guards line the three exposed edges of the turn and the upper opening, including
@@ -70,8 +74,8 @@ playable boundary above the highest court. Windows, sills and cornices
 follow street edges. Galleries uses lower lots with a setback perimeter wall.
 Short repeated offsets have solid diagonal infill. Parapets follow the grade.
 Thin elevated slabs, interior screens and parapets above playable streets
-use destructible brick. Stair flights and their turning landings use fixed
-brick. Foundations, solid lots and tunnel ribs remain fixed.
+use destructible brick, as do the stair flights with their turning landings: each
+hall staircase breaks as one panel. The timber court gates break too. Foundations, solid lots and tunnel ribs remain fixed.
 
 Additional mirrored timber crates provide standing cover in courts and climbing
 footholds beside low upper walls. Placement reserves spawn, stair, ramp and patrol
@@ -216,6 +220,10 @@ Run `EclipseRecoil.Maps.AlleyGalleries` for the size sweep. For a physical
 generation check use `EclipseRecoil.Maps.TeamSizingPhysics` with
 `-ERMapPlanTemplates=MiddleEasternAlleys -ERMapPlanTeamSize=3 -ERAlleyGalleries`.
 
+Run `python3 scripts/test-dust-template.py` for a real pawn on Long, Short, the tunnel, the
+stairs and the ramps, then a weapon hit, a broken stair flight and regeneration. Add `--network`
+for initial and late local clients or `--render` for captures in Metal.
+
 ### Legacy studies
 
 The following checks require the respective legacy builder.
@@ -233,4 +241,4 @@ to the cloister crossing, checks overhead cover up to each fork and tests
 the covered approaches and all starts from positions across both roofs.
 The preview shows the ground-level choices and the roof routes at the same scale.
 
-`test-dust-template.py` (`--architecture`, `--render`, `--network`, `--plans`, `--passage`, `--modules`). Native: `EclipseRecoil.Destruction.MiddleEastern*`. The architecture test settles a character on the intact roof, opens the slab and checks that the character falls and lands inside. The brick tower test selects the unsized town recipe and compares both support evaluators on the intact district, then cuts the tower walls and checks that the deck collapses.
+`test-dust-template.py` with `--town`, `--architecture`, `--plans`, `--tower`, `--passage` or `--modules` opens the unsized town study through the development option `?AlleysTown=1`. Native: `EclipseRecoil.Destruction.MiddleEastern*`. The architecture test settles a character on the intact roof, opens the slab and checks that the character falls and lands inside. The brick tower test selects the unsized town recipe and compares both support evaluators on the intact district, then cuts the tower walls and checks that the deck collapses.

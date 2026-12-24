@@ -36,7 +36,7 @@ bool FERCellSupport::Build(const FERCellWorld& World, bool GroundAnchors, float 
     if (Panels.IsEmpty() || !FMath::IsFinite(GroundZ)) return false;
     GroundPanel.Init(0, Panels.Num());
     for (int32 P = 0; P < Panels.Num(); ++P)
-        GroundPanel[P] = GroundAnchors && Panels[P].Transform.GetRotation().GetAxisZ().Z > .99 && Panels[P].Bounds.Min.Z <= GroundZ + .01;
+        GroundPanel[P] = GroundAnchors && !Panels[P].bSpan && Panels[P].Transform.GetRotation().GetAxisZ().Z > .99 && Panels[P].Bounds.Min.Z <= GroundZ + .01;
     // Face contacts: sample just outside each boundary cell of A where another
     // panel's box overlaps that face; both directions, so thin cells are covered.
     TMap<FIntPoint, int32> ContactPair;
@@ -116,7 +116,7 @@ void FERCellSupport::Relabel(const FERCellWorld& World, int32 Index)
     // Contacts still check the alive bits before using this common label.
     if(L.Uniform)
     {
-        L.Count=1;L.Anchored.Add(P.bAnchored || P.bIndestructible || ((P.bAnchorBottom || GroundPanel[C.Panel]) && C.Z0==0) || (P.bAnchorBottom && C.Z0*P.Cell.Z<P.AnchorHeight));++LastRelabelled;return;
+        L.Count=1;L.Anchored.Add(P.bAnchored || P.bIndestructible || ((P.bAnchorBottom || GroundPanel[C.Panel]) && C.Z0==0) || (P.bAnchorBottom && C.Z0*P.Cell.Z<P.AnchorHeight) || P.BearsOnEnd(C.X0,C.X0+C.SX-1));++LastRelabelled;return;
     }
     if(!C.AliveCount){L.Label.Empty();L.Sparse.Empty();++LastRelabelled;return;}
     L.Label.Init(INDEX_NONE,Bits);
@@ -284,7 +284,7 @@ bool FERCellSupport::StepEvaluation(TArray<TArray<FERCellId>>& Unsupported,int32
                 L.Revision=MAX_uint32;L.Count=0;L.Uniform=C.AliveCount>0 && (C.AliveCount==Bits || P.bAnchored || P.bIndestructible);L.Label.Reset();L.Sparse.Reset();L.Anchored.Reset();++LastRelabelled;
                 if(L.Uniform)
                 {
-                    L.Count=1;L.Anchored.Add(P.bAnchored || P.bIndestructible || ((P.bAnchorBottom || GroundPanel[C.Panel]) && C.Z0==0) || (P.bAnchorBottom && C.Z0*P.Cell.Z<P.AnchorHeight));
+                    L.Count=1;L.Anchored.Add(P.bAnchored || P.bIndestructible || ((P.bAnchorBottom || GroundPanel[C.Panel]) && C.Z0==0) || (P.bAnchorBottom && C.Z0*P.Cell.Z<P.AnchorHeight) || P.BearsOnEnd(C.X0,C.X0+C.SX-1));
                     L.Revision=C.Revision;++W.Chunk;break;
                 }
                 if(!C.AliveCount){L.Label.Empty();L.Sparse.Empty();L.Revision=C.Revision;++W.Chunk;break;}

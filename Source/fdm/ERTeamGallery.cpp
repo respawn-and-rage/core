@@ -1,4 +1,6 @@
 #include "ERTeamGallery.h"
+#include "Animation/AnimSequence.h"
+#include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ERCharacter.h"
 #include "ERWounds.h"

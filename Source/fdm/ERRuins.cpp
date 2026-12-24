@@ -160,13 +160,18 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
     constexpr double Top=60,Thickness=20;
     const double Approach=Span*.5+480;
     const double WetHalf=Span*.5-50,DeckEnd=WetHalf+ShoreRun;
+    int32 PanelId=0;
     for(int32 Bridge=0;Bridge<(Twin ? 2:1);++Bridge)
     {
         const double BX=SingleBank ? WetSide*Offset:(Bridge ? -Offset:Offset);
-        Block({BX,0,Top-Thickness*.5},{Width,2*DeckEnd,Thickness},EERBlockMaterial::Wood);
+        // The planks rest on the shore piers. Cut free of both, the span falls into the canal.
+        auto& Deck=AddSolidPanel(PanelId++,EERBlockMaterial::Wood,FTransform(FVector(BX,0,Top-Thickness*.5)),
+            {Width,2*DeckEnd,Thickness},Cells,L.Panels);
+        Deck.bSpan=true;Deck.EndBearing=FVector2D(ShoreRun);
         for(double Side:{-1.,1.})
         {
-            Block({BX+Side*(Width*.5-12),0,Top+50},{24,2*DeckEnd,100},EERBlockMaterial::Stone);
+            AddSolidPanel(PanelId++,EERBlockMaterial::Brick,FTransform(FVector(BX+Side*(Width*.5-12),0,Top+50)),
+                {24,2*DeckEnd,100},Cells,L.Panels);
             const double Soffit=Top-Thickness;
             Block({BX,Side*(WetHalf+ShoreRun*.5),(Soffit+CanalBedZ)*.5},{Width,ShoreRun,Soffit-CanalBedZ},EERBlockMaterial::Stone);
             // Align the top face, including its collision, with both thresholds.
@@ -376,6 +381,7 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
         Transform.SetRotation(R*Transform.GetRotation());
     };
     for(auto& Piece:L.FixedPieces)TurnPiece(Piece.Transform);
+    for(auto& Panel:L.Panels)TurnPiece(Panel.Transform);
     for(auto& Boulder:L.Boulders){Boulder.Center=Place(Boulder.Center);Boulder.Yaw+=Yaw;}
     auto Wall=[&](FVector A,FVector B,double Height,double Base=0.,double Thickness=55.,double Overlap=28.)
     {
@@ -417,7 +423,6 @@ bool ERProcedural::BuildRuins(const FERProceduralConfig& Config,FERProceduralLay
     constexpr double Apron=ShoreRun+32;
     const double WetWallStartY=-(SingleBank ? FMath::Max(WetHalf,FMath::Abs(OutletShift)+OutletHalf):FMath::Abs(CanalShift)+WetHalf)-Apron;
     TArray<int32> PerimeterPolygons;
-    int32 PanelId=0;
     for(double Side:{-1.,1.})
     {
         const double WallStartY=SingleBank && Side!=WetSide ? -WetHalf-Apron:WetWallStartY;

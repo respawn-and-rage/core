@@ -84,15 +84,19 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     };
     // The envelope contains closed urban fabric. Its playable outline has
     // diagonal corners, projecting lots and paired deep perimeter recesses.
-    Fixed({-HX-20,0,700},{40,Arena.Y+80,1400},EERBlockMaterial::Brick,true);
+    Fixed({-HX-20,0,700},{40,Arena.Y+80,1400},EERBlockMaterial::Concrete,true);
     Fixed({0,-HY-20,700},{Arena.X,40,1400},EERBlockMaterial::Concrete,true);
     const float CutX=FMath::Min(HX*.62f,1400.f),CutY=FMath::Min(HY*.4f,1600.f);
     Polygon({{HX-CutX,-HY,0},{HX,-HY,0},{HX,-HY+CutY,0}},L.InaccessibleGroundPolygons);
     const FVector DiagonalA(HX-CutX,-HY,700),DiagonalB(HX,-HY+CutY,700);
-    FERLayoutFixedPiece Diagonal;Diagonal.Material=EERBlockMaterial::Brick;
+    FERLayoutFixedPiece Diagonal;Diagonal.Material=EERBlockMaterial::Concrete;
     Diagonal.Transform=FTransform((DiagonalB-DiagonalA).Rotation(),(DiagonalA+DiagonalB)*.5,FVector((DiagonalB-DiagonalA).Size(),40,1400)/100);
     L.FixedPieces.Add(Diagonal);Diagonal.Transform=Diagonal.Transform*Turn;L.FixedPieces.Add(Diagonal);
-    const float IndentMin=-HY*.56f,IndentMax=-HY*.18f,Indent=Street*.55f;
+    // The plan stream decides the arrangement, so a rejected draw also moves the lots.
+    FRandomStream Plan(int32(HashCombineFast(uint32(C.Seed),0x504c414eu)));
+    const float IndentLength=HY*Plan.FRandRange(.24f,.46f);
+    const float IndentMin=FMath::Max(-HY+1060.f,HY*Plan.FRandRange(-.62f,-.34f)),IndentMax=FMath::Min(IndentMin+IndentLength,-260.f);
+    const float Indent=Street*Plan.FRandRange(.3f,.55f);
     const float Shoulder=FMath::Min(340.f,(IndentMax-IndentMin)*.25f);
     const TArray<FVector> StreetShoulder{{-HX,IndentMin,0},{-HX+Indent,IndentMin+Shoulder,0},
         {-HX+Indent,IndentMax-Shoulder,0},{-HX,IndentMax,0}};
@@ -108,8 +112,8 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
         FacadePiece.Transform=FacadePiece.Transform*Turn;
         L.FixedPieces.Add(FacadePiece);
     }
-    const float ProjectionX=Random.FRandRange(-.12f,.08f)*Arena.X;
-    const float ProjectionWidth=FMath::Min(Arena.X*.28f,1600.f),ProjectionDepth=Random.RandRange(400,580);
+    const float ProjectionX=Random.FRandRange(-.12f,.12f)*Arena.X;
+    const float ProjectionWidth=FMath::Min(Arena.X*Plan.FRandRange(.17f,.28f),1600.f),ProjectionDepth=Random.RandRange(260,580);
     ClosedBox({ProjectionX,-HY+ProjectionDepth*.5,700},{ProjectionWidth,ProjectionDepth,1400},EERBlockMaterial::Brick);
     const bool Compact=T->SizingTeamSize<=3;
     const float LeftMargin=Compact ? 200.f:0.f,RightMargin=Compact ? 850.f:0.f;
@@ -120,16 +124,29 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     const bool Chinatown=((Match^HashCombine(Match/2u,0x544f574eu))&1u)==0;
     const bool Inferno=!Chinatown;
     L.FeatureNames.Add(Chinatown ? TEXT("Chinatown"):TEXT("Inferno"));
-    const int32 Columns=Compact ? 2:FMath::Max(2,2*FMath::FloorToInt32((CoreWidth+Gap)/3200));
+    // Large arenas take wider lots and fewer upper windows to stay within the panel budget.
+    const int32 Columns=Compact ? 2:FMath::Max(2,FMath::FloorToInt32((CoreWidth+Gap)/((T->SizingTeamSize>8 ? 1700.f:1500.f)+200.f*Plan.RandRange(0,2))));
     // Place the public lane or market on either side of the through-shops.
-    const int32 PublicColumn=(Variant>>8)%2u==0 ? 1:0;
+    const int32 PublicColumn=int32((Variant>>8)%uint32(Columns));
     const int32 Rows=FMath::Max(1,FMath::FloorToInt32((CoreHalfDepth+Gap*.5)/2400));
     const float BandDepth=(CoreHalfDepth-(Rows-.5f)*Gap)/Rows;
     if(BandDepth<650 || CoreWidth-(Columns-1)*Gap<Columns*700)return false;
+    // Rows differ in depth, closed lots drift from row to row, and a larger town
+    // opens a second market or lane away from the middle.
+    TArray<float> RowDepth;for(int32 Row=0;Row<Rows;++Row)RowDepth.Add(BandDepth);
+    for(int32 Row=0;Row+1<Rows;++Row)
+    {
+        const float Shift=FMath::Min(BandDepth*.18f,BandDepth-700.f)*Plan.FRandRange(-1.f,1.f);
+        RowDepth[Row]+=Shift*.5f;RowDepth[Row+1]-=Shift*.5f;
+    }
+    const int32 ClosedColumn=Plan.RandRange(0,2),ClosedDrift=Plan.RandRange(0,2);
+    const int32 OpenRow=Rows>1 && Plan.RandRange(0,2)>0 ? Plan.RandRange(0,Rows-2):INDEX_NONE,OpenColumn=Plan.RandRange(0,Columns-1);
+    const int32 Service=Compact ? Plan.RandRange(0,2):0;
+    float RowY=-CoreHalfDepth;
     // Upper windows sit on the wall they belong to: the front steps back past the shoulder.
     auto Facade=[&](float Width,float Depth,int32 Storeys,float NotchX,float ShoulderX,float ShoulderY)
     {
-        const int32 Windows=FMath::Max(1,FMath::FloorToInt32(Width/350));
+        const int32 Windows=FMath::Max(1,FMath::FloorToInt32(Width/(T->SizingTeamSize>8 ? 480.f:350.f)));
         for(int32 FloorIndex=1;FloorIndex<Storeys;++FloorIndex)for(int32 W=0;W<Windows;++W)
         {
             const float WX=Width*(W+.5f)/Windows,Z=FloorIndex*R.StoreyHeight+160;
@@ -151,11 +168,11 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
         const float Remainder=CoreWidth-(Columns-1)*Gap-Columns*700;float X=-HX+Street+LeftMargin;
         for(int32 Col=0;Col<Columns;++Col)
         {
-            const float LotWidth=700+Remainder*Weights[Col]/Sum;
+            const float LotWidth=700+Remainder*Weights[Col]/Sum,Band=RowDepth[Row];
             float Front=Random.RandRange(0,3)*50.f,Back=Random.RandRange(0,2)*40.f;
             if(Row==0 && Col==Columns-1 && !Compact)Front=FMath::Max(Front,CutY-500);
-            const float Width=LotWidth-Random.RandRange(0,2)*40.f,Depth=BandDepth-Front-Back;
-            const float Y=-CoreHalfDepth+Row*(BandDepth+Gap)+Front;
+            const float Width=LotWidth-Random.RandRange(0,2)*40.f,Depth=Band-Front-Back;
+            const float Y=RowY+Front;
             if(Width<650 || Depth<550)return false;
             const bool Reverse=Random.RandRange(0,1)!=0;
             Placement=FTransform(FRotator(0,Reverse ? 180:0,0),Reverse ? FVector(X+Width,Y+Depth,0):FVector(X,Y,0));
@@ -167,8 +184,8 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
             const float ShoulderX=Width*.59f,ShoulderY=Depth*.20f;
             const TArray<FVector> Outline{{0,0,0},{ShoulderX,0,0},{ShoulderX,ShoulderY,0},{Width,ShoulderY,0},
                 {Width,Depth,0},{NotchX,Depth,0},{NotchX,NotchY,0},{0,NotchY,0}};
-            const bool Closed=Columns>2 && Col%3==2;
-            const bool PublicLot=Row==Rows-1 && Col==PublicColumn;
+            const bool Closed=Columns>2 && (Col+ClosedColumn+Row*ClosedDrift)%3==2;
+            const bool PublicLot=(Row==Rows-1 && Col==PublicColumn) || (Row==OpenRow && Col==OpenColumn);
             if(Inferno && PublicLot)
             {
                 // A garden wall forces a bend around the courtyard. The two mouths
@@ -277,10 +294,11 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
         }
         if(Row>0)
         {
-            const float Y=-CoreHalfDepth+Row*(BandDepth+Gap)-Gap*.5;
+            const float Y=RowY-Gap*.5f;
             const TArray<FVector> Lane{{LeftX(Y),Y,112},{HX-Street*.5,Y,112}};
             L.CrossingRoutes.Add(Lane);TArray<FVector> Mate;for(const auto& P:Lane)Mate.Add(Turn.TransformPosition(P));L.CrossingRoutes.Add(MoveTemp(Mate));
         }
+        RowY+=RowDepth[Row]+Gap;
     }
     // A shared central gallery joins the nearest room wings into one complex.
     // Its branches follow the actual portals, leaving irregular open courts.
@@ -324,13 +342,33 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
         // lanes. The block footprints and the bypass have the same half-turn mate.
         const float CornerY=-HY+CutY+270;
         const float LaneY=-HY+CutY+800;
-        ClosedBox({HX-1130,CornerY,340},{440,300,680},EERBlockMaterial::Brick);
-        ClosedBox({HX-620,LaneY,340},{480,340,680},EERBlockMaterial::Brick);
         const float InnerTurn=-LaneY-285;
         const float OuterTurn=-CornerY-300;
-        Left.Append({{-HX+Street*.5,InnerTurn,100},{-HX+1100,InnerTurn,100},
-            {-HX+1100,OuterTurn,100},{-HX+650,OuterTurn,100},
-            {-HX+650,HY-CutY-330,100}});
+        if(Service==0)
+        {
+            ClosedBox({HX-1130,CornerY,340},{440,300,680},EERBlockMaterial::Brick);
+            ClosedBox({HX-620,LaneY,340},{480,340,680},EERBlockMaterial::Brick);
+            Left.Append({{-HX+Street*.5,InnerTurn,100},{-HX+1100,InnerTurn,100},
+                {-HX+1100,OuterTurn,100},{-HX+650,OuterTurn,100},
+                {-HX+650,HY-CutY-330,100}});
+            L.FeatureNames.Add(TEXT("Town.StaggeredService"));
+        }
+        else if(Service==1)
+        {
+            // The stagger runs the other way and leaves a straight lane along the outer wall.
+            // Both stand far enough in for the bypass that cuts the closed corner.
+            ClosedBox({HX-700,CornerY+160,340},{440,300,680},EERBlockMaterial::Brick);
+            ClosedBox({HX-1130,LaneY+130,340},{480,340,680},EERBlockMaterial::Brick);
+            Route({{-HX+Street*.5,OuterTurn-100,100},{-HX+1130,OuterTurn-100,100},{-HX+1130,HY-CutY-60,100}});
+            L.FeatureNames.Add(TEXT("Town.OuterService"));
+        }
+        else
+        {
+            // One long service block with a lane on each side.
+            ClosedBox({HX-800,-HY+CutY+650,340},{520,720,680},EERBlockMaterial::Brick);
+            Route({{-HX+Street*.5,InnerTurn,100},{-HX+1200,InnerTurn,100},{-HX+1200,HY-CutY-60,100}});
+            L.FeatureNames.Add(TEXT("Town.LongService"));
+        }
     }
     Left.Add({-HX+Street*.5,HY-CutY-250,100});
     Route(Left);L.GroundRoutes.Add(Left);
@@ -374,6 +412,14 @@ bool ERProcedural::BuildUrbanTown(const FERProceduralConfig& C,const FERBlockRoo
     Interior({-HX+4,-HY+900},{-HX+Street*.5f,IndentMin-200},EERInteriorKind::Street,8,400);
     Interior({-HX+4,IndentMax+200},{-HX+Street*.5f,HY-CutY-300},EERInteriorKind::Street,8,400);
     Interior({-HX+900,-HY+4},{HX-CutX-250,-HY+Street*.5f},EERInteriorKind::Street,1,400);
+    // Every built piece becomes one panel, a closed lot five. Leave room for the furniture.
+    int32 PanelCount=L.Panels.Num();
+    for(const auto& Piece:L.FixedPieces)if(Piece.TownConstruction)PanelCount+=Piece.TownClosedShell ? 5:1;
+    if(PanelCount>3500)
+    {
+        UE_LOG(LogTemp,Verbose,TEXT("ER_TOWN_PANEL_REJECT seed=%d panels=%d"),C.Seed,PanelCount);
+        return false;
+    }
     ERLayoutQueries::FLayoutSolids Solids(L);
     auto Clear=[&](const TArray<TArray<FVector>>& Paths)
     {

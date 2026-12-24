@@ -2,6 +2,7 @@
 #include "ERMapTheme.h"
 #include "ERMapCatalog.h"
 #include "ERDestructibleMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "Misc/FileHelper.h"
@@ -278,7 +279,7 @@ bool FERVillagePhysicsTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("two side shacks"),L.TownBuildings.Num(),2);
         TestEqual(TEXT("eight gray cover pockets"),L.CoverSites.Num(),Floors*4);
         int32 Skins=0;
-        for(const auto& P:Map->GetCellWorld().GetPanels())if(!P.Skin.IsEmpty())
+        for(const auto& P:Map->GetCellWorld().GetPanels())if(!P.Skin.IsEmpty() && P.SkinName!=TEXT("ReleasedMembers"))
         {
             ++Skins;TestTrue(TEXT("imported timber retains surfaces and bounded triangles"),P.Surface && P.InteriorSurface && P.Skin.Num()<=30000);
             if(Asset->ThemeLibrary && Asset->ThemeLibrary->SharedSurfaces)

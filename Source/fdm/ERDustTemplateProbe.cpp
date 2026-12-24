@@ -41,10 +41,21 @@ void AERDustTemplateProbe::Publish(int32 Next,AERProceduralMap* Map)
     UE_LOG(LogTemp,Display,TEXT("ER_DUST_STATE phase=%d digest=%u epoch=%u"),Phase,ExpectedDigest,Map->GetMapEpoch());
 }
 // Resolve the market floor or the authored Short A deck as a movement base.
-static FVector DeckStand(const UWorld* World,const FVector& P)
+static bool IsDistrict(const FERProceduralLayout& L)
+{
+    return L.FeatureNames.Contains(TEXT("Alleys.LongAndShort")) && L.DistrictRoutes.Num()==6;
+}
+static FVector DeckStand(const UWorld* World,const FERProceduralLayout& L)
 {
     FCollisionQueryParams Q(SCENE_QUERY_STAT(ERDustDeck),false);FHitResult Hit;
     for(TActorIterator<APawn> Pawn(World);Pawn;++Pawn)Q.AddIgnoredActor(*Pawn);
+    // The bend of Short, on the upper floor. The point is the centre of a standing capsule.
+    if(IsDistrict(L))
+    {
+        const FVector Bend=L.DistrictRoutes[1][3];
+        return World->LineTraceSingleByChannel(Hit,Bend,Bend-FVector(0,0,150),ECC_WorldStatic,Q) ? Hit.ImpactPoint+FVector(0,0,94):Bend;
+    }
+    const FVector P=L.TownCrossing;
     return World->LineTraceSingleByChannel(Hit,P+FVector(0,0,500),P-FVector(0,0,50),ECC_WorldStatic,Q) ? Hit.ImpactPoint+FVector(0,0,94):P+FVector(0,0,414);
 }
 void AERDustTemplateProbe::PlaceRemote(bool Latest,const FVector& P)
@@ -162,9 +173,11 @@ void AERDustTemplateProbe::Tick(float Delta)
             // another pawn currently walking through the tested underpass.
             for(TActorIterator<APawn> Pawn(GetWorld());Pawn;++Pawn)Q.AddIgnoredActor(*Pawn);
             const bool Cells=Map->ValidateCells();
-            const bool Plan=L.TownBuildings.Num()>=12 && (L.SeededDistrict ? L.TownGates.Num()==L.DistrictAccesses*L.DistrictWallCount:L.TownGates.Num()==3);
-            const bool Deck=GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,500),P-FVector(0,0,50),ECC_WorldStatic,Q) && FMath::IsNearlyEqual(Hit.ImpactPoint.Z,L.SeededDistrict ? 0.f:320.f,1.f);
-            const bool Lower=!GetWorld()->SweepSingleByChannel(Hit,L.LowerRoute[0],L.LowerRoute.Last(),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(34,92.5),Q);
+            const bool District=IsDistrict(L);
+            const bool Plan=District ? L.StairRoutes.Num()>=2:L.TownBuildings.Num()>=12 && (L.SeededDistrict ? L.TownGates.Num()==L.DistrictAccesses*L.DistrictWallCount:L.TownGates.Num()==3);
+            const bool Deck=District ? FMath::Abs(DeckStand(GetWorld(),L).Z-L.DistrictRoutes[1][3].Z)<10:GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,500),P-FVector(0,0,50),ECC_WorldStatic,Q) && FMath::IsNearlyEqual(Hit.ImpactPoint.Z,L.SeededDistrict ? 0.f:320.f,1.f);
+            const auto& Under=District ? L.DistrictRoutes[2]:L.LowerRoute;
+            const bool Lower=!GetWorld()->SweepSingleByChannel(Hit,Under[0],District ? Under[1]:Under.Last(),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(34,92.5),Q);
             bool Road=true,Facade=true,Roof=true;
             if(L.UnderpassAxis)
             {
@@ -187,7 +200,7 @@ void AERDustTemplateProbe::Tick(float Delta)
         {
             if(BaseClock<0)BaseClock=Elapsed;
             const auto* Base=Cast<UPrimitiveComponent>(C->GetCharacterMovement()->GetMovementBaseObject());
-            const FVector Target=DeckStand(GetWorld(),L.TownCrossing);
+            const FVector Target=DeckStand(GetWorld(),L);
             const bool On=Base && Base->GetOwner()==Map && C->GetCharacterMovement()->IsMovingOnGround() && FVector::Dist2D(C->GetActorLocation(),Target)<40 && FMath::Abs(C->GetActorLocation().Z-Target.Z)<30;
             if(On || Elapsed-BaseClock>10)
             {
@@ -199,7 +212,12 @@ void AERDustTemplateProbe::Tick(float Delta)
     }
     auto* PC=Cast<AERPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(),0));
     auto* C=PC ? Cast<AERCharacter>(PC->GetPawn()):nullptr;
-    if(!C || !C->Weapon || (!L.SeededDistrict && L.TownGates.Num()<2)){if(Elapsed>50)FPlatformMisc::RequestExitWithStatus(false,1);return;}
+    const bool District=IsDistrict(L);
+    if(!C || !C->Weapon || (!District && !L.SeededDistrict && L.TownGates.Num()<2))
+    {
+        if(Elapsed>50){Check(false,TEXT("probe_supports_this_layout"));FPlatformMisc::RequestExitWithStatus(false,1);}
+        return;
+    }
     auto* Move=C->GetCharacterMovement();
     if(FParse::Param(FCommandLine::Get(),TEXT("ERAlleyArchitecture"))){TickArchitecture(Map,C,PC);return;}
     // Opt-in art gallery: fixed cameras are held across many rendered frames
@@ -329,6 +347,21 @@ void AERDustTemplateProbe::Tick(float Delta)
     }
     auto Place=[&](FVector P,float Yaw){Move->StopMovementImmediately();C->TeleportTo(P,FRotator(0,Yaw,0));PC->SetControlRotation(FRotator(0,Yaw,0));Move->SetMovementMode(MOVE_Walking);};
     auto Capture=[&](const FString& Name){if(FApp::CanEverRender())FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Testing")/Name,true,false);};
+    // Say where the walk stopped and what stands in front of the capsule.
+    auto Stopped=[&](const TArray<FVector>& Path)
+    {
+        const FVector Target=Path[FMath::Min(Waypoint,Path.Num()-1)],Position=C->GetActorLocation();
+        FHitResult Hit;const FCollisionQueryParams Q(SCENE_QUERY_STAT(ERDustStopped),false,C);
+        const bool Blocked=GetWorld()->SweepSingleByChannel(Hit,Position+FVector(0,0,3),FVector(Target.X,Target.Y,Position.Z+3),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(34,92.5),Q);
+        UE_LOG(LogTemp,Display,TEXT("ER_DUST_STOPPED waypoint=%d/%d pos=%s target=%s blocker=%s at=%s normal=%s"),Waypoint,Path.Num(),*Position.ToCompactString(),*Target.ToCompactString(),
+            Blocked ? *GetNameSafe(Hit.GetComponent()):TEXT("none"),*Hit.ImpactPoint.ToCompactString(),*Hit.ImpactNormal.ToCompactString());
+        FERCellId Id;
+        if(Blocked && Map->ResolveCell(Hit,Id))
+        {
+            const auto& Panel=Map->GetCellWorld().GetPanels()[Id.Panel];
+            UE_LOG(LogTemp,Display,TEXT("ER_DUST_BLOCKER panel=%d/%d material=%d skin=%s size=%s origin=%s"),Id.Panel,Map->GetCellWorld().GetPanels().Num(),int32(Panel.Material),*Panel.SkinName.ToString(),*Panel.Size.ToCompactString(),*Panel.Transform.GetLocation().ToCompactString());
+        }
+    };
     auto Follow=[&](const TArray<FVector>& Path,float Reach=38.f)
     {
         if(Waypoint>=Path.Num()){Move->StopMovementImmediately();return true;}
@@ -339,11 +372,68 @@ void AERDustTemplateProbe::Tick(float Delta)
     };
     if(Phase==0 && Elapsed>4)
     {
+        if(District)
+        {
+            Check(Map->ValidateCells() && L.StairRoutes.Num()>=2 && !L.GroundRoutes.IsEmpty(),TEXT("plan_districts_with_stairs_and_ramps"));
+            PC->SetIgnoreLookInput(true);Publish(1,Map);
+            Phase=40;TraversalIndex=0;TraversalStarted=false;
+            return;
+        }
         Check(Map->ValidateCells() && L.TownBuildings.Num()>=12 && (L.SeededDistrict ? L.TownCourts.Num()>=4:L.TownCourts.Num()==6),TEXT("plan_city_parcels_and_courts"));
         PC->SetIgnoreLookInput(true);
         Publish(1,Map);StageTime=Elapsed;
         if(L.TownGates.IsEmpty()){Place(L.LowerRoute[0],0);Phase=2;Check(L.SeededDistrict && L.DistrictWallCount==0,TEXT("open_center_has_no_city_wall_gates"));}
         else{const auto& G=L.TownGates[0];Place(G.Passage[0],G.Frame.Rotator().Yaw+90);}
+    }
+    else if(Phase==40)
+    {
+        // Walk one route of each half-turn pair. Stairs and ramps also run downhill.
+        TArray<TArray<FVector>> Walks;
+        auto Add=[&](const TArray<TArray<FVector>>& Routes,bool Both)
+        {
+            const int32 First=Walks.Num();
+            for(const auto& Route:Routes)
+            {
+                bool Paired=false;
+                for(int32 I=First;I<Walks.Num();++I)
+                    Paired|=Walks[I].Num()==Route.Num() && FVector::Dist2D(Walks[I][0],-Route[0])<2 && FVector::Dist2D(Walks[I].Last(),-Route.Last())<2;
+                if(Paired)continue;
+                Walks.Add(Route);
+                if(Both){auto& Down=Walks.Add_GetRef(Route);Algo::Reverse(Down);}
+            }
+        };
+        Add(L.DistrictRoutes,false);Add(L.StairRoutes,true);Add(L.GroundRoutes,true);
+        if(TraversalIndex>=Walks.Num())
+        {
+            Capture(TEXT("Alleys-Walk-End.png"));Phase=41;TraversalStarted=false;StageTime=Elapsed;return;
+        }
+        const auto& Route=Walks[TraversalIndex];
+        if(!TraversalStarted){Place(Route[0],0);Waypoint=0;StageTime=Elapsed;TraversalStarted=true;return;}
+        double Length=0;for(int32 I=1;I<Route.Num();++I)Length+=FVector::Dist(Route[I-1],Route[I]);
+        const bool Reached=Follow(Route,20.f);
+        if(Reached || Elapsed-StageTime>Length/200+8)
+        {
+            Check(Reached,TEXT("actual_pawn_walks_district_route"));
+            UE_LOG(LogTemp,Display,TEXT("ER_DUST_ROUTE index=%d/%d waypoint=%d/%d seconds=%.1f pos=%s target=%s"),TraversalIndex+1,Walks.Num(),Waypoint,Route.Num(),Elapsed-StageTime,
+                *C->GetActorLocation().ToCompactString(),*Route[FMath::Min(Waypoint,Route.Num()-1)].ToCompactString());
+            ++TraversalIndex;TraversalStarted=false;
+        }
+    }
+    else if(Phase==41)
+    {
+        // A stair flight is one brick panel. The blast must open it like any other wall.
+        const auto& Panels=Map->GetCellWorld().GetPanels();
+        const int32 Flight=Panels.IndexOfByPredicate([](const FERCellPanelDesc& Panel)
+            {return Panel.Material==EERBlockMaterial::Brick && Panel.SkinName==TEXT("ReleasedMembers");});
+        Check(Flight!=INDEX_NONE,TEXT("stair_flight_is_destructible"));
+        if(Flight!=INDEX_NONE)
+        {
+            const int64 Before=Map->GetCellWorld().GetRemovedCount();
+            const FVector Middle=Map->GetActorTransform().TransformPosition(Panels[Flight].Transform.TransformPosition(Panels[Flight].Size*.5));
+            AERBlockRoom::ApplyWorldExplosion(GetWorld(),Middle,220,2400,C);
+            Check(Map->GetCellWorld().GetRemovedCount()>Before,TEXT("blast_breaks_stair_flight"));
+        }
+        Phase=4;StageTime=Elapsed;
     }
     else if(Phase==1)
     {
@@ -372,16 +462,27 @@ void AERDustTemplateProbe::Tick(float Delta)
         if(Follow(L.LowerRoute) || Elapsed-StageTime>12)
         {
             Check(FVector::Dist2D(C->GetActorLocation(),L.LowerRoute.Last())<50 && C->GetActorLocation().Z<110,L.SeededDistrict ? TEXT("actual_pawn_crosses_market_lane"):TEXT("actual_pawn_walks_CT_under_Short_A"));
-            Capture(TEXT("DustTown-Underpass.png"));Place(L.UpperRoute[0],0);Waypoint=0;Phase=3;StageTime=Elapsed;
+            Capture(TEXT("DustTown-Underpass.png"));
+            // Stalls stand in the market court. Cross it on the nearest parallel line that is clear.
+            TraversalPath=L.UpperRoute;
+            if(L.SeededDistrict)for(int32 I=0;I<=16;++I)
+            {
+                const FVector Aside(0,(I%2 ? -1:1)*((I+1)/2)*50.,3);FHitResult Hit;const FCollisionQueryParams Q(SCENE_QUERY_STAT(ERDustMarket),false,C);
+                if(GetWorld()->SweepSingleByChannel(Hit,L.UpperRoute[0]+Aside,L.UpperRoute.Last()+Aside,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(34,92.5),Q))continue;
+                for(auto& Point:TraversalPath)Point.Y+=Aside.Y;
+                break;
+            }
+            Place(TraversalPath[0],0);Waypoint=0;Phase=3;StageTime=Elapsed;
         }
     }
     else if(Phase==3)
     {
         if(!ReachedUpper && (L.SeededDistrict || C->GetActorLocation().Z>408))
         {ReachedUpper=true;Capture(TEXT("DustTown-ShortA.png"));}
-        if(Follow(L.UpperRoute) || Elapsed-StageTime>70)
+        if(Follow(TraversalPath) || Elapsed-StageTime>70)
         {
-            Check(ReachedUpper && FVector::Dist2D(C->GetActorLocation(),L.UpperRoute.Last())<60 && FMath::Abs(C->GetActorLocation().Z-L.UpperRoute.Last().Z)<45,L.SeededDistrict ? TEXT("actual_pawn_crosses_open_market_court"):TEXT("actual_pawn_climbs_and_follows_bent_Short_A_to_A_court"));
+            if(Waypoint<TraversalPath.Num())Stopped(TraversalPath);
+            Check(ReachedUpper && FVector::Dist2D(C->GetActorLocation(),TraversalPath.Last())<60 && FMath::Abs(C->GetActorLocation().Z-TraversalPath.Last().Z)<45,L.SeededDistrict ? TEXT("actual_pawn_crosses_open_market_court"):TEXT("actual_pawn_climbs_and_follows_bent_Short_A_to_A_court"));
             Move->StopMovementImmediately();Phase=L.GradedTerrain ? 30:4;StageTime=Elapsed;Waypoint=0;
         }
     }
@@ -407,8 +508,8 @@ void AERDustTemplateProbe::Tick(float Delta)
             if(!Found){Phase=32;TraversalIndex=0;return;}
             Place(TraversalPath[0],0);Waypoint=0;StageTime=Elapsed;TraversalStarted=true;
         }
-        if(Follow(TraversalPath,15.f) || Elapsed-StageTime>15)
-        {Check(Waypoint>=TraversalPath.Num(),TEXT("actual_pawn_enters_house_and_returns_through_opening"));Phase=L.RoofTransfers.IsEmpty() ? 32:38;TraversalIndex=0;TraversalStarted=false;}
+        if(Follow(TraversalPath,15.f) || Elapsed-StageTime>40)
+        {if(Waypoint<TraversalPath.Num())Stopped(TraversalPath);Check(Waypoint>=TraversalPath.Num(),TEXT("actual_pawn_enters_house_and_returns_through_opening"));Phase=L.RoofTransfers.IsEmpty() ? 32:38;TraversalIndex=0;TraversalStarted=false;}
     }
     else if(Phase==38)
     {
@@ -556,7 +657,7 @@ void AERDustTemplateProbe::Tick(float Delta)
         }
     }
     if((Phase==6 || Phase==7) && PlacedPhase!=Phase && Elapsed-StageTime>3)
-    {PlaceRemote(Phase==7,DeckStand(GetWorld(),L.TownCrossing));PlacedPhase=Phase;}
+    {PlaceRemote(Phase==7,DeckStand(GetWorld(),L));PlacedPhase=Phase;}
     FString LateReceipt;const bool PeerPending=Phase==6 && FParse::Value(FCommandLine::Get(),TEXT("ERDustLateReceipt="),LateReceipt) && !FPaths::FileExists(LateReceipt);
     if(Phase==6 && Elapsed-StageTime>30 && (!PeerPending || Elapsed-StageTime>120))
     {

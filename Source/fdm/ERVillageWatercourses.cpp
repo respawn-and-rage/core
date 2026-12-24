@@ -194,7 +194,7 @@ void PlanVillageWatercourses(FERProceduralLayout& L,int32 Seed,bool Mirror)
                     // Continue the existing pawn-only palisade barrier down
                     // to the bed. Water and effects pass between the logs.
                     FERLayoutFixedPiece Barrier;
-                    Barrier.Material=EERBlockMaterial::Wood;
+                    Barrier.Material=EERBlockMaterial::Metal;
                     Barrier.CollisionOnly=true;
                     Barrier.PawnBarrier=true;
                     const double Drop=Depth+Lip+5;

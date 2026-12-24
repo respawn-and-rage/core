@@ -7,7 +7,9 @@
 struct FERLayoutRect { FVector2D Min, Max; int32 Room = INDEX_NONE; float Z=0; int32 Level=0; };
 struct FERLayoutWall { FVector Start; FVector Direction; float Length = 0; EERBlockMaterial Material; };
 struct FERLayoutOpening { int32 Wall = INDEX_NONE; float Along = 0, Width = 0, Sill = 0, Height = 0; bool bWindow = false; };
-struct FERLayoutFixedPiece { FTransform Transform; EERBlockMaterial Material; class UStaticMesh* Mesh=nullptr; FRotator MeshRotation=FRotator::ZeroRotator; bool Roof=false; bool VisualOnly=false; class UMaterialInterface* Surface=nullptr; bool PawnBarrier=false; bool MeshCollision=false; bool CollisionOnly=false; bool ReflectedGeometry=false; bool TownConstruction=false,TownClosedShell=false; bool WetMasonry=false,AlleyFacade=false; };
+struct FERLayoutFixedPiece { FTransform Transform; EERBlockMaterial Material; class UStaticMesh* Mesh=nullptr; FRotator MeshRotation=FRotator::ZeroRotator; bool Roof=false; bool VisualOnly=false; class UMaterialInterface* Surface=nullptr; bool PawnBarrier=false; bool MeshCollision=false; bool CollisionOnly=false; bool ReflectedGeometry=false; bool TownConstruction=false,TownClosedShell=false; bool WetMasonry=false,AlleyFacade=false;
+    // Pieces with one assembly number break as one panel. A log is a round post.
+    int32 Assembly=0; bool Log=false; };
 struct FERLayoutHouse
 {
     FTransform Frame; class UStaticMesh* Mesh=nullptr; bool RoofAccess=false;
@@ -332,6 +334,11 @@ namespace ERProcedural
     // Lookouts, compounds and cover groups on the widest uncovered floor of any unsealed layout.
     void EnrichOpenGround(int32 Seed,FERProceduralLayout& Layout,const FERCellSettings& Cells);
     // Recognisable rooms from the shared furniture kit; never moves walls, routes or starts.
+    // Small members (steps, rails, posts) from First on become one assembly, or two when the
+    // builder laid them in half-turn pairs.
+    void JoinPieces(FERProceduralLayout& Layout,int32 First,bool Paired);
+    // Turns all fixed brick and timber into destructible panels, held where they touch fixed solids.
+    void ReleaseMasonry(FERProceduralLayout& Layout,const FERCellSettings& Cells);
     void FurnishInteriors(int32 Seed,FERProceduralLayout& Layout,const FERCellSettings& Cells);
     // Adds the room and its mate: half-turn about the origin, or reflection across Y=0.
     void AddInteriorPair(FERProceduralLayout& Layout,FERLayoutInterior Interior,bool Mirror=false);
@@ -355,6 +362,14 @@ namespace ERProcedural
     inline bool ValidTeamArea(FVector Size,int32 ExpectedTeamSize,EERMapArchetype Archetype)
     { const double Area=Size.X*Size.Y/10000.,Target=TargetAreaM2(ExpectedTeamSize,Archetype);return FMath::IsFinite(Area) && Area>=Target*.9-.01 && Area<=Target*1.1+.01; }
     bool FoldLayoutToMirror(FERProceduralLayout& Layout,const FERCellSettings& Cells);
+    // Exchanges left and right on a finished box-built layout. Each team keeps its end. False
+    // when a part cannot be mirrored: the layout is then unchanged.
+    bool SwapLayoutSides(FERProceduralLayout& Layout);
+    // One of Count plans for this match. Each aligned group of Count seeds holds every plan once
+    // in a seeded order, so consecutive rounds change plan. Salt separates independent choices.
+    int32 PlanChoice(int32 MatchSeed,int32 Count,uint32 Salt);
+    // The seed that picks the plan: retries and area fitting keep it while details are redrawn.
+    int32 PlanSeed(const FERProceduralConfig& Config);
     double PlayableAreaM2(const FERProceduralLayout& Layout);
     bool BuildCircularCentralBuilding(const UERMapTemplate& Template,int32 Seed,TArray<FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol,int32 CrossingOverride=0);
     float CentralGroundHeight(const FERProceduralLayout& Layout,FVector2D Position);
@@ -365,6 +380,9 @@ namespace ERProcedural
     // Axis-aligned destructible box as cell panels: massive slabs, boards in thin
     // slots, 2cm shells (four sides and a top) for volumetric thin-material pieces.
     void AddPieceCells(int32 Id, EERBlockMaterial Material, const FBox& Box, bool bAnchoredBase, const FERCellSettings& Cells, TArray<FERCellPanelDesc>& Out);
+    // One solid piece of any material, centred on Frame. Local X follows its longer horizontal
+    // side; thin slabs break with vertical lips. The caller says what holds it up.
+    FERCellPanelDesc& AddSolidPanel(int32 Id, EERBlockMaterial Material, const FTransform& Frame, FVector Size, const FERCellSettings& Cells, TArray<FERCellPanelDesc>& Out);
     bool BuildTemplateVariants(const class UERMapTemplate& Template,int32 Seed,TArray<struct FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol);
     bool BuildDustTown(const class UERMapTemplate& Template,int32 Seed,TArray<struct FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol);
     bool BuildAlleyDistrict(const class UERMapTemplate& Template,int32 Seed,TArray<struct FERMapTemplatePiece>& Pieces,FERProceduralLayout& Layout,TArray<FVector>& Patrol);

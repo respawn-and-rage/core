@@ -13,7 +13,8 @@ break up the faces and form ledges on the divide and near the bases. The two sid
 tunnels turn sharply within the same formation. A tall, continuous rock ring
 blocks escape even from the high ridge.
 
-Larger arenas select their terrain from the match seed; composition retries change only
+Arenas from 70 m across (2v2 and larger) select their terrain from the match seed. Below 80 m the
+choice is the high saddle, Offset Hills, Central Massif or Broken Plateaus; composition retries change only
 its details. A high saddle joins the ridge across the middle. In the gorge, two banks surround a winding ford. Offset Hills
 places two climbable summits on opposite diagonals, with a low saddle between
 them. Terraced Basin drops roughly six metres below the spawn courts through concentric rock

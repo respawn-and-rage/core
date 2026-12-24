@@ -71,6 +71,7 @@ FERCellPanelDesc ReflectPanel(FERCellPanelDesc P)
     const FMatrix Axes(-Reflect(Q.GetAxisX()),Reflect(Q.GetAxisY()),Reflect(Q.GetAxisZ()),FVector::ZeroVector);
     P.Transform=FTransform(FQuat(Axes),Reflect(P.Transform.TransformPosition({P.Size.X,0,0})));
     for(auto& H:P.Holes){const double Min=P.Size.X-H.Max.X;H.Max.X=P.Size.X-H.Min.X;H.Min.X=Min;}
+    Swap(P.EndBearing.X,P.EndBearing.Y);
     for(auto& Volume:P.SkinVolumes)
     {
         const double Min=P.Size.X-Volume.Max.X;
@@ -116,6 +117,90 @@ void FoldPaths(TArray<TArray<FVector>>& Paths)
     }
     Paths=MoveTemp(Result);
 }
+// Left and right exchanged: X changes sign, so each team keeps its own end of the map.
+FVector Across(FVector P){P.X=-P.X;return P;}
+FBox AcrossBox(const FBox& B){return FBox(FVector(-B.Max.X,B.Min.Y,B.Min.Z),FVector(-B.Min.X,B.Max.Y,B.Max.Z));}
+// Ladders, starts and rooms face along local X. Local Y takes the change of hand.
+FTransform AcrossFrame(const FTransform& F)
+{
+    const auto Q=F.GetRotation();
+    const FMatrix Axes(Across(Q.GetAxisX()),-Across(Q.GetAxisY()),Across(Q.GetAxisZ()),FVector::ZeroVector);
+    return FTransform(FQuat(Axes),Across(F.GetLocation()),F.GetScale3D());
+}
+}
+bool SwapLayoutSides(FERProceduralLayout& L)
+{
+    // Skinned and imported parts carry a hand of their own, and a rotated canal keeps its frame.
+    if(L.FixedPieces.ContainsByPredicate([](const auto& P){return P.Mesh!=nullptr;}) || !L.TerrainHeights.IsEmpty() ||
+       L.Panels.ContainsByPredicate([](const auto& P){return !P.Skin.IsEmpty() || !P.SkinVolumes.IsEmpty();}) ||
+       !L.WaterFrame.Equals(FQuat::Identity) || !L.Houses.IsEmpty() || !L.RoomShell.IsEmpty() || !L.RoomNodes.IsEmpty())return false;
+    for(auto& P:L.Panels)
+    {
+        // Local X runs from the opposite end: the grid stays orthonormal with positive scale.
+        const auto Q=P.Transform.GetRotation();
+        const FMatrix Axes(-Across(Q.GetAxisX()),Across(Q.GetAxisY()),Across(Q.GetAxisZ()),FVector::ZeroVector);
+        P.Transform=FTransform(FQuat(Axes),Across(P.Transform.TransformPosition({P.Size.X,0,0})));
+        for(auto& H:P.Holes){const double Min=P.Size.X-H.Max.X;H.Max.X=P.Size.X-H.Min.X;H.Min.X=Min;}
+        Swap(P.EndBearing.X,P.EndBearing.Y);
+    }
+    for(auto& P:L.FixedPieces)
+    {
+        // A box is its own mirror image, so only its orientation and centre change.
+        const FQuat Q=P.Transform.GetRotation();
+        P.Transform=FTransform(FQuat(Q.X,-Q.Y,-Q.Z,Q.W),Across(P.Transform.GetLocation()),P.Transform.GetScale3D());
+    }
+    for(auto* Bank:{&L.AlphaSpawns,&L.OmegaSpawns})for(auto& Start:*Bank)Start=AcrossFrame(Start);
+    for(auto* Paths:{&L.Routes,&L.SpawnExitRoutes,&L.StairRoutes,&L.RoomAccessRoutes,&L.CrossingRoutes,&L.DistrictRoutes,&L.RooftopRoutes,&L.GroundRoutes,
+        &L.TownStreetRoutes,&L.TownInteriorRoutes,&L.RoofTransfers})
+        for(auto& Path:*Paths)for(auto& P:Path)P=Across(P);
+    for(auto* Points:{&L.UnderpassRoute,&L.UnderpassApproach,&L.ClimbPoints,&L.WallBridges,&L.RoomLightPoints})for(auto& P:*Points)P=Across(P);
+    for(auto* Boxes:{&L.InaccessibleGround,&L.OpenGroundExcluded,&L.SpawnPocketExcluded,&L.ElevatedDecks,&L.Plazas,&L.PoolWater,
+        &L.TownBuildings,&L.TownCourts,&L.LowCovers,&L.OverheadClosures,&L.TerrainPads})
+        for(auto& B:*Boxes)B=AcrossBox(B);
+    for(auto* Polygons:{&L.InaccessibleGroundPolygons,&L.TownFootprints})for(auto& Polygon:*Polygons)
+    {
+        for(auto& P:Polygon)P=Across(P);
+        Algo::Reverse(Polygon);
+    }
+    // Ground quads stay clockwise.
+    for(int32 I=0;I+3<L.FlatGroundQuads.Num();I+=4)
+    {
+        auto* Quad=&L.FlatGroundQuads[I];
+        for(int32 J=0;J<4;++J)Quad[J]=Across(Quad[J]);
+        Swap(Quad[0],Quad[3]);Swap(Quad[1],Quad[2]);
+    }
+    for(auto& Ladder:L.Ladders)Ladder.Frame=AcrossFrame(Ladder.Frame);
+    for(auto& Zone:L.SpawnZones)
+    {
+        Zone.Center=Across(Zone.Center);
+        for(auto& P:Zone.ExitRoute)P=Across(P);
+    }
+    for(auto& Cover:L.CoverSites)
+    {
+        Cover.Frame=AcrossFrame(Cover.Frame);
+        for(auto* P:{&Cover.Hide,&Cover.Entry,&Cover.SightFrom,&Cover.SightTo})*P=Across(*P);
+    }
+    for(auto& Room:L.Interiors)
+    {
+        Room.Frame=AcrossFrame(Room.Frame);
+        Room.Reflected=!Room.Reflected;
+        for(auto& Door:Room.Doors)Door=Across(Door);
+        for(auto& P:Room.Outline)P.Y=-P.Y;
+        Algo::Reverse(Room.Outline);
+    }
+    L.Spawn=Across(L.Spawn);
+    L.FeatureNames.Add(TEXT("SidesSwapped"));
+    return true;
+}
+int32 PlanChoice(int32 MatchSeed,int32 Count,uint32 Salt)
+{
+    if(Count<2)return 0;
+    const uint32 Key=uint32(MatchSeed);
+    TArray<int32,TInlineAllocator<8>> Order;
+    for(int32 I=0;I<Count;++I)Order.Add(I);
+    FRandomStream Shuffle(int32(HashCombine(Key/uint32(Count),Salt)));
+    for(int32 I=Count-1;I>0;--I)Order.Swap(I,Shuffle.RandRange(0,I));
+    return Order[int32(Key%uint32(Count))];
 }
 bool FoldLayoutToMirror(FERProceduralLayout& L,const FERCellSettings& Cells)
 {
@@ -149,12 +234,12 @@ bool FoldLayoutToMirror(FERProceduralLayout& L,const FERCellSettings& Cells)
         if(P.Mesh)
         {
             if(P.Transform.GetLocation().Y>0)continue;
-            Fixed.Add(P);P.Transform=ReflectFrame(P.Transform);P.ReflectedGeometry=!P.ReflectedGeometry;
+            Fixed.Add(P);P.Assembly=-P.Assembly;P.Transform=ReflectFrame(P.Transform);P.ReflectedGeometry=!P.ReflectedGeometry;
             P.MeshRotation=FRotator(P.MeshRotation.Pitch,-P.MeshRotation.Yaw,-P.MeshRotation.Roll);Fixed.Add(P);continue;
         }
         if(!ClipFrame(P.Transform,Size,false,Offset))return false;
 
-        P.Transform.SetScale3D(Size/100);Fixed.Add(P);P.Transform=ReflectFrame(P.Transform);
+        P.Transform.SetScale3D(Size/100);Fixed.Add(P);P.Assembly=-P.Assembly;P.Transform=ReflectFrame(P.Transform);
         // Imported geometry is reflected, including its collision triangles.
         // Box-only fixed geometry needs no negative scale.
         if(P.Mesh)P.ReflectedGeometry=!P.ReflectedGeometry;

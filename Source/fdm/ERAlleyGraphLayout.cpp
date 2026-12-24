@@ -774,9 +774,12 @@ struct FPlan
     FVector2D PlazaCover{13.,4.8};
     int32 SpawnY=0,Lane=0;
     // Classic is drawn in metres, with positive Y at the first screened base.
-    FVector2D LongStart{},LongEnd{},Vestibule{},PitMouth{},ShortBend{},Court{};
+    FVector2D LongStart{},LongEnd{},Vestibule{},PitMouth{},ShortBend{},Court{},Market{},Elbow{};
 
-    void Draw(int32 Team,uint32 Seed,bool Galleries)
+    // The side streets of Classic. Long, Short and the tunnel are common to all of them.
+    enum class ENetwork : uint8 { Direct, BackLane, UpperFork, MidSquare };
+
+    void Draw(int32 Team,uint32 Seed,bool Galleries,ENetwork Network,bool Compact)
     {
         FPlanRandom R(Seed);
         const double Base=Team==2 ? (Galleries ? 34.:31.):38.;
@@ -800,13 +803,19 @@ struct FPlan
         {
             // The central street, dogleg, underpass, stair and long ramp are
             // distinct paths. Move their junctions together as blocks grow.
-            const double Far=SpawnY,LongX=27.+6.*(Team-2)+R.Pick(5)-2.;
-            const double Turn=Far-13.-R.Pick(4);
-            const double HallX=FMath::Max(16.,LongX-10.-R.Pick(3));
-            const double Landing=Far-16.;
-            const double Passage=FMath::FloorToDouble(LongX*.55)+R.Pick(3)-1.;
-            const double CourtWidth=Team<4 ? 8.:11.;
-            const double Back=Team<4 ? 7.:10.;
+            // The same area makes a long narrow district or a short wide one.
+            const int32 Stretch=Compact ? 0 : R.Pick(7)-3;
+            SpawnY+=Team==2 ? Stretch : FMath::RoundToInt32(Stretch*(Team==3 ? 1.4:2.));
+            Bases[0].Y=Bases[1].Y=SpawnY;
+            // The outer annexes must stay on the tile grid.
+            const double Far=SpawnY,LongX=FMath::Min(66.,27.+6.*(Team-2)+R.Pick(4)-1.-FMath::RoundToDouble(Stretch*(Team<4 ? 1.4:2.)));
+            const double Turn=Far-12.-R.Pick(Team==2 ? 5:8);
+            // The rear stair of a large district lines up with the hall.
+            const double HallX=FMath::Max(Team==2 ? 14.:16.,Team<6 ? LongX-9.-R.Pick(Team<4 ? 6:12):LongX-10.-2.*R.Pick(7));
+            const double Landing=Far-17.+R.Pick(4);
+            const double Passage=FMath::Clamp(FMath::FloorToDouble(LongX*(.44+.05*R.Pick(5))),12.,Team<6 ? LongX-11.:HallX-8.);
+            const double CourtWidth=(Team<4 ? 7.:10.)+(Compact ? 0:R.Pick(4));
+            const double Back=(Team<4 ? 6.:9.)+(Compact ? 0:R.Pick(4));
             LongStart={LongX,21.-Landing};
             LongEnd={LongX,-Landing};
             Vestibule={Passage,Turn};
@@ -846,7 +855,10 @@ struct FPlan
             // Join the two catwalks on the tunnel roof. The lower street
             // remains open below, with no transfer through the solid deck.
             Lot({0,0},{6,2},High);
-            const FVector2D Market(HallX,-Landing-4.),Elbow(HallX-5.,-12.);
+            const bool Settled=Team>=6;
+            Market={HallX+(Settled ? 0:R.Pick(9)-6),-Landing-(Settled ? 4:2+R.Pick(5))};
+            // The covered bend clears the lip of Short beside Mid.
+            Elbow={FMath::Max(9.5,HallX-(Settled ? 5:2+R.Pick(7))),-(Settled ? 12.:10.+R.Pick(6))};
             Road({0,-Far+4.},Market);
             Road(Market,Elbow,Low|Tunnel,3.);
             Road(Elbow,{HallX,0},Low|Tunnel,3.);
@@ -856,21 +868,46 @@ struct FPlan
                 Road({0,-15.},Elbow,Low,2.5);
                 Lot(Elbow,{5,4},Low|Tunnel);
             }
+            const bool Rear=Network==ENetwork::BackLane,Loft=Network==ENetwork::UpperFork;
+            const bool MidCourt=Network==ENetwork::MidSquare;
+            if(Rear && Team<6)
+            {
+                // A lane behind the houses leaves the base for the last stretch before the ramp.
+                Road({7,Far-2.},{LongX-10.,Far-2.},Low,2.5);
+                Road({LongX-10.,Far-2.},{LongX-10.,Turn},Low,2.5);
+            }
+            if(Loft && Team<5)
+            {
+                // A second gallery leaves the stair hall and reaches the upper court from the back.
+                const FVector2D Fork(FMath::Max(HallX-8.,9.),-Landing-2.);
+                Road({HallX,0},Fork,High,2.5);
+                Road(Fork,Court,High,2.5);
+            }
+            if(MidCourt)
+            {
+                // A square opens on one side of each half of Mid, with its own way to the long doors.
+                Lot({-5.-R.Pick(3),17.+R.Pick(3)},{6.,5.},Low);
+                Road({0,17.},Vestibule,Low,2.);
+            }
             if(Team>=4)
             {
-                Lot(Market,{7,6},Low);
+                if(!MidCourt)Lot(Market,{7,6},Low);
                 // Recesses opposite the long doors, with a different court
                 // depth and a staggered frontage on the way to the ramp.
-                Lot({LongX+4.,Turn-3.},{6.,7.},Low);
-                Lot({LongX+2.,5.-R.Pick(5)},{5.,6.},Low);
-                Road({0,Far-2.},{Passage,Far-2.});
-                Road({Passage,Far-2.},Vestibule,Low,2.5);
-                if(Team<8)Road({HallX,0},{Passage,Turn-6.},Low,2.5);
-                Road({Passage,Turn-6.},Vestibule,Low,2.5);
-                if(R.Pick(2))Road(Elbow,{ShortBend.X,-Landing},Low,2.);
-                else Road({0,16},Vestibule,Low,2.);
+                if(!Loft)Lot({LongX+4.,Turn-3.},{6.,7.},Low);
+                if(!Rear)Lot({LongX+2.,5.-R.Pick(5)},{5.,6.},Low);
+                if(!Rear || Team>=6)
+                {
+                    Road({0,Far-2.},{Passage,Far-2.});
+                    Road({Passage,Far-2.},Vestibule,Low,2.5);
+                }
+                if(Team<8 && !MidCourt)Road({HallX,0},{Passage,Turn-6.},Low,2.5);
+                if(Team==8 || !MidCourt)Road({Passage,Turn-6.},Vestibule,Low,2.5);
+                if(Loft || (!MidCourt && R.Pick(2)))Road(Elbow,{ShortBend.X,-Landing},Low,2.);
+                else if(!MidCourt)Road({0,16},Vestibule,Low,2.);
             }
-            if(Team>=5)
+            // A large back-lane district keeps its blocks whole where the others cut them with a fork.
+            if(Team>=5 && !(Rear && Team>=6))
             {
                 const FVector2D Fork(HallX-12.,-Landing);
                 Road(Market,Fork);Road(Fork,{0,-Landing});
@@ -880,11 +917,16 @@ struct FPlan
             if(Team>=6)
             {
                 // Keep the entire landing south of the Short centreline.
-                const FVector2D BackStair(LongX-19.,-Landing-13.);
+                const FVector2D BackStair(HallX-8.,-Landing-13.);
                 Road(BackStair,Market,Low|Tunnel,3.);
                 Hall(BackStair);
-                Road({Passage,Far-2.},{LongX-10.,Far-2.});
-                Road({LongX-10.,Far-2.},{LongX-10.,Turn});
+                // Its upper exit always reaches the court, however far the hall stands from Long.
+                Road(BackStair+FVector2D(3.,2.5),Court,High,2.5);
+                if(Rear || Loft)
+                {
+                    Road({Passage,Far-2.},{LongX-10.,Far-2.});
+                    Road({LongX-10.,Far-2.},{LongX-10.,Turn});
+                }
             }
             if(Team>=7)
             {
@@ -1199,14 +1241,14 @@ struct FGrid
                 Trim(0,Run*100.,8,4,43,EERBlockMaterial::Stone);
                 Trim(0,Run*100.,16,47,10,EERBlockMaterial::Stone);
                 Trim(0,Run*100.,24,520,26,EERBlockMaterial::Stone);
-                Trim(0,Run*100.,11,501,19,EERBlockMaterial::Wood);
+                Trim(0,Run*100.,11,501,19,EERBlockMaterial::Stone);
                 const int32 Bays=FMath::Max(1,Run/5);
                 const double Spacing=Run*100./Bays;
                 for(int32 I=0;I<Bays;++I)
                 {
                     const double U=(I+.5)*Spacing-Run*50.;
                     Trim(U,132,11,266,162,EERBlockMaterial::Stone);
-                    Trim(U,104,15,277,142,EERBlockMaterial::Wood);
+                    Trim(U,104,15,277,142,EERBlockMaterial::Metal);
                     Trim(U,156,28,253,17,EERBlockMaterial::Stone);
                     Trim(U,150,24,424,15,EERBlockMaterial::Stone);
                     Trim(U,6,20,277,142,EERBlockMaterial::Metal);
@@ -1248,13 +1290,18 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
     FGrid Grid;
     int32 Area=0;
     const int32 MaxAttempts=Config.bAlleyGalleries ? 256:64;
+    // Retries redraw the streets within the network of the match.
+    // The last attempts use the plain network, which fits every budget.
+    const auto Network=FPlan::ENetwork(ERProcedural::PlanChoice(ERProcedural::PlanSeed(Config),4,0x414c4c59u));
+    int32 Attempts=0;
     for(int32 Attempt=0;Attempt<MaxAttempts;++Attempt)
     {
+        ++Attempts;
         Plan=FPlan();
         // Independent retry streams prevent neighbouring seeds converging
         // on the same first acceptable plan.
         constexpr uint32 Stride=0x9e3779b9u;
-        Plan.Draw(Team,uint32(Config.Seed)+uint32(Attempt)*Stride,Config.bAlleyGalleries);
+        Plan.Draw(Team,uint32(Config.Seed)+uint32(Attempt)*Stride,Config.bAlleyGalleries,Attempt<48 ? Network:FPlan::ENetwork::Direct,Attempt>=48);
         double Min=Plan.Asymmetric ? -1.5:-2.5,Max=Plan.Asymmetric ? .5:3.5;
         for(int32 I=0;I<12;++I)
         {
@@ -1486,6 +1533,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         auto& Flight=L.StairRoutes.AddDefaulted_GetRef();
         // Two opposing flights share a full-width turning landing.
         const auto Local=[&](double X,double Y){return Center+FVector2D(X,Y)*S;};
+        const int32 FirstStep=L.FixedPieces.Num();
         Brick(Local(0,300),{400,200},0,PlazaTop*.5);
         // Keep the guards inside the slot. The gallery behind it is exactly 1 m deep.
         const double TurnTop=PlazaTop*.5;
@@ -1521,6 +1569,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
                 Flight.Emplace(Local(100,300),PlazaTop*.5+100);
             }
         }
+        ERProcedural::JoinPieces(L,FirstStep,false);
         Flight.Emplace(Local(100,-420),PlazaTop+100);
         L.RoomAccessRoutes.Add(Flight);
     }
@@ -1570,8 +1619,11 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         }
         Panel(FVector2D(390,Y-545)*S,{420,45},0,275,EERBlockMaterial::Brick,true);
         AddDistrictGate(L,{0,950.*S},{0,-S},BrickBottom,Cells,66.);
+        // The aisle from the far stair hall leaves the tunnel at an angle, between two ribs.
+        const double Aside=Team<8 ? 0. : Plan.Halls[0].X*100.-300.-
+            336.*(Plan.Halls[0].X-Plan.Halls[4].X-6.)/(Plan.Halls[4].Y-4.);
         for(double X=600.;X<=Plan.Halls[0].X*100.-500.;X+=620.)
-            TunnelArch(L,{X*S,0},BrickBottom);
+            if(Team<8 || FMath::Abs(X-Aside)>170.)TunnelArch(L,{X*S,0},BrickBottom);
         const FVector2D Doors=Plan.Vestibule*(100.*S);
         for(const double Offset:{-460.,460.})
             AddDistrictGate(L,Doors+FVector2D(Offset*S,0),{S,0},BrickBottom,Cells,86.);
@@ -1579,7 +1631,8 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         const FVector2D Bend=Plan.ShortBend*(100.*S);
         const FVector2D Upper=Plan.Court*(100.*S);
         const FVector2D Hall=Plan.Halls[Side]*100.;
-        const FVector2D Aisle=Hall-FVector2D(300.*S,0);
+        // Keep the walking line off the open side of the first flight.
+        const FVector2D Aisle=Hall-FVector2D(330.*S,0);
         const FVector2D Turn(Aisle.X,L.StairRoutes[Side][0].Y);
         const double Walk=PlazaTop+100.;
         L.DistrictRoutes.Add({FVector(Doors-FVector2D(700.*S,0),100),FVector(Doors,100),FVector(Corner,100),
@@ -1590,8 +1643,8 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
             L.StairRoutes[Side][0]});
         // Tie each branch to the patrol and both bases at floor level.
         // A crossing above a lower street is not a change of floor.
-        const FVector Market(Hall.X,(Plan.LongEnd.Y-4.)*100.*S,100);
-        const FVector Elbow(Hall.X-500.*S,-1200.*S,100);
+        const FVector Market(Plan.Market*(100.*S),100);
+        const FVector Elbow(Plan.Elbow*(100.*S),100);
         const FVector LongEntry=L.DistrictRoutes[Side*3][0];
         L.CrossingRoutes.Add({FVector((BaseX+530)*S,(Y-150.)*S,100),FVector(BaseX*S,(Y-300.)*S,100),LongEntry});
         L.CrossingRoutes.Add({FVector(Corner,100),FVector(Plan.PitMouth*(100.*S),100)});
@@ -1633,9 +1686,11 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
         {
             Box(L,Portal+FVector2D(-X,Y)*S,PlazaTop+Z,PlazaTop+Z+H,{W,D},M,{1,0});
         };
+        // The battens break with the leaf.
+        const int32 FirstLeaf=L.FixedPieces.Num();
         Detail(32,0,16,410,0,300,EERBlockMaterial::Wood);
-        Detail(42,0,5,7,0,400,EERBlockMaterial::Metal);
-        for(double Z:{55.,248.})Detail(42,0,6,410,Z,13,EERBlockMaterial::Metal);
+        Detail(42,0,5,7,0,400,EERBlockMaterial::Wood);
+        for(double Z:{55.,248.})Detail(42,0,6,410,Z,13,EERBlockMaterial::Wood);
         for(double SideSign:{-1.,1.})
         {
             Detail(26,SideSign*227.,54,46,0,305,EERBlockMaterial::Stone);
@@ -1648,6 +1703,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
                 Detail(26,SideSign*T*205.,54,20.5,300+H,42,EERBlockMaterial::Stone);
             }
         }
+        ERProcedural::JoinPieces(L,FirstLeaf,false);
         for(int32 Tier=0;Tier<2;++Tier)
             Panel(Upper+FVector2D(420,-105)*S,{128,128},PlazaTop+Tier*120.,PlazaTop+Tier*120.+120.,
                 EERBlockMaterial::Wood,Tier==0);
@@ -1758,7 +1814,10 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
     {
         L.LayoutSymmetry=EERTemplateSymmetry::HalfTurn;
         L.FeatureNames.Add(TEXT("Alleys.LongAndShort"));
+        const TCHAR* Networks[]={TEXT("Alleys.DirectStreets"),TEXT("Alleys.BackLane"),TEXT("Alleys.UpperFork"),TEXT("Alleys.MidSquare")};
+        L.FeatureNames.Add(Networks[int32(Network)]);
         L.DistrictAccesses=3;
+        if(ERProcedural::PlanChoice(ERProcedural::PlanSeed(Config),2,0x53494445u))ERProcedural::SwapLayoutSides(L);
     }
     if(!ERPlayability::InitialSpawnsOccluded(L) || !ERProcedural::ApplyMapTheme(Config,L))return false;
     // Districts furnish their own courts. Shared additions occupy empty
@@ -1766,7 +1825,7 @@ bool ERAlleyGraphLayout::BuildDistricts(const FERProceduralConfig& Config,FERPro
     L.GroundPanelStart=L.InteriorPanelStart=L.Panels.Num();
     L.GroundFixedStart=L.InteriorFixedStart=L.FixedPieces.Num();
     L.GroundLadderStart=L.Ladders.Num();
-    UE_LOG(LogTemp,Display,TEXT("ER_ALLEY_DISTRICTS seed=%d team=%d area=%d halls=%d ramps=%d galleries=%d"),Config.Seed,Team,Area,Plan.Halls.Num(),Plan.Ramps.Num(),int32(Config.bAlleyGalleries));
+    UE_LOG(LogTemp,Display,TEXT("ER_ALLEY_DISTRICTS seed=%d team=%d area=%d halls=%d ramps=%d galleries=%d network=%d attempts=%d"),Config.Seed,Team,Area,Plan.Halls.Num(),Plan.Ramps.Num(),int32(Config.bAlleyGalleries),int32(Network),Attempts);
     Out=MoveTemp(L);
     return true;
 }
