@@ -140,6 +140,8 @@ else:
         subprocess.check_output(['git', '-C', str(project), 'show', '-s', '--format=%cI', 'HEAD'], text=True).strip() + '\n')
     (snapshot / 'scripts').mkdir(exist_ok=True)
     shutil.copy2(project / 'scripts/stamp-build-version.py', snapshot / 'scripts/stamp-build-version.py')
+    if a.configuration == 'Development' and a.architecture != 'x64':
+        shutil.copy2(project / 'scripts/build-hedgehog-mac.sh', snapshot / 'scripts/build-hedgehog-mac.sh')
 subprocess.run([sys.executable, str(project / 'scripts/prepare-eos-guest.py'),
                 '--project', str(snapshot), '--engine', str(engine)], check=True)
 # Older resumable snapshots may predate the cooked-animation verifier.
@@ -185,6 +187,11 @@ if a.recook_only:
     # Cook an explicit map list using the already linked snapshot. Never rebuild
     # the objects intentionally discarded after successful finalization.
     commands = [[('-skipbuild' if x == '-build' else x) for x in commands[-1]]]
+presenter_build = snapshot / 'scripts/build-hedgehog-mac.sh'
+include_presenter = a.configuration == 'Development' and 'arm64' in arches and presenter_build.is_file()
+if include_presenter:
+    # Rebuild from the snapshot's bridge and pinned sources, never a checkout binary.
+    commands.insert(0, ['bash', str(presenter_build), str(project / 'Intermediate/HedgehogWSI')])
 spec = importlib.util.spec_from_file_location('stamp_build_version', snapshot / 'scripts/stamp-build-version.py')
 version_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(version_module)
@@ -265,6 +272,14 @@ try:
             if required not in actual.split():
                 raise RuntimeError(f'Packaged binary missing {required}: {actual}')
         receipt['verified_binary_architectures'] = actual
+        if include_presenter:
+            frameworks = app / 'Contents/Frameworks'
+            frameworks.mkdir(exist_ok=True)
+            presenter = frameworks / 'libERHedgehog.dylib'
+            shutil.copy2(snapshot / 'Binaries/Mac/libERHedgehog.dylib', presenter)
+            shutil.copy2(snapshot / 'Binaries/Mac/HedgehogWSI-LICENSE.txt', app / 'Contents/Resources')
+            subprocess.run(['lipo', '-verify_arch', 'arm64', str(presenter)], check=True)
+            receipt['hedgehog_arm64'] = True
         if a.configuration == 'Development':
             # Menu startup misses animation failures that only appear after
             # spawning pistol-equipped players/bots in a cooked executable.

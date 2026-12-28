@@ -588,7 +588,7 @@ void AERReconDirector::CaptureBirdView()
     if (!BirdView)
     {
         BirdView=NewObject<UTextureRenderTarget2D>(this);
-        BirdView->RenderTargetFormat=RTF_RGBA8; BirdView->ClearColor=FLinearColor(.04,.05,.06,1);
+        BirdView->RenderTargetFormat=RTF_RGBA8; BirdView->ClearColor=FLinearColor(.04f,.05f,.06f,1.f);
         BirdView->Filter=TF_Trilinear;
         BirdView->bAutoGenerateMips=true;
         BirdView->MipsSamplerFilter=TF_Bilinear;

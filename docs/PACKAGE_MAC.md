@@ -13,6 +13,12 @@ Default is a **Development universal** app (arm64 + x86_64), cooking both Metal 
 and SM5. Output: `../builds/macos/<timestamp>/dist/RespawnAndRage.app`, plus `build.log`
 and `receipt.json`. The app contains licensed assets: keep it out of public commits.
 
+Development packages containing arm64 build the experimental [HedgehogWSI presenter](PERFORMANCE.md#experimental-mac-presenter)
+from the snapshot. Its pinned source archive is verified against SHA-256 and
+downloaded from GitHub if missing from `Intermediate/HedgehogWSI`. The arm64
+library goes in `Contents/Frameworks` and its MIT notice in `Contents/Resources`.
+Intel and Shipping use native Metal.
+
 | Option | Effect |
 | --- | --- |
 | `--architecture arm64\|x64` | One architecture, smaller footprint. |

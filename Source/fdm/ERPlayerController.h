@@ -87,13 +87,13 @@ public:
     void SaveSkins();
     void SaveLoadout();
     bool bInitialWindowSizeApplied = false;
-#if PLATFORM_MAC && WITH_EDITOR
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
     bool HedgehogWSIAtStartup() const { return bHedgehogWSIAtStartup; }
     bool HedgehogWSINextLaunch() const { return bHedgehogWSINextLaunch; }
     void SetHedgehogWSINextLaunch(bool bEnabled);
 #endif
 private:
-#if PLATFORM_MAC && WITH_EDITOR
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
     bool bHedgehogWSIAtStartup = false;
     bool bHedgehogWSINextLaunch = false;
 #endif

@@ -20,7 +20,7 @@ public class fdm : ModuleRules
             RuntimeDependencies.Add("$(ProjectDir)/Config/EOS.local.ini", StagedFileType.NonUFS);
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         if (Target.Platform == UnrealTargetPlatform.Mac) PublicFrameworks.Add("QuartzCore");
-        if (Target.Platform == UnrealTargetPlatform.Mac && Target.bBuildEditor)
+        if (Target.Platform == UnrealTargetPlatform.Mac && Target.Configuration != UnrealTargetConfiguration.Shipping)
             PrivateIncludePathModuleNames.Add("MetalRHI");
         PublicDependencyModuleNames.AddRange(new [] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "Slate", "SlateCore", "AIModule", "Niagara" });
         PrivateDependencyModuleNames.AddRange(new [] { "RenderCore", "RHI", "Sockets", "Networking", "OnlineSubsystemEOS", "OnlineSubsystem", "OnlineSubsystemUtils", "SocketSubsystemEOS", "Icmp", "EOSSDK", "EOSShared" });

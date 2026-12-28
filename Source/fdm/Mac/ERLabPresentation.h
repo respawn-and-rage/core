@@ -21,8 +21,9 @@ struct FView : FERFireView
 };
 
 bool EnterExclusive(UWorld* World, const FString& BenchmarkDisplay = FString());
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING
 bool HasPresenterLibrary();
+void SetVSync(bool bEnabled);
 #endif
 void AuditWindow(UWorld* World);
 bool Start(UWorld* World);

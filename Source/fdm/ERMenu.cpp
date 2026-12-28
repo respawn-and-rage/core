@@ -1,7 +1,7 @@
 #include "ERLoadout.h"
 #include "ERPlayerController.h"
 #include "ERPerformanceSettings.h"
-#if PLATFORM_MAC && WITH_EDITOR
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
 #include "Mac/ERLabPresentation.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -834,6 +834,41 @@ void AERPlayerController::ShowMenu(bool bShow)
         {
             auto* Settings=&ERPerformance::Get();
             auto Apply=[this,Settings]() { Settings->Defaults=0; Settings->Apply(); Settings->Save(); ResetRenderResolution(); };
+            Add(Panel, SNew(SCheckBox)
+                .IsEnabled_Lambda([]() { return ERPerformance::CanChangeVSync(); })
+                .IsChecked_Lambda([]() { return ERPerformance::VSyncEnabled() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+                .OnCheckStateChanged_Lambda([](ECheckBoxState State) { ERPerformance::SetVSync(State == ECheckBoxState::Checked); })
+                [Text(TEXT("VSync (vertical sync)"), 22)]);
+            Add(Panel, SNew(STextBlock).Font(MenuFont(20)).AutoWrapText(true).Text_Lambda([]()
+            {
+                if (!ERPerformance::CanChangeVSync()) return FText::FromString(TEXT("VSync is controlled by a launch or console override."));
+#if PLATFORM_MAC
+                return FText::FromString(TEXT("Reduces screen tearing. Native Metal always synchronizes in windowed mode."));
+#else
+                return FText::FromString(TEXT("Synchronizes frames with the display to reduce screen tearing."));
+#endif
+            }));
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+            if (!GIsEditor && PLATFORM_CPU_ARM_FAMILY)
+            {
+                const bool Available = ERLabPresentation::HasPresenterLibrary();
+                const bool Forced = FParse::Param(FCommandLine::Get(), TEXT("ERHedgehogWSI"));
+                Add(Panel, SNew(SCheckBox)
+                    .IsEnabled_Lambda([GI, Available]() { return Available || GI->HedgehogWSINextLaunch(); })
+                    .IsChecked_Lambda([GI]() { return GI->HedgehogWSINextLaunch() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+                    .OnCheckStateChanged_Lambda([GI](ECheckBoxState State) { GI->SetHedgehogWSINextLaunch(State == ECheckBoxState::Checked); })
+                    [Text(TEXT("Enable HedgehogWSI (experimental) · Restart required"), 22)]);
+                Add(Panel, SNew(STextBlock).Font(MenuFont(20)).AutoWrapText(true).Text_Lambda([GI, Available, Forced]()
+                {
+                    if (!Available) return FText::FromString(TEXT("HedgehogWSI is unavailable in this build. Using native Metal."));
+                    if (Forced) return FText::FromString(TEXT("The launch flag overrides this setting. Restart without the flag to use your saved choice."));
+                    if (GI->HedgehogWSINextLaunch() == GI->HedgehogWSIAtStartup()) return FText::GetEmpty();
+                    return FText::FromString(GI->HedgehogWSINextLaunch()
+                        ? TEXT("Saved. Restart the game to enable HedgehogWSI.")
+                        : TEXT("Saved. Restart the game to return to native Metal."));
+                }));
+            }
+#endif
             auto Action=Columns(Panel);
             auto Preset=[this,Settings,Action](const TCHAR* Label,ERPerformance::EPreset Choice)
             { Add(Action(), Button(Label, [this,Settings,Choice]() { Settings->ApplyPreset(Choice); ResetRenderResolution(); OpenMenuPage(8); return FReply::Handled(); })); };
@@ -869,27 +904,6 @@ void AERPlayerController::ShowMenu(bool bShow)
             Option(TEXT("Textures · choose according to GPU memory"),{TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Ultra")},&Settings->Textures);
             Add(Panel,Text(TEXT("These graphics settings apply immediately. Texture streaming uses the hardware memory budget. Gameplay smoke remains unchanged."),20));
             Add(Panel,Button(TEXT("Reset Automatic Resolution"),[this]() { ResetRenderResolution(); return FReply::Handled(); }));
-#if PLATFORM_MAC && WITH_EDITOR
-            if (!GIsEditor)
-            {
-                const bool Available = ERLabPresentation::HasPresenterLibrary();
-                const bool Forced = FParse::Param(FCommandLine::Get(), TEXT("ERHedgehogWSI"));
-                Add(Panel, SNew(SCheckBox)
-                    .IsEnabled_Lambda([GI, Available]() { return Available || GI->HedgehogWSINextLaunch(); })
-                    .IsChecked_Lambda([GI]() { return GI->HedgehogWSINextLaunch() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-                    .OnCheckStateChanged_Lambda([GI](ECheckBoxState State) { GI->SetHedgehogWSINextLaunch(State == ECheckBoxState::Checked); })
-                    [Text(TEXT("Enable HedgehogWSI (experimental) · Restart required"), 22)]);
-                Add(Panel, SNew(STextBlock).Font(MenuFont(20)).AutoWrapText(true).Text_Lambda([GI, Available, Forced]()
-                {
-                    if (!Available) return FText::FromString(TEXT("HedgehogWSI is unavailable. The game will use native Metal."));
-                    if (Forced) return FText::FromString(TEXT("The launch flag overrides this setting. Restart without the flag to use your saved choice."));
-                    if (GI->HedgehogWSINextLaunch() == GI->HedgehogWSIAtStartup()) return FText::GetEmpty();
-                    return FText::FromString(GI->HedgehogWSINextLaunch()
-                        ? TEXT("Saved. Restart the game to enable HedgehogWSI.")
-                        : TEXT("Saved. Restart the game to return to native Metal."));
-                }));
-            }
-#endif
         }
         else if (MenuPage == 9)
         {

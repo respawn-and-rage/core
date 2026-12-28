@@ -61,11 +61,12 @@ not report the MSVC-only cases below. All four caused real failed builds (commit
 1. **Range-for never copies through `const auto`.** Write `const auto& X:` or
    `auto* X:`. `for(const auto X:Array)` over `TObjectPtr` (and any non-trivially
    copyable or large element) fails on Linux (`-Wrange-loop-construct`).
-2. **No local may hide a class member, including private inherited ones.** In any
-   `UObject`/`AActor` member function or its lambdas, avoid `Role`, `RemoteRole`,
-   `Owner`, `Instigator`, `Tags`, `Children`, `Layers`, `Controller`, `Mesh`...
-   MSVC raises C4458 as an error even for inaccessible members such as
-   `AActor::Role`; Clang stays silent. Rename the local (`LoadoutRole`).
+2. **No local or parameter may hide a class member, including private inherited ones.**
+   Before adding a name in a member function or its lambdas, check the declaring
+   class and its bases, including Unreal headers. MSVC treats C4458 as an error
+   even when Apple Clang accepts the code. Prefer names that describe the value:
+   use `WeaponBounds` for the weapon mesh bounds in a scene component
+   (`USceneComponent::Bounds`), or `LoadoutRole` in an actor (`AActor::Role`).
 3. **Convert to `bool` explicitly.** `const bool Odd=(I%2)!=0;`, never
    `const bool Odd=I%2;`: C4800 is an error on MSVC.
 4. **`FVector` is double, so `FMath::RoundToInt` is `int64`.** Round/Floor/Ceil/Trunc
@@ -74,12 +75,15 @@ not report the MSVC-only cases below. All four caused real failed builds (commit
    initialization (`FIntPoint`, `FIntVector`, `{...}` arguments), where narrowing is
    a hard MSVC error.
 
-Run this over changed files before finishing C++ work. Hits for rules 1 and 2 need
-review, not automatic rewriting; value types such as `FVector` are accepted today:
+Run this over changed files before finishing C++ work. The name check covers
+common collisions only. Review hits against the class hierarchy. For rule 1,
+value types such as `FVector` are accepted today:
 
 ```sh
 git diff --name-only HEAD -- 'Source/*.cpp' 'Source/*.h' | xargs -r grep -nE \
-  'for\( *const auto +[A-Za-z_]+ *:|\b(const )?(auto|F[A-Z][A-Za-z]+|int32|float) *[&*]? *(Role|RemoteRole|Instigator)\b *[=;(]|bool +[A-Za-z_]+ *= *[^;=!<>]*%[^;=!<>]*;|\{[^}]*FMath::(Round|Floor|Ceil|Trunc)ToInt\('
+  -e 'for\( *const auto +[A-Za-z_]+ *:' \
+  -e '\b(auto|[AFUI][A-Z][A-Za-z0-9_]*|int32|float|double|bool)\b *[&*]* *(Bounds|Role|RemoteRole|Owner|Instigator|Tags|Children|Layers|Controller|Mesh)\b' \
+  -e 'bool +[A-Za-z_]+ *= *[^;=!<>]*%[^;=!<>]*;|\{[^}]*FMath::(Round|Floor|Ceil|Trunc)ToInt\('
 ```
 
 Say which platforms were really compiled. Windows and Linux are only verified by

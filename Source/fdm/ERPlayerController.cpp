@@ -102,7 +102,7 @@
 void ERSetMacGameIcon(const FString& IconPath);
 #endif
 
-#if PLATFORM_MAC && WITH_EDITOR
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
 void UERGameInstance::SetHedgehogWSINextLaunch(bool bEnabled)
 {
     bHedgehogWSINextLaunch = bEnabled;
@@ -114,7 +114,8 @@ void UERGameInstance::SetHedgehogWSINextLaunch(bool bEnabled)
 void UERGameInstance::Init()
 {
     Super::Init();
-#if PLATFORM_MAC && WITH_EDITOR
+    if (!IsRunningDedicatedServer()) ERPerformance::LoadVSync();
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
     // The presenter can be recreated on map travel. Keep its launch preference
     // separate from the editable value, even before the first match starts.
     GConfig->GetBool(TEXT("EclipseRecoil.Performance"), TEXT("HedgehogWSI"), bHedgehogWSINextLaunch, GGameUserSettingsIni);

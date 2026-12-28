@@ -3,6 +3,9 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/CommandLine.h"
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+#include "Mac/ERLabPresentation.h"
+#endif
 
 namespace ERPerformance
 {
@@ -10,6 +13,11 @@ namespace
 {
 const int32 FrameCaps[]={60,90,120,144,0};
 const TCHAR* Section=TEXT("EclipseRecoil.Performance");
+IConsoleVariable* VSyncVariable()
+{
+    static auto* Variable=IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
+    return Variable;
+}
 void Set(const TCHAR* Name, float Value)
 {
     if(auto* Variable=IConsoleManager::Get().FindConsoleVariable(Name))
@@ -28,6 +36,42 @@ void OverrideBudget(const TCHAR* Name, bool Enabled, float Value)
 }
 }
 FSettings& Get() { static FSettings Settings; return Settings; }
+bool VSyncEnabled()
+{
+    const auto* Variable=VSyncVariable();
+    return Variable && Variable->GetInt()!=0;
+}
+bool CanChangeVSync()
+{
+    const auto* Variable=VSyncVariable();
+    return Variable && (Variable->GetFlags() & ECVF_SetByMask)<=ECVF_SetByGameOverride;
+}
+void LoadVSync()
+{
+    auto* Variable=VSyncVariable();
+    if(!Variable || (Variable->GetFlags() & ECVF_SetByMask)>ECVF_SetByCommandline) return;
+    // UE defers the launch flags until the first tick. Resolve them before
+    // the presenter starts, without writing them back to the player's profile.
+    const bool ForceOn=FParse::Param(FCommandLine::Get(),TEXT("VSync"));
+    if(ForceOn || FParse::Param(FCommandLine::Get(),TEXT("NoVSync")))
+    {
+        Variable->Set(ForceOn ? 1:0,ECVF_SetByCommandline);
+        return;
+    }
+    bool Enabled=false;
+    if(CanChangeVSync() && GConfig->GetBool(Section,TEXT("VSync"),Enabled,GGameUserSettingsIni))
+        Variable->Set(Enabled ? 1:0,ECVF_SetByGameOverride);
+}
+void SetVSync(bool bEnabled)
+{
+    if(!CanChangeVSync()) return;
+    VSyncVariable()->Set(bEnabled ? 1:0,ECVF_SetByGameOverride);
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
+    ERLabPresentation::SetVSync(bEnabled);
+#endif
+    GConfig->SetBool(Section,TEXT("VSync"),bEnabled,GGameUserSettingsIni);
+    GConfig->Flush(false,GGameUserSettingsIni);
+}
 bool UseGpuOptimizations()
 {
 #if UE_BUILD_SHIPPING

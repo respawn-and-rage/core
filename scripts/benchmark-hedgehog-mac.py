@@ -27,7 +27,7 @@ def run(path, display, hedgehog, fullscreen=False, size="1280x720", secondary=10
     print("Running", path.stem, display, flush=True)
     with tempfile.TemporaryDirectory(prefix="rr-hwsi-") as user, path.open("x") as log:
         commands = ("rhi.Metal.NonBlockingPresent 0,rhi.Metal.NonBlockingPresent,t.MaxFPS,"
-                    "r.VSync,r.DynamicGlobalIlluminationMethod,r.ScreenPercentage,r.OneFrameThreadLag,"
+                    "r.VSync 0,r.VSync,r.DynamicGlobalIlluminationMethod,r.ScreenPercentage,r.OneFrameThreadLag,"
                     "rhi.Metal.SupportsIntermediateBackBuffer")
         if secondary != 100:
             commands += f",r.SecondaryScreenPercentage.GameViewport {secondary},r.SecondaryScreenPercentage.GameViewport"

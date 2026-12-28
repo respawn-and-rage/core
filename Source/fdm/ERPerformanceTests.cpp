@@ -14,6 +14,20 @@ bool FERPerformancePreferencesTest::RunTest(const FString&)
     TGuardValue<FString> IsolatedIni(GGameUserSettingsIni,TestIni);
     ERPerformance::FSettings S;
     S.Load();
+    ERPerformance::LoadVSync();
+    auto* SyncVariable=IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
+    if(!TestNotNull(TEXT("VSync is available"),SyncVariable)) return false;
+    const bool InitialSync=ERPerformance::VSyncEnabled();
+    const bool AlreadySet=(SyncVariable->GetFlags() & ECVF_SetByMask)==ECVF_SetByGameOverride;
+    const bool Editable=ERPerformance::CanChangeVSync();
+#if PLATFORM_MAC
+    if(Editable && !AlreadySet) TestTrue(TEXT("Mac defaults to synchronized presentation"),InitialSync);
+#endif
+    if(FParse::Param(FCommandLine::Get(),TEXT("NoVSync")))
+    {
+        TestFalse(TEXT("Benchmark bypasses VSync"),InitialSync);
+        TestFalse(TEXT("Benchmark locks VSync"),Editable);
+    }
     TestEqual(TEXT("Fresh profile uses balanced scale"),S.Scale,67);
     TestEqual(TEXT("Fresh profile uses balanced frame cap"),S.FrameCap,1);
     TestEqual(TEXT("Fresh profile enables automatic resolution"),S.Automatic,1);
@@ -22,6 +36,9 @@ bool FERPerformancePreferencesTest::RunTest(const FString&)
     S.Load();
     TestEqual(TEXT("Saved default choice follows balanced"),S.Effects,2);
     TestEqual(TEXT("Saved default choice enables automatic resolution"),S.Automatic,1);
+    ERPerformance::SetVSync(!InitialSync);
+    TestEqual(TEXT("VSync applies immediately unless forced"),ERPerformance::VSyncEnabled(),Editable ? !InitialSync:InitialSync);
+    if(Editable) SyncVariable->Set(InitialSync ? 1:0,ECVF_SetByGameOverride);
     S.Defaults=0; S.Automatic=0; S.Scale=1; S.AA=0; S.Textures=3; S.MotionBlur=1; S.DepthOfField=1;
     S.Save();
     if(!FParse::Param(FCommandLine::Get(),TEXT("Multiprocess")) || FParse::Param(FCommandLine::Get(),TEXT("MultiprocessSaveConfig")))
@@ -31,6 +48,8 @@ bool FERPerformancePreferencesTest::RunTest(const FString&)
     }
     else AddInfo(TEXT("Disk reload requires -MultiprocessSaveConfig; checking cached preferences in this run."));
     ERPerformance::FSettings Loaded; Loaded.Load();
+    ERPerformance::LoadVSync();
+    TestEqual(TEXT("VSync survives reload"),ERPerformance::VSyncEnabled(),Editable ? !InitialSync:InitialSync);
     TestEqual(TEXT("Manual mode survives restart"),Loaded.Automatic,0);
     TestEqual(TEXT("1 percent survives restart"),Loaded.Scale,1);
     TestEqual(TEXT("Custom TSR choice survives restart"),Loaded.AA,0);
@@ -45,6 +64,18 @@ bool FERPerformancePreferencesTest::RunTest(const FString&)
         const auto* Variable=IConsoleManager::Get().FindConsoleVariable(Name);
         return TestNotNull(Name,Variable) ? Variable->GetInt() : INDEX_NONE;
     };
+    TestEqual(TEXT("Presets preserve VSync"),ERPerformance::VSyncEnabled(),Editable ? !InitialSync:InitialSync);
+    if(Editable)
+    {
+        ERPerformance::SetVSync(InitialSync);
+        TestEqual(TEXT("VSync toggles back"),ERPerformance::VSyncEnabled(),InitialSync);
+        if(!AlreadySet) SyncVariable->Unset(ECVF_SetByGameOverride);
+    }
+    else
+    {
+        bool SavedSync=false;
+        TestFalse(TEXT("Overrides stay out of preferences"),GConfig->GetBool(TEXT("EclipseRecoil.Performance"),TEXT("VSync"),SavedSync,TestIni));
+    }
     const bool Optimized=ERPerformance::UseGpuOptimizations();
     auto CheckShadows=[&](int32 Samples)
     {

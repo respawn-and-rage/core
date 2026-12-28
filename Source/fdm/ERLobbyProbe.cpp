@@ -222,7 +222,7 @@ void AERLobbyProbe::Tick(float DeltaTime)
         if (Write)
         {
             Check(Settings->GetFullscreenMode() == EWindowMode::WindowedFullscreen, TEXT("first_launch_fullscreen"));
-#if PLATFORM_MAC && WITH_EDITOR
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
             Check(!GI->HedgehogWSIAtStartup() && !GI->HedgehogWSINextLaunch(), TEXT("hedgehog_defaults_off"));
             GI->SetHedgehogWSINextLaunch(true);
             Check(!GI->HedgehogWSIAtStartup() && GI->HedgehogWSINextLaunch(), TEXT("hedgehog_enable_deferred"));
@@ -237,7 +237,7 @@ void AERLobbyProbe::Tick(float DeltaTime)
         {
             Check(GI->MaxPlayers == 23, TEXT("server_capacity_survives_restart"));
             Check(Settings->GetFullscreenMode() == EWindowMode::Windowed, TEXT("saved_window_mode_restored"));
-#if PLATFORM_MAC && WITH_EDITOR
+#if PLATFORM_MAC && !UE_BUILD_SHIPPING
             Check(GI->HedgehogWSIAtStartup() && GI->HedgehogWSINextLaunch(), TEXT("hedgehog_enabled_after_restart"));
             GI->SetHedgehogWSINextLaunch(false);
             Check(GI->HedgehogWSIAtStartup() && !GI->HedgehogWSINextLaunch(), TEXT("hedgehog_disable_deferred"));

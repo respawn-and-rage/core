@@ -30,5 +30,10 @@ struct FSettings
     void SetDefaults();
 };
 FSettings& Get();
+// Presentation is independent of graphics presets and their frame caps.
+void LoadVSync();
+bool VSyncEnabled();
+bool CanChangeVSync();
+void SetVSync(bool bEnabled);
 bool UseGpuOptimizations();
 }

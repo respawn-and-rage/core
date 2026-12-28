@@ -19,7 +19,7 @@
 #include "RenderingThread.h"
 #import <QuartzCore/CAMetalLayer.h>
 #import <QuartzCore/CABase.h>
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING
 #include "IMetalDynamicRHI.h"
 #import "../../HedgehogWSI/ERHedgehogPresenter.h"
 #import <QuartzCore/CADisplayLink.h>
@@ -41,19 +41,19 @@ struct FTimeline
     FShown History[64];
     double Press = 0, Polled = 0;
     int32 PreviousLag = 0;
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING
     id<ERHedgehogPresenter> Presenter = nil;
     struct FAcquisition { FStamp Stamp; double Request, Acquired; };
     FAcquisition Acquisitions[64]{};
+    ~FTimeline() { [Presenter release]; }
+    double TickStart = 0;
+    bool Audit = false;
+#endif
+#if WITH_EDITOR
     bool Benchmark = false;
     TWeakObjectPtr<AERPlayerController> Pinned;
     NSInteger PreviousLevel = NSNormalWindowLevel;
     BOOL IgnoredMouse = NO;
-    ~FTimeline() { [Presenter release]; }
-#endif
-#if !UE_BUILD_SHIPPING
-    double TickStart = 0;
-    bool Audit = false;
 #endif
 };
 using FTimelinePtr = TSharedPtr<FTimeline, ESPMode::ThreadSafe>;
@@ -78,7 +78,7 @@ static void Presented(const FTimelinePtr& State, FStamp S, double Request, doubl
 #endif
 }
 
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING
 static void CollectFrames(const FTimelinePtr& State)
 {
     if (!State->Presenter) return;
@@ -105,8 +105,10 @@ static void CollectFrames(const FTimelinePtr& State)
 @public
     ERLabPresentation::FTimelinePtr Clock;
     CAMetalLayer* Original;
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING
     BOOL NativeFallback;
+#endif
+#if WITH_EDITOR
     CADisplayLink* BenchmarkLink;
     CGDirectDisplayID BenchmarkDisplay;
     double LastCheck;
@@ -152,7 +154,7 @@ static void CollectFrames(const FTimelinePtr& State)
     ERLabPresentation::FStamp S;
     { FScopeLock Lock(&State->Mutex); S = State->Pending; }
     const double Request = CACurrentMediaTime();
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING
     if (State->Presenter && !NativeFallback)
     {
         id<CAMetalDrawable> Slot = [State->Presenter acquireForLayer:self frame:S.Frame];
@@ -263,25 +265,40 @@ static void CopySettings(CAMetalLayer* To, CAMetalLayer* From)
     To.presentsWithTransaction = From.presentsWithTransaction;
 }
 
-#if WITH_EDITOR
-static FString PresenterPath()
+#if !UE_BUILD_SHIPPING
+static ERCreatePresenter LoadPresenter()
 {
-    return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Binaries/Mac/libERHedgehog.dylib"));
+#if PLATFORM_CPU_ARM_FAMILY
+#if WITH_EDITOR
+    const FString Library = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Binaries/Mac/libERHedgehog.dylib"));
+    static void* Handle = dlopen(TCHAR_TO_UTF8(*Library), RTLD_NOW | RTLD_LOCAL);
+#else
+    // Only load the copy embedded in this app, never a library from user storage.
+    NSString* Library = [[NSBundle mainBundle].privateFrameworksPath stringByAppendingPathComponent:@"libERHedgehog.dylib"];
+    static void* Handle = Library ? dlopen(Library.fileSystemRepresentation, RTLD_NOW | RTLD_LOCAL) : nullptr;
+#endif
+    // Keep Objective-C classes loaded for the process lifetime. Require the
+    // version with live VSync changes or fall back to native Metal.
+    return Handle ? reinterpret_cast<ERCreatePresenter>(dlsym(Handle, "ERCreateHedgehogPresenterV3")) : nullptr;
+#else
+    return nullptr;
+#endif
 }
 
 bool HasPresenterLibrary()
 {
-    return FPaths::FileExists(PresenterPath());
+    return LoadPresenter() != nullptr;
 }
 
-static ERCreatePresenter LoadPresenter()
+void SetVSync(bool bEnabled)
 {
-    const FString Library = PresenterPath();
-    // Keep the Objective-C classes loaded for the life of the editor process.
-    static void* Handle = dlopen(TCHAR_TO_UTF8(*Library), RTLD_NOW | RTLD_LOCAL);
-    return Handle ? reinterpret_cast<ERCreatePresenter>(dlsym(Handle, "ERCreateHedgehogPresenter")) : nullptr;
+    const auto State = Timeline;
+    if (!State || !State->Presenter) return;
+    MainThreadCall(^{ [State->Presenter setDisplaySyncEnabled:bEnabled]; });
 }
+#endif
 
+#if WITH_EDITOR
 static void PositionBenchmark(NSWindow* W, bool BuiltIn)
 {
     for (NSScreen* Screen in NSScreen.screens)
@@ -308,8 +325,6 @@ bool Start(UWorld* World)
     const auto State = MakeShared<FTimeline, ESPMode::ThreadSafe>();
 #if !UE_BUILD_SHIPPING
     State->Audit = FParse::Param(FCommandLine::Get(),TEXT("ERLabTiming"));
-#endif
-#if WITH_EDITOR
     const auto* GI = World->GetGameInstance<UERGameInstance>();
     const bool Requested = FParse::Param(FCommandLine::Get(), TEXT("ERHedgehogWSI")) ||
         (GI && GI->HedgehogWSIAtStartup());
@@ -319,6 +334,10 @@ bool Start(UWorld* World)
         GetIMetalDynamicRHI()->RHIRunOnQueue([&Queue](MTL::CommandQueue* Native) {
             Queue = (id<MTLCommandQueue>)Native;
         }, true);
+    const IConsoleVariable* VSync = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
+    const bool Sync = !VSync || VSync->GetInt() != 0;
+#endif
+#if WITH_EDITOR
     FString DisplayName;
     const auto SlateWindow = World->GetGameViewport()->GetWindow();
     State->Benchmark = World->GetNetMode() == NM_Standalone && State->Audit &&
@@ -346,10 +365,12 @@ bool Start(UWorld* World)
         CopySettings(Layer, Layer->Original);
         Layer.maximumDrawableCount = 2;
         V.layer = Layer;
+#if !UE_BUILD_SHIPPING
+        if (Create) State->Presenter = [Create(Layer, Queue, Sync) retain];
+        UE_LOG(LogTemp, Display, TEXT("ER_HEDGEHOG active=%d format=%d requested=%d vsync=%d"),
+            State->Presenter != nil, int32(Layer.pixelFormat), int32(Requested), int32(Sync));
+#endif
 #if WITH_EDITOR
-        if (Create) State->Presenter = [Create(Layer, Queue) retain];
-        if (Requested)
-            UE_LOG(LogTemp, Display, TEXT("ER_HEDGEHOG active=%d format=%d"), State->Presenter != nil, int32(Layer.pixelFormat));
         if (State->Benchmark)
         {
             const uint32 Display = [W.screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
@@ -411,6 +432,8 @@ void Stop(UWorld* World)
                 W.level = Layer->Clock->PreviousLevel;
                 W.ignoresMouseEvents = Layer->Clock->IgnoredMouse;
             }
+#endif
+#if !UE_BUILD_SHIPPING
             [Layer->Clock->Presenter detach];
 #endif
             CopySettings(Layer->Original, Layer);
@@ -442,8 +465,10 @@ void Record(AERPlayerController* PC, AERCharacter* Player, AERCharacter* Target)
     if (!Timeline || !PC->PlayerCameraManager || PC->GetViewTarget()!=Player || !Player->Weapon) return;
     const uint64 Id = GFrameCounter;
     const auto State = Timeline;
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING
     CollectFrames(State);
+#endif
+#if WITH_EDITOR
     if (State->Benchmark && !State->Pinned.IsValid())
     {
         // Central Building seed 8318, same unobstructed spawn for both paths.
@@ -513,7 +538,7 @@ const FView* Visible(const AERCharacter* Player, bool Press)
 {
     if (!Timeline || !Player || Player->GetWorld()!=LabWorld.Get() || !Player->IsLocallyControlled() ||
         !Player->Weapon) return nullptr;
-#if WITH_EDITOR
+#if !UE_BUILD_SHIPPING
     CollectFrames(Timeline);
 #endif
     const FView* View;

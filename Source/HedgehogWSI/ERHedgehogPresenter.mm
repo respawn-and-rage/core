@@ -5,7 +5,7 @@
 
 using FPresenter = std::shared_ptr<HwsiPresenter>;
 
-// UE 5.8 MetalViewport only uses texture, layer and present on macOS.
+// UE 5.9 MetalViewport only uses texture, layer and present on macOS.
 // The real CAMetalDrawable belongs exclusively to Hedgehog's worker.
 @interface ERHedgehogSlot : NSObject
 {
@@ -76,13 +76,20 @@ using FPresenter = std::shared_ptr<HwsiPresenter>;
     return YES;
 }
 
+- (void)setDisplaySyncEnabled:(BOOL)enabled
+{
+    // Both async modes use three drawables. Only the output layer's sync
+    // flag differs, so queued frames and their presentation receipts survive.
+    Output.displaySyncEnabled = enabled;
+}
+
 - (void)detach
 {
     [Output removeFromSuperlayer];
 }
 @end
 
-extern "C" id<ERHedgehogPresenter> ERCreateHedgehogPresenter(CAMetalLayer* layer, id<MTLCommandQueue> queue)
+extern "C" id<ERHedgehogPresenter> ERCreateHedgehogPresenterV3(CAMetalLayer* layer, id<MTLCommandQueue> queue, bool sync)
 {
     if (!queue || queue.device != layer.device) return nil;
     HwsiPresenterConfig config;
@@ -107,7 +114,9 @@ extern "C" id<ERHedgehogPresenter> ERCreateHedgehogPresenter(CAMetalLayer* layer
     config.ca_metal_layer = (__bridge void*)output;
     config.width = (uint32_t)layer.drawableSize.width;
     config.height = (uint32_t)layer.drawableSize.height;
-    config.mode = HWSI_PRESENT_MODE_IMMEDIATE_ASYNC;
+    // UE only synchronizes the parent layer. Match the launch policy on the
+    // actual output too, retaining immediate mode for explicit -NoVSync runs.
+    config.mode = sync ? HWSI_PRESENT_MODE_MAILBOX_VSYNC : HWSI_PRESENT_MODE_IMMEDIATE_ASYNC;
     config.enable_presented_telemetry = true;
     HwsiPresenter* presenter = nullptr;
     if (hwsi_presenter_create(&config, &presenter) != HWSI_OK) return nil;

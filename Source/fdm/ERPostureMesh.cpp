@@ -229,8 +229,8 @@ void UERPostureMesh::RetractWeapon(const UERWeaponData& Data,const UERMovement& 
     const FTransform& Frame=GetComponentTransform();
     const bool Pistol=Data.bOneHanded && Data.Payload==EERPayload::Bullet;
     const double Unit=1./FMath::Max(.1,GetComponentScale().X),Size=Data.WorldWeaponScale;
-    const auto Bounds=Data.Mesh->GetBounds();
-    const double Tip=Bounds.Origin.X+Bounds.BoxExtent.X;
+    const auto WeaponBounds=Data.Mesh->GetBounds();
+    const double Tip=WeaponBounds.Origin.X+WeaponBounds.BoxExtent.X;
     // Measure from the grip, which stays in the hand.
     const FVector Grip=Frame.TransformPosition(Gun.TransformPosition(Data.WorldRightPalmContact));
     const FVector Line=Frame.TransformVectorNoScale(Aim).GetSafeNormal();

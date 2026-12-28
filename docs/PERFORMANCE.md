@@ -7,6 +7,11 @@ Setup → Performance saves local preferences under `EclipseRecoil.Performance`.
 Graphics changes apply immediately. The experimental Mac presenter requires a restart. Native startup
 applies the base profile for local and packaged runs; do not restore launcher overrides.
 
+**VSync (vertical sync)** applies immediately and saves independently of the
+presets and frame cap. It defaults to on for Mac and off elsewhere. Launching
+with `-VSync` or `-NoVSync` locks the checkbox for that session and preserves
+the saved preference.
+
 | Preset | Resolution | Dynamic reflections | Shadow resolution | Effects | Post | Textures | Cap |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Competitive | auto 90 FPS | off | low | minimum | low | medium | 144 |
@@ -77,7 +82,10 @@ On macOS, Fullscreen starts at desktop size and enters exclusive mode once the
 game window is stable and in the foreground. This preserves the Retina mode
 without requesting an exclusive resolution at launch. Windowed sizes remain
 available. The saved fullscreen preference stays `WindowedFullscreen` so that
-Unreal can initialize the correct drawable on restart.
+Unreal can initialize the correct drawable on restart. `Config/Mac/MacEngine.ini`
+defaults to `r.VSync=1` because native Metal can present between refreshes in
+exclusive mode. Profiles without a saved VSync choice inherit this default.
+Native Metal keeps windowed presentation synchronized even when VSync is off.
 
 The game starts with the mouse free for the menu. Gameplay requests permanent
 capture when the menu closes. If window activation captures the viewport again
@@ -85,27 +93,37 @@ while the menu is open, the controller releases it once mouse buttons are up.
 
 ## Experimental Mac presenter
 
-On Apple Silicon, run `bash scripts/build-hedgehog-mac.sh` and
+On Apple Silicon, the standalone Development game and the Development editor
+runtime launched with `-game` expose **Setup → Performance → Enable HedgehogWSI**
+above the presets. Restart the game to apply changes. Intel, Shipping and
+in-editor play do not expose this experiment.
+
+Development packages with an arm64 slice include the library. For a local
+editor build, run `bash scripts/build-hedgehog-mac.sh` and
 `scripts/build-editor.command`. The first script verifies a pinned
 [HedgehogWSI](https://github.com/masterhej/HedgehogWSI) archive and builds the
-optional arm64 library and its MIT notice in `Binaries/Mac`. In the standalone
-Mac Development editor runtime, choose **Setup → Performance → Enable HedgehogWSI**
-and restart the game. It defaults to off. Enabling or disabling saves the choice
+optional arm64 library and its MIT notice in `Binaries/Mac`.
+It defaults to off. Enabling or disabling saves the choice
 immediately for the next launch. Changing maps or graphics presets keeps the
 current session's choice. The command-line flag `-ERHedgehogWSI` forces the
 experiment on for one launch without changing the saved preference.
 The presenter starts when the local player enters gameplay. The log reports
-`ER_HEDGEHOG active=1` on success.
+`ER_HEDGEHOG active=1` on success. The same line records the requested
+presenter and the VSync setting at startup. The VSync checkbox switches the
+child layer between synchronized mailbox and immediate presentation without
+restarting the presenter.
 
 The asynchronous presenter samples a private texture after the Unreal graphics
 queue has completed rendering it. Metal presentation receipts feed the same
-visible-frame history used for aiming. A missing library or unsupported format
+visible-frame history used for aiming. A missing or incompatible library or unsupported format
 keeps native presentation. Resize or slot timeout returns the current session to
 native presentation. Leave `rhi.Metal.NonBlockingPresent` at zero.
 
 ## Verify
 
 Native: `EclipseRecoil.Menu.PerformancePreferences`, `EclipseRecoil.Player.ResolutionHysteresis`.
+Run the preferences test with `-MultiprocessSaveConfig` and an isolated user
+directory for disk reload, then repeat with `-NoVSync` for the benchmark override.
 
 For a GPU comparison in Development, alternate launches with and without
 `-ERBaselineGPU` under `-ERPerformanceAudit`. The flag bypasses the GPU budget changes
@@ -135,7 +153,9 @@ and keeps the original CoreGraphics mode while Unreal owns the display.
 The analyzer checks the window mode, shielding level, drawable dimensions,
 desktop mode ID, refresh rate stability and Metal synchronization.
 
-The benchmark alternates native and Hedgehog presentation in ABBA order with a
+The benchmark explicitly disables VSync on both paths to test throughput.
+Its results are not a check for tearing with normal game settings.
+It alternates native and Hedgehog presentation in ABBA order with a
 fixed Central Building view, Competitive effects, manual 67% scale and unlimited FPS. Each run samples
 16 seconds after 6 seconds of warm-up by default. Add `--seconds 60 --single-pair`
 for a longer stability check. Use the same options with `--analyze <log directory>`.
