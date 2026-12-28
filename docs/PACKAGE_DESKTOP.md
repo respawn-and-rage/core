@@ -24,24 +24,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-windows.ps
 | `-TargetPlatform Windows,Linux,Server` | Any subset. `All` (default) is all three, `Both` the two clients. Linux still builds the Windows Editor for cooking. |
 | `-NoUpload` | Keep packages local; the server image is still built into the local Docker daemon. Skips Butler, Docker Hub and their authentication. |
 | `-Configuration Shipping` | Clients only; default is Development. The server is always Development. |
-| `-Engine`, `-LinuxToolchain`, `-OutputRoot`, `-Butler`, `-ButlerIdentity` | Override discovered paths. |
-| `-ServerEngine <UE 5.9.0 root>` | Engine for the server; discovered automatically when omitted (see below). |
+| `-Engine <root>` | Override the shared engine for this run. Defaults to `C:\UE\5.9.0`. |
+| `-ServerEngine <root>` | Override only the dedicated server engine. Defaults to the client engine. |
+| `-LinuxToolchain`, `-OutputRoot`, `-Butler`, `-ButlerIdentity` | Override tool and output paths. |
 | `-Docker`, `-DockerCredentials`, `-DockerRepository` | Docker CLI, credentials file (default `.secrets\dockerhub.json`), `namespace/name` override. |
 | `-UploadOnly <run or platform dir>` | Retry pending uploads without compiling; filter with `-TargetPlatform`, validate with `-Check`. |
 
 ### One source engine for all targets
 
-Check out Epic's UE tag `5.9.0-release` and run `Setup.bat` in the engine root.
-From a clean `core` checkout with assets mounted, run these commands in PowerShell,
-adjusting the engine path:
+Windows builds use `C:\UE\<major.minor.patch>` for the exact version required by the
+project. Check out Epic's `5.9.0-release` tag in `C:\UE\5.9.0` and run
+`C:\UE\5.9.0\Setup.bat`. The script checks `Engine\Build\Build.version` in that
+checkout. It ignores engine environment variables, Launcher manifests and registry
+entries. A missing or incompatible engine fails preflight.
+
+From a clean `core` checkout with assets mounted, run in PowerShell:
 
 ```powershell
-$env:UE_ENGINE_ROOT = 'D:\UnrealSource\UE_5.9'
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-windows.ps1 -Check -NoUpload
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-windows.ps1 -NoUpload
 ```
 
-The first command after setting the path checks dependencies. The second builds
+The first command checks dependencies. The second builds
 both clients and the local server image. With no server override, all three share
 one workspace and one Win64 Editor build. The first run builds ShaderCompileWorker
 and the project Editor from source. Allow extra space on the engine drive for
@@ -50,15 +54,15 @@ intermediate files and binaries. The Epic Launcher is optional.
 ### Requirements
 
 - UE 5.9.0 source checkout after `Setup.bat` or an Installed Build with the selected
-  target platforms. Pass `-Engine <root>` or set `UE_ENGINE_ROOT` to the directory
-  containing `Engine`. The helper also searches Epic's registry and standard paths.
+  target platforms. The engine root is the directory containing `Engine`.
 - Visual Studio 2022/2026 or Build Tools with C++ desktop/game tools, MSVC x64 and
   matching ATL. The helper reads `Engine/Config/Windows/Windows_SDK.json` for allowed
   compiler versions and exclusions.
 - Windows SDK 10.0.22621.0+.
 - Epic Linux cross toolchain **`v26_clang-20.1.8-rockylinux8`**.
-  `LINUX_MULTIARCH_ROOT` must point to the version root that contains
-  `ToolchainVersion.txt`, not its `bin` folder. No VM or WSL is needed.
+  The script checks the engine's bundled SDK directory when the toolchain path
+  is unset. For a separate install, pass `-LinuxToolchain` with the version directory
+  containing `ToolchainVersion.txt`. The helper also accepts `LINUX_MULTIARCH_ROOT`.
 - Butler on PATH with one `butler login`; `BUTLER_API_KEY` is also accepted.
 - Server only: a UE 5.9.0 engine that can build **Linux Development Server** targets,
   Docker Desktop in Linux-container mode with buildx, and Docker Hub credentials.
@@ -82,13 +86,9 @@ Epic Launcher engines cannot build `Server` targets. The server needs a UE 5.9.0
 engine (a clone of the `5.9.0-release` tag after `Setup.bat`) or an Installed Build made
 with server support (`BuildGraph ... -set:WithServer=true -set:WithLinux=true`).
 `server-image.py check-engine` reads its `InstalledPlatformConfigurations` and never
-overrides them. The engine is chosen in this order:
-
-1. `-ServerEngine <root>`, else the `UE_SERVER_ENGINE_ROOT` environment variable. An
-   explicit choice that fails the check stops the preflight; there is no fallback.
-2. Otherwise the first UE 5.9.0 that passes the check among the client engine and the
-   engines registered by UnrealVersionSelector (`HKCU\SOFTWARE\Epic Games\Unreal Engine\Builds`,
-   where a source engine's `Setup.bat` or *Switch Unreal Engine version* registers it). When it differs from `-Engine`, the server gets its own workspace
+overrides them. The server uses the same engine as the clients unless
+`-ServerEngine` is passed. If the selected engine lacks server support, preflight
+stops and reports the reason. When it differs from `-Engine`, the server gets its own workspace
 (`<run>\server-project`, Fab plugins still copied from `-Engine` as source) and its own
 Editor build, so the first source-engine run compiles the engine. The Linux toolchain
 is the same v26 one.

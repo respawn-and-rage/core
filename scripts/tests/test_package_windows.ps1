@@ -24,15 +24,12 @@ function Assert-Throws([scriptblock]$Action, [string]$Pattern) {
 
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('RR PowerShell tests ' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temporary | Out-Null
-$savedProgramFiles = $env:ProgramFiles
 $savedProgramFilesX86 = ${env:ProgramFiles(x86)}
-$savedProgramData = $env:ProgramData
 $savedUserProfile = $env:USERPROFILE
 $savedButlerKey = $env:BUTLER_API_KEY
 $savedLinuxRoot = $env:LINUX_MULTIARCH_ROOT
 $Engine = $null
 $logFile = $null
-$addedCDrive = $false
 try {
     $shell = (Get-Process -Id $PID).Path
     Invoke-Native $shell @('-NoProfile', '-Command', 'exit 0')
@@ -74,35 +71,21 @@ try {
     Assert-True ($problems.Count -eq 2) 'Preflight must collect independent failures'
     Assert-True ($problems[1] -match 'missing compiler: install compiler') 'Preflight must retain corrective messages'
 
-    # Test actual Launcher JSON discovery with the registry absent. Windows-only
-    # locations are mapped into a temporary tree; no real registry is touched.
-    function Get-ItemProperty { param($Path, $ErrorAction) return $null }
-    if (-not (Get-PSDrive C -ErrorAction SilentlyContinue)) {
-        New-PSDrive -Name C -PSProvider FileSystem -Root $temporary | Out-Null
-        $addedCDrive = $true
-    }
-    $env:ProgramFiles = Join-Path $temporary 'Program Files'
-    $env:ProgramData = Join-Path $temporary 'ProgramData'
-    $preferred = $env:UE_ENGINE_ROOT
-    $env:UE_ENGINE_ROOT = $null
-    $engineFolder = Join-Path $temporary 'Custom Epic location\UE_5.9'
+    # A missing installation must not select a different engine on this machine.
+    $requiredUEVersion = '5.9.0'
+    Assert-True ((Find-Engine) -eq 'C:\UE\5.9.0') 'Default engine uses the full pinned version'
+    $engineFolder = Join-Path $temporary 'Custom engine with spaces'
+    $Engine = $engineFolder
+    Assert-True ((Find-Engine) -eq $engineFolder) '-Engine selects a different root for this run'
+    Assert-Throws { Assert-Engine (Find-Engine) } 'Missing .*Build.version'
     $buildFolder = Join-Path $engineFolder 'Engine\Build'
     New-Item -ItemType Directory -Path $buildFolder -Force | Out-Null
-    $manifestFolder = Join-Path $env:ProgramData 'Epic\UnrealEngineLauncher'
-    New-Item -ItemType Directory -Path $manifestFolder -Force | Out-Null
-    @{ InstallationList = @(@{ AppName = 'UE_5.9'; InstallLocation = $engineFolder }) } |
-        ConvertTo-Json -Depth 4 | Set-Content (Join-Path $manifestFolder 'LauncherInstalled.dat')
+    @{ MajorVersion = 5; MinorVersion = 9; PatchVersion = 1 } | ConvertTo-Json |
+        Set-Content (Join-Path $buildFolder 'Build.version')
+    Assert-Throws { Assert-Engine (Find-Engine) } 'requires exactly UE 5.9.0. Found 5.9.1'
     @{ MajorVersion = 5; MinorVersion = 9; PatchVersion = 0 } | ConvertTo-Json |
         Set-Content (Join-Path $buildFolder 'Build.version')
-    # On Unix C: is not mounted. Missing Windows default paths are intentionally
-    # ignored just as absent directories are on Windows.
-    $found = Find-Engine
-    Assert-True ($found -eq [IO.Path]::GetFullPath($engineFolder)) 'Discover custom engine from Launcher manifest'
-    $Engine = $engineFolder
-    Assert-True ((Find-Engine) -eq $found) 'Explicit engine path must override discovery'
     $Engine = $null
-    $env:UE_ENGINE_ROOT = $engineFolder
-    Assert-True ((Find-Engine) -eq $found) 'Discover engine from UE_ENGINE_ROOT'
     Assert-Throws { Assert-FreeSpace $temporary ([double]::MaxValue) } 'Need at least'
     Assert-FreeSpace (Join-Path $temporary 'not-yet-created\output') 0
 
@@ -224,53 +207,30 @@ try {
     $DockerRepository = 'rr/override'
     Assert-True ((Get-DockerRepository) -eq 'rr/override') '-DockerRepository overrides the file'
 
-    # Server engine discovery: explicit choices never fall back; otherwise the
-    # client engine first, then UnrealVersionSelector registrations.
-    $savedServerRoot = $env:UE_SERVER_ENGINE_ROOT
-    $env:UE_SERVER_ENGINE_ROOT = $null
-    $launcherEngine = Join-Path $temporary 'Launcher UE_5.9'
-    $sourceEngine = Join-Path $temporary 'Source UE_5.9'
-    $oldEngine = Join-Path $temporary 'Source UE_5.8'
-    foreach ($item in @(@($launcherEngine, 9, 0), @($sourceEngine, 9, 0), @($oldEngine, 8, 3))) {
-        New-Item -ItemType Directory -Path (Join-Path $item[0] 'Engine\Build') -Force | Out-Null
-        @{ MajorVersion = 5; MinorVersion = $item[1]; PatchVersion = $item[2] } | ConvertTo-Json |
-            Set-Content -LiteralPath (Join-Path $item[0] 'Engine\Build\Build.version')
-    }
-    $serverCapable = @()
+    # The server shares the selected engine unless explicitly overridden.
+    $ServerEngine = $null
     $checkedEngines = New-Object 'System.Collections.Generic.List[string]'
     function Get-ServerEngineProblem([string]$EngineRoot) {
         $checkedEngines.Add($EngineRoot)
-        if ($serverCapable -notcontains $EngineRoot) { 'no Linux Server targets' }
-    }
-    function Get-ItemProperty { param($Path, $ErrorAction)
-        if ($Path -like '*Unreal Engine\Builds') {
-            [pscustomobject]@{ '{OLD-GUID}' = $oldEngine; '{SOURCE-GUID}' = ($sourceEngine + '\'); PSPath = 'registry' }
-        }
+        if ($EngineRoot -eq $engineFolder) { 'no Linux Server targets' }
     }
     try {
-        $ServerEngine = $null
-        Assert-Throws { Find-ServerEngine $launcherEngine } 'UE_SERVER_ENGINE_ROOT'
-        Assert-True (-not ($checkedEngines -contains $oldEngine)) 'Other engine versions must not be checked'
-        $serverCapable = @($sourceEngine)
+        Assert-True ((Find-ServerEngine (Find-Engine)) -eq 'C:\UE\5.9.0') 'All targets share the versioned source root'
+        $Engine = Join-Path $temporary 'Shared source engine'
+        Assert-True ((Find-ServerEngine (Find-Engine)) -eq $Engine) '-Engine changes the shared root'
+        $Engine = $engineFolder
         $checkedEngines.Clear()
-        Assert-True ((Find-ServerEngine $launcherEngine) -eq $sourceEngine) 'Registered source engine must be found'
-        Assert-True ($checkedEngines[0] -eq $launcherEngine) 'The client engine is tried first'
-        $serverCapable = @($launcherEngine, $sourceEngine)
-        Assert-True ((Find-ServerEngine $launcherEngine) -eq $launcherEngine) 'A server-capable client engine avoids a second workspace'
-        $serverCapable = @($sourceEngine)
-        $env:UE_SERVER_ENGINE_ROOT = $launcherEngine
-        Assert-Throws { Find-ServerEngine $launcherEngine } 'no Linux Server targets'
-        $env:UE_SERVER_ENGINE_ROOT = $sourceEngine
-        Assert-True ((Find-ServerEngine $launcherEngine) -eq $sourceEngine) 'UE_SERVER_ENGINE_ROOT is honored'
-        $ServerEngine = $oldEngine
-        $checkedEngines.Clear()
-        Assert-Throws { Find-ServerEngine $launcherEngine } 'cannot build'
-        Assert-True ($checkedEngines.Count -eq 1) '-ServerEngine overrides the environment and never falls back'
-        $ServerEngine = $null
+        Assert-Throws { Find-ServerEngine (Find-Engine) } 'no Linux Server targets'
+        Assert-True ($checkedEngines.Count -eq 1) 'A failed server check must not select another engine'
+        $ServerEngine = Join-Path $temporary 'Server source'
+        Assert-True ((Find-ServerEngine (Find-Engine)) -eq $ServerEngine) '-ServerEngine overrides only the server'
+        Assert-True ((Find-Engine) -eq $engineFolder) 'The client retains its explicit engine'
+        $ServerEngine = $engineFolder
+        Assert-Throws { Find-ServerEngine (Find-Engine) } 'cannot build'
     } finally {
-        $env:UE_SERVER_ENGINE_ROOT = $savedServerRoot
+        $Engine = $null
+        $ServerEngine = $null
         Remove-Item Function:Get-ServerEngineProblem
-        function Get-ItemProperty { param($Path, $ErrorAction) return $null }
     }
 
     $assetSetup = Join-Path $temporary 'Repo with spaces\scripts\setup-assets.py'
@@ -489,13 +449,9 @@ try {
     Assert-True ($null -eq $script:logFile) 'Cleanup must not write back into deleted logs'
     Write-Host 'WINDOWS_HELPER_TESTS_PASS'
 } finally {
-    $env:ProgramFiles = $savedProgramFiles
     ${env:ProgramFiles(x86)} = $savedProgramFilesX86
-    $env:ProgramData = $savedProgramData
     $env:USERPROFILE = $savedUserProfile
     $env:BUTLER_API_KEY = $savedButlerKey
     $env:LINUX_MULTIARCH_ROOT = $savedLinuxRoot
-    if (Test-Path variable:preferred) { $env:UE_ENGINE_ROOT = $preferred }
-    if ($addedCDrive) { Remove-PSDrive C }
     Remove-Item -LiteralPath $temporary -Recurse -Force
 }

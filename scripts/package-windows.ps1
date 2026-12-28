@@ -6,15 +6,15 @@ Clients are uploaded with Butler, the server as a Docker image to Docker Hub.
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-windows.ps1 -InitAssets
 .EXAMPLE
-.\scripts\package-windows.ps1 -Check -NoUpload -Engine 'D:\UnrealSource\UE_5.9'
+.\scripts\package-windows.ps1 -Check -NoUpload
 .EXAMPLE
 .\scripts\package-windows.ps1 -TargetPlatform Windows,Linux
 .NOTES
 Uses an external build workspace with shared Content; close Unreal Editor first.
 Creates/validates asset junctions automatically after tool checks pass.
 Uploads unless -NoUpload is passed. -Check never builds or uploads.
-Server engine: -ServerEngine, else UE_SERVER_ENGINE_ROOT, else the first UE 5.9.0 able to
-build Linux Server among the client engine and engines registered by UnrealVersionSelector.
+All targets use C:\UE\5.9.0 by default. -Engine overrides the shared root for this run.
+-ServerEngine selects a separate engine for the dedicated server only.
 #>
 [CmdletBinding()]
 param(
@@ -41,6 +41,7 @@ $projectRoot = Split-Path $PSScriptRoot -Parent
 $uproject = Join-Path $projectRoot 'RespawnAndRage.uproject'
 $problems = New-Object 'System.Collections.Generic.List[string]'
 $logFile = $null
+$requiredUEVersion = '5.9.0'
 $resolvedEngine = $null
 $resolvedServerEngine = $null
 $previousLinuxRoot = $env:LINUX_MULTIARCH_ROOT
@@ -108,26 +109,7 @@ function Invoke-AssetSetup([string]$SetupScript, [switch]$ReadOnly, [switch]$Fet
 
 function Find-Engine {
     if ($Engine) { return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Engine) }
-    $candidates = @($env:UE_ENGINE_ROOT)
-    $registered = Get-ItemProperty 'HKLM:\SOFTWARE\EpicGames\Unreal Engine\5.9' -ErrorAction SilentlyContinue
-    if ($registered) { $candidates += $registered.InstalledDirectory }
-    $launcherFile = Join-Path $env:ProgramData 'Epic\UnrealEngineLauncher\LauncherInstalled.dat'
-    if (Test-Path -LiteralPath $launcherFile) {
-        $launcher = Get-Content -LiteralPath $launcherFile -Raw | ConvertFrom-Json
-        $candidates += @($launcher.InstallationList | Where-Object AppName -eq 'UE_5.9' | ForEach-Object InstallLocation)
-    }
-    $candidates += @('C:\Unreal\UE_5.9', (Join-Path $env:ProgramFiles 'Epic Games\UE_5.9'))
-    foreach ($candidate in $candidates) {
-        if (-not $candidate) { continue }
-        $versionFile = Join-Path $candidate 'Engine\Build\Build.version'
-        if (Test-Path -LiteralPath $versionFile) {
-            $version = Get-Content -LiteralPath $versionFile -Raw | ConvertFrom-Json
-            if ("$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)" -eq '5.9.0') {
-                return [IO.Path]::GetFullPath($candidate)
-            }
-        }
-    }
-    throw 'Specify a UE 5.9.0 source or installed engine with -Engine ''D:\UnrealSource\UE_5.9'' or UE_ENGINE_ROOT.'
+    return "C:\UE\$requiredUEVersion"
 }
 
 function Test-InstalledEngine([string]$EngineRoot) {
@@ -135,9 +117,14 @@ function Test-InstalledEngine([string]$EngineRoot) {
 }
 
 function Assert-Engine([string]$EngineRoot) {
-    $version = Get-Content -LiteralPath (Join-Path $EngineRoot 'Engine\Build\Build.version') -Raw | ConvertFrom-Json
-    if ("$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)" -ne '5.9.0') {
-        throw 'This project requires exactly UE 5.9.0.'
+    $versionFile = Join-Path $EngineRoot 'Engine\Build\Build.version'
+    if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) {
+        throw "Missing $versionFile. Check the UE $requiredUEVersion root or pass -Engine <root>."
+    }
+    $version = Get-Content -LiteralPath $versionFile -Raw | ConvertFrom-Json
+    $actualVersion = "$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)"
+    if ($actualVersion -ne $requiredUEVersion) {
+        throw "This project requires exactly UE $requiredUEVersion. Found $actualVersion in $EngineRoot."
     }
     $required = @('Engine\Build\BatchFiles\Build.bat', 'Engine\Build\BatchFiles\RunUAT.bat')
     if (Test-InstalledEngine $EngineRoot) {
@@ -150,7 +137,7 @@ function Assert-Engine([string]$EngineRoot) {
     }
     foreach ($file in $required) {
         if (-not (Test-Path -LiteralPath (Join-Path $EngineRoot $file) -PathType Leaf)) {
-            throw "Missing $file. Check the UE 5.9.0 checkout or installed engine."
+            throw "Missing $file. Check the UE $requiredUEVersion checkout or installed engine."
         }
     }
     $dotnet = @(Get-ChildItem (Join-Path $EngineRoot 'Engine\Binaries\ThirdParty\DotNet\*\win-x64\dotnet.exe') -ErrorAction SilentlyContinue)
@@ -176,40 +163,16 @@ function Get-ServerEngineProblem([string]$EngineRoot) {
 }
 
 function Find-ServerEngine([string]$ClientEngine) {
-    # An explicit choice (parameter or UE_SERVER_ENGINE_ROOT) never falls back silently.
-    $explicit = $ServerEngine
-    if (-not $explicit) { $explicit = $env:UE_SERVER_ENGINE_ROOT }
-    if ($explicit) {
-        $path = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($explicit)).TrimEnd('\', '/')
-        $problem = Get-ServerEngineProblem $path
-        if (-not $problem) { return $path }
-        throw "Server engine $path cannot build the Linux server: $problem. Use a UE 5.9.0 source engine (after Setup.bat), or skip the server with -TargetPlatform Windows,Linux."
+    $path = $ClientEngine
+    if ($ServerEngine) {
+        $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ServerEngine)
     }
-    # The client engine first (no second workspace), then engines registered by
-    # UnrealVersionSelector, which is where source builds appear.
-    $candidates = @()
-    if ($ClientEngine) { $candidates += $ClientEngine }
-    $builds = Get-ItemProperty 'HKCU:\SOFTWARE\Epic Games\Unreal Engine\Builds' -ErrorAction SilentlyContinue
-    if ($builds) {
-        $candidates += @($builds.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and $_.Value } |
-            ForEach-Object { [string]$_.Value })
+    $path = $path.TrimEnd('\', '/')
+    $problem = Get-ServerEngineProblem $path
+    if ($problem) {
+        throw "Server engine $path cannot build the Linux server: $problem. Run Setup.bat in the source checkout, pass -ServerEngine <root>, or skip the server with -TargetPlatform Windows,Linux."
     }
-    $tried = @()
-    foreach ($candidate in $candidates) {
-        try { $path = [IO.Path]::GetFullPath($candidate).TrimEnd('\', '/') } catch { continue }
-        if ($tried -contains $path) { continue }
-        $tried += $path
-        $versionFile = Join-Path $path 'Engine\Build\Build.version'
-        if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) { continue }
-        $version = Get-Content -LiteralPath $versionFile -Raw | ConvertFrom-Json
-        if ("$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)" -ne '5.9.0') { continue }
-        $problem = Get-ServerEngineProblem $path
-        if (-not $problem) { return $path }
-        Write-Host "Server engine skipped: $path ($problem)"
-    }
-    throw ('No UE 5.9.0 engine able to build Linux Server targets (Epic Launcher engines never can). Pass -ServerEngine ' +
-        'or set UE_SERVER_ENGINE_ROOT to a source engine (after Setup.bat), register it with UnrealVersionSelector, ' +
-        'or skip the server with -TargetPlatform Windows,Linux.')
+    return $path
 }
 
 function Assert-FreeSpace([string]$Path, [double]$MinimumGiB) {
@@ -303,7 +266,7 @@ function Assert-EnabledPlugins([string]$EngineRoot, [string]$ProjectRoot) {
         # automatic $Matches hashtable, losing the selected FileInfo objects.
         $pluginCandidates = @($projectPlugins | Where-Object BaseName -eq $reference.Name)
         if (-not $pluginCandidates.Count) { $pluginCandidates = @($enginePlugins | Where-Object BaseName -eq $reference.Name) }
-        if ($pluginCandidates.Count -ne 1) { throw "Plugin $($reference.Name) missing or ambiguous. Install the UE 5.9 Windows version (engine or project Plugins folder)." }
+        if ($pluginCandidates.Count -ne 1) { throw "Plugin $($reference.Name) missing or ambiguous. Install the UE $requiredUEVersion Windows version (engine or project Plugins folder)." }
         $descriptor = $pluginCandidates[0]
         $plugin = Get-Content -LiteralPath $descriptor.FullName -Raw | ConvertFrom-Json
         if (($descriptor.FullName -match '[/\\]Marketplace[/\\]' -or $descriptor -in $projectPlugins) -and $plugin.Modules) {
@@ -408,7 +371,7 @@ function Assert-Elf64([string]$Path) {
 function Assert-LinuxToolchain([string]$EngineRoot) {
     $sdk = Get-Content -LiteralPath (Join-Path $EngineRoot 'Engine\Config\Linux\Linux_SDK.json') -Raw | ConvertFrom-Json
     $requiredVersion = 'v26_clang-20.1.8-rockylinux8'
-    if ($sdk.MainVersion -ne $requiredVersion) { throw "Unexpected engine Linux SDK requirement: $($sdk.MainVersion). UE 5.9.0/v26 required." }
+    if ($sdk.MainVersion -ne $requiredVersion) { throw "Unexpected engine Linux SDK requirement: $($sdk.MainVersion). UE $requiredUEVersion/v26 required." }
     $root = $LinuxToolchain
     if (-not $root) { $root = $env:LINUX_MULTIARCH_ROOT }
     if (-not $root) { $root = Join-Path $EngineRoot "Engine\Extras\ThirdPartyNotUE\SDKs\HostWin64\Linux\$requiredVersion" }
@@ -447,7 +410,7 @@ function Assert-LinuxSupport([string]$EngineRoot) {
     if (-not (Test-InstalledEngine $EngineRoot)) {
         $module = 'Engine\Source\Developer\Linux\LinuxTargetPlatform\LinuxTargetPlatform.Build.cs'
         if (-not (Test-Path -LiteralPath (Join-Path $EngineRoot $module) -PathType Leaf)) {
-            throw "Missing $module. Restore Linux support in the UE 5.9.0 checkout."
+            throw "Missing $module. Restore Linux support in the UE $requiredUEVersion checkout."
         }
         return
     }
@@ -455,7 +418,7 @@ function Assert-LinuxSupport([string]$EngineRoot) {
     $target = 'UnrealGame.target'
     if ($Configuration -eq 'Shipping') { $target = 'UnrealGame-Linux-Shipping.target' }
     if (-not $modules.Count -or -not (Test-Path -LiteralPath (Join-Path $EngineRoot "Engine\Binaries\Linux\$target"))) {
-        throw 'In Epic Launcher, enable Linux target support for UE 5.9.0 and verify the engine installation.'
+        throw "In Epic Launcher, enable Linux target support for UE $requiredUEVersion and verify the engine installation."
     }
 }
 
@@ -677,15 +640,16 @@ try {
         # Target.cs also calls python, so a working py.exe alone is insufficient.
         Invoke-Native 'python.exe' @('-c', 'import sys; print(sys.version); sys.exit(0 if sys.version_info >= (3,9) else 1)')
     }
-    Test-Dependency 'Unreal Engine 5.9.0 (source or Installed Build)' {
-        $script:resolvedEngine = Find-Engine
+    Test-Dependency "Unreal Engine $requiredUEVersion (source or Installed Build)" {
+        $enginePath = Find-Engine
+        Assert-Engine $enginePath
+        $script:resolvedEngine = $enginePath
         Write-Host "Engine found: $resolvedEngine"
-        Assert-Engine $resolvedEngine
     }
     if ($resolvedEngine) {
         Test-Dependency 'MSVC x64 and ATL (UE minimum and banned compiler versions)' { Assert-MSVC $resolvedEngine }
         if ($platforms -contains 'Windows') {
-            Test-Dependency 'UE 5.9 Windows redistributables for packaging' { Assert-WindowsPrerequisites $resolvedEngine }
+            Test-Dependency "UE $requiredUEVersion Windows redistributables for packaging" { Assert-WindowsPrerequisites $resolvedEngine }
         }
     }
     Test-Dependency 'Windows SDK 10.0.22621+' {
@@ -713,7 +677,7 @@ try {
             Test-Dependency 'Linux v26 toolchain (clang 20.1.8 and C++20 link)' { Assert-LinuxToolchain $resolvedEngine }
         }
         if ($buildServer) {
-            Test-Dependency 'UE 5.9.0 with Linux dedicated server support' {
+            Test-Dependency "UE $requiredUEVersion with Linux dedicated server support" {
                 $script:resolvedServerEngine = Find-ServerEngine $resolvedEngine
                 Write-Host "Server engine: $resolvedServerEngine"
             }

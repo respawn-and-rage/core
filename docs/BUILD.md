@@ -7,7 +7,7 @@ Daily compile and run. Packaging: [PACKAGE_MAC.md](PACKAGE_MAC.md), [PACKAGE_DES
 
 ## Prerequisites
 
-- Unreal Engine **5.9.0** (`/Users/Shared/Epic Games/UE_5.9` on Mac).
+- Unreal Engine **5.9.0** (`C:\UE\5.9.0` on Windows, `/Users/Shared/Epic Games/UE_5.9` on Mac).
 - Python 3.10+ on Mac (3.9+ on Windows, as `python.exe`), Git, Git LFS.
 - Access to the three private asset repositories:
 
