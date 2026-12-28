@@ -29,10 +29,29 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-windows.ps
 | `-Docker`, `-DockerCredentials`, `-DockerRepository` | Docker CLI, credentials file (default `.secrets\dockerhub.json`), `namespace/name` override. |
 | `-UploadOnly <run or platform dir>` | Retry pending uploads without compiling; filter with `-TargetPlatform`, validate with `-Check`. |
 
-Requirements:
+### One source engine for all targets
 
-- UE 5.9.0 Installed Build with **Windows and Linux target support**. Found through
-  `UE_ENGINE_ROOT`, Epic's registry or standard paths.
+Check out Epic's UE tag `5.9.0-release` and run `Setup.bat` in the engine root.
+From a clean `core` checkout with assets mounted, run these commands in PowerShell,
+adjusting the engine path:
+
+```powershell
+$env:UE_ENGINE_ROOT = 'D:\UnrealSource\UE_5.9'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-windows.ps1 -Check -NoUpload
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-windows.ps1 -NoUpload
+```
+
+The first command after setting the path checks dependencies. The second builds
+both clients and the local server image. With no server override, all three share
+one workspace and one Win64 Editor build. The first run builds ShaderCompileWorker
+and the project Editor from source. Allow extra space on the engine drive for
+intermediate files and binaries. The Epic Launcher is optional.
+
+### Requirements
+
+- UE 5.9.0 source checkout after `Setup.bat` or an Installed Build with the selected
+  target platforms. Pass `-Engine <root>` or set `UE_ENGINE_ROOT` to the directory
+  containing `Engine`. The helper also searches Epic's registry and standard paths.
 - Visual Studio 2022/2026 or Build Tools with C++ desktop/game tools, MSVC x64 and
   matching ATL. The helper reads `Engine/Config/Windows/Windows_SDK.json` for allowed
   compiler versions and exclusions.
@@ -205,6 +224,7 @@ The 60 Hz setting is a cap, not a measured guarantee under load.
 ## Verify
 
 ```sh
+pwsh -NoProfile -File scripts/tests/test_package_windows.ps1
 python3 -m unittest discover -s scripts/tests -p test_build_server_linux.py
 python3 -m unittest discover -s scripts/tests -p test_server_image.py
 ```

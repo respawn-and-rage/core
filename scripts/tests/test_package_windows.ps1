@@ -149,6 +149,7 @@ try {
     }
     $projectFile = Join-Path $temporary 'Game source\RespawnAndRage.uproject'
     $archiveFolder = Join-Path $temporary 'Output folder\dist'
+    Set-Content -LiteralPath (Join-Path $buildFolder 'InstalledBuild.txt') -Value ''
     Assert-Throws { Invoke-EditorBuild $engineFolder $projectFile } 'compiler failure'
     Assert-True ($invocations.Count -eq 1) 'A failed Editor build must stop before UAT'
     $invocations.Clear()
@@ -161,6 +162,9 @@ try {
     Invoke-PackageBuild $engineFolder $projectFile $archiveFolder 'Shipping' 'Windows'
     Invoke-PackageBuild $engineFolder $projectFile $archiveFolder 'Shipping' 'Linux'
     Assert-True ($invocations.Count -eq 3) 'Compile Editor once and package both platforms'
+    foreach ($call in $invocations[1..2]) {
+        Assert-True ($call.arguments -contains '-installed') 'Installed clients require -installed'
+    }
     Assert-True ($invocations[0].arguments[2] -eq 'Development') 'Editor configuration must remain Development'
     Assert-True ($invocations[1].arguments -contains '-clientconfig=Shipping') 'Game configuration must honor Shipping'
     Assert-True ($invocations[1].arguments -contains "-archivedirectory=$archiveFolder") 'Archive paths with spaces must remain one argument'
@@ -169,6 +173,29 @@ try {
     Assert-True (-not ($invocations[2].arguments -contains '-prereqs')) 'Linux package must not stage Windows prerequisites'
     $invocations.Clear()
     $serverEngine = Join-Path $temporary 'Source engine'
+    # A checkout after Setup.bat has no Editor, UBT binaries or Linux receipts yet.
+    foreach ($file in @('Engine\Build\BatchFiles\Build.bat', 'Engine\Build\BatchFiles\RunUAT.bat',
+            'Engine\Source\Runtime\Engine\Engine.Build.cs',
+            'Engine\Source\Programs\UnrealBuildTool\UnrealBuildTool.csproj',
+            'Engine\Binaries\ThirdParty\DotNet\8.0.0\win-x64\dotnet.exe')) {
+        New-Item -ItemType File -Path (Join-Path $serverEngine $file) -Force | Out-Null
+    }
+    Copy-Item (Join-Path $buildFolder 'Build.version') (Join-Path $serverEngine 'Engine\Build')
+    Assert-Engine $serverEngine
+    Assert-Throws { Assert-LinuxSupport $serverEngine } 'LinuxTargetPlatform.Build.cs'
+    New-Item -ItemType File -Force -Path (Join-Path $serverEngine 'Engine\Source\Developer\Linux\LinuxTargetPlatform\LinuxTargetPlatform.Build.cs') | Out-Null
+    Assert-LinuxSupport $serverEngine
+    $invocations.Clear()
+    Invoke-EditorBuild $serverEngine $projectFile
+    Invoke-PackageBuild $serverEngine $projectFile $archiveFolder 'Development' 'Windows'
+    Invoke-PackageBuild $serverEngine $projectFile $archiveFolder 'Development' 'Linux'
+    Assert-True ($invocations.Count -eq 4) 'Source builds compile the shader worker and Editor once for both clients'
+    Assert-True ($invocations[0].arguments[0] -eq 'ShaderCompileWorker') 'Source cooking needs the shader worker'
+    Assert-True ($invocations[1].arguments[0] -eq 'RespawnAndRageEditor') 'Build the project Editor from source'
+    foreach ($call in $invocations[2..3]) {
+        Assert-True ($call.arguments -notcontains '-installed') 'Source clients must use source UAT settings'
+    }
+    $invocations.Clear()
     Invoke-ServerPackageBuild $serverEngine $projectFile $archiveFolder
     $serverArguments = $invocations[0].arguments
     Assert-True ($invocations[0].path -eq (Join-Path $serverEngine 'Engine\Build\BatchFiles\RunUAT.bat')) 'Server must cook with the server engine'

@@ -6,7 +6,7 @@ Clients are uploaded with Butler, the server as a Docker image to Docker Hub.
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-windows.ps1 -InitAssets
 .EXAMPLE
-.\scripts\package-windows.ps1 -Check -Engine 'D:\Epic Games\UE_5.9' -ServerEngine 'D:\UnrealSource\UE_5.9'
+.\scripts\package-windows.ps1 -Check -NoUpload -Engine 'D:\UnrealSource\UE_5.9'
 .EXAMPLE
 .\scripts\package-windows.ps1 -TargetPlatform Windows,Linux
 .NOTES
@@ -127,7 +127,35 @@ function Find-Engine {
             }
         }
     }
-    throw 'Install UE 5.9.0 in Epic Launcher, or specify -Engine ''D:\Epic Games\UE_5.9''.'
+    throw 'Specify a UE 5.9.0 source or installed engine with -Engine ''D:\UnrealSource\UE_5.9'' or UE_ENGINE_ROOT.'
+}
+
+function Test-InstalledEngine([string]$EngineRoot) {
+    Test-Path -LiteralPath (Join-Path $EngineRoot 'Engine\Build\InstalledBuild.txt') -PathType Leaf
+}
+
+function Assert-Engine([string]$EngineRoot) {
+    $version = Get-Content -LiteralPath (Join-Path $EngineRoot 'Engine\Build\Build.version') -Raw | ConvertFrom-Json
+    if ("$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)" -ne '5.9.0') {
+        throw 'This project requires exactly UE 5.9.0.'
+    }
+    $required = @('Engine\Build\BatchFiles\Build.bat', 'Engine\Build\BatchFiles\RunUAT.bat')
+    if (Test-InstalledEngine $EngineRoot) {
+        $required += @('Engine\Binaries\Win64\UnrealEditor-Cmd.exe',
+            'Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll')
+    } else {
+        # Build.bat bootstraps UBT and builds the Editor from a checkout after Setup.bat.
+        $required += @('Engine\Source\Runtime\Engine\Engine.Build.cs',
+            'Engine\Source\Programs\UnrealBuildTool\UnrealBuildTool.csproj')
+    }
+    foreach ($file in $required) {
+        if (-not (Test-Path -LiteralPath (Join-Path $EngineRoot $file) -PathType Leaf)) {
+            throw "Missing $file. Check the UE 5.9.0 checkout or installed engine."
+        }
+    }
+    $dotnet = @(Get-ChildItem (Join-Path $EngineRoot 'Engine\Binaries\ThirdParty\DotNet\*\win-x64\dotnet.exe') -ErrorAction SilentlyContinue)
+    if (-not $dotnet.Count) { throw 'Bundled Windows .NET runtime missing. Run Setup.bat for a source engine or verify the installation.' }
+    Invoke-Native $dotnet[0].FullName @('--info')
 }
 
 function Get-ServerEngineProblem([string]$EngineRoot) {
@@ -204,7 +232,7 @@ function Assert-WindowsPrerequisites([string]$EngineRoot) {
     foreach ($name in @('vc_redist.x64.exe', 'vc_redist.arm64.exe')) {
         $path = Join-Path $EngineRoot "Engine\Extras\Redist\en-us\$name"
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw "Engine found at $EngineRoot; missing $path for Windows -prereqs. Verify UE 5.9.0 in Epic Launcher."
+            throw "Engine found at $EngineRoot; missing $path for Windows -prereqs. Run Setup.bat for a source engine or verify the installation."
         }
     }
 }
@@ -288,7 +316,12 @@ function Assert-EnabledPlugins([string]$EngineRoot, [string]$ProjectRoot) {
 }
 
 function Invoke-EditorBuild([string]$EngineRoot, [string]$ProjectPath) {
-    Invoke-Native (Join-Path $EngineRoot 'Engine\Build\BatchFiles\Build.bat') @(
+    $build = Join-Path $EngineRoot 'Engine\Build\BatchFiles\Build.bat'
+    # UAT skips the Editor build, including its shader worker dependency.
+    if (-not (Test-InstalledEngine $EngineRoot)) {
+        Invoke-Native $build @('ShaderCompileWorker', 'Win64', 'Development', '-WaitMutex')
+    }
+    Invoke-Native $build @(
         'RespawnAndRageEditor', 'Win64', 'Development', "-Project=$ProjectPath", '-NoHotReloadFromIDE', '-WaitMutex')
 }
 
@@ -298,9 +331,10 @@ function Invoke-PackageBuild([string]$EngineRoot, [string]$ProjectPath, [string]
     if ($Platform -eq 'Linux') { $unrealPlatform = 'Linux' }
     $extra = @('-prereqs')
     if ($Platform -eq 'Linux') { $extra = @('-clientarchitecture=x64') }
+    if (Test-InstalledEngine $EngineRoot) { $extra += '-installed' }
     Invoke-Native (Join-Path $EngineRoot 'Engine\Build\BatchFiles\RunUAT.bat') (@(
         'BuildCookRun', "-project=$ProjectPath", '-target=RespawnAndRage', "-platform=$unrealPlatform",
-        "-clientconfig=$BuildConfiguration", '-nop4', '-unattended', '-utf8output', '-installed',
+        "-clientconfig=$BuildConfiguration", '-nop4', '-unattended', '-utf8output',
         '-build', '-cook', '-stage', '-package', '-pak', '-iostore', '-skipbuildeditor',
         # Use ProjectPackagingSettings.MapsToCook; -map overrides that list.
         '-archive', "-archivedirectory=$ArchivePath") + $extra)
@@ -316,7 +350,7 @@ function Invoke-ServerPackageBuild([string]$EngineRoot, [string]$ProjectPath, [s
         # Use ProjectPackagingSettings.MapsToCook; -map overrides that list.
         '-archive', "-archivedirectory=$ArchivePath")
     # A source engine must not be treated as an Installed Build.
-    if (Test-Path -LiteralPath (Join-Path $EngineRoot 'Engine\Build\InstalledBuild.txt')) { $arguments += '-installed' }
+    if (Test-InstalledEngine $EngineRoot) { $arguments += '-installed' }
     Invoke-Native (Join-Path $EngineRoot 'Engine\Build\BatchFiles\RunUAT.bat') $arguments
 }
 
@@ -410,6 +444,13 @@ function Assert-LinuxToolchain([string]$EngineRoot) {
 }
 
 function Assert-LinuxSupport([string]$EngineRoot) {
+    if (-not (Test-InstalledEngine $EngineRoot)) {
+        $module = 'Engine\Source\Developer\Linux\LinuxTargetPlatform\LinuxTargetPlatform.Build.cs'
+        if (-not (Test-Path -LiteralPath (Join-Path $EngineRoot $module) -PathType Leaf)) {
+            throw "Missing $module. Restore Linux support in the UE 5.9.0 checkout."
+        }
+        return
+    }
     $modules = @(Get-ChildItem (Join-Path $EngineRoot 'Engine\Binaries\Win64') -Recurse -Filter 'UnrealEditor-LinuxTargetPlatform.dll' -File)
     $target = 'UnrealGame.target'
     if ($Configuration -eq 'Shipping') { $target = 'UnrealGame-Linux-Shipping.target' }
@@ -636,22 +677,10 @@ try {
         # Target.cs also calls python, so a working py.exe alone is insufficient.
         Invoke-Native 'python.exe' @('-c', 'import sys; print(sys.version); sys.exit(0 if sys.version_info >= (3,9) else 1)')
     }
-    Test-Dependency 'Unreal Engine 5.9.0 Installed Build' {
+    Test-Dependency 'Unreal Engine 5.9.0 (source or Installed Build)' {
         $script:resolvedEngine = Find-Engine
         Write-Host "Engine found: $resolvedEngine"
-        $version = Get-Content -LiteralPath (Join-Path $resolvedEngine 'Engine\Build\Build.version') -Raw | ConvertFrom-Json
-        if ("$($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)" -ne '5.9.0') {
-            throw 'This project requires exactly UE 5.9.0.'
-        }
-        foreach ($file in @('Engine\Build\InstalledBuild.txt', 'Engine\Build\BatchFiles\Build.bat',
-                'Engine\Build\BatchFiles\RunUAT.bat', 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe',
-                'Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $resolvedEngine $file))) { throw "Missing $file. Verify the engine in Epic Launcher (Windows support required)." }
-        }
-        $dotnet = @(Get-ChildItem (Join-Path $resolvedEngine 'Engine\Binaries\ThirdParty\DotNet\*\win-x64\dotnet.exe') -ErrorAction SilentlyContinue)
-        if (-not $dotnet.Count) { throw 'Bundled Windows .NET runtime missing. Verify the engine in Epic Launcher.' }
-        Invoke-Native $dotnet[0].FullName @('--info')
-        Write-Host "Engine: $resolvedEngine"
+        Assert-Engine $resolvedEngine
     }
     if ($resolvedEngine) {
         Test-Dependency 'MSVC x64 and ATL (UE minimum and banned compiler versions)' { Assert-MSVC $resolvedEngine }
