@@ -36,13 +36,13 @@ class DesktopWorkspaceTests(unittest.TestCase):
             path = project / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('fixture')
-        (project / 'RespawnAndRage.uproject').write_text(json.dumps({'Plugins': [{'Name': 'PCGEx', 'Enabled': True}]}))
-        plugin = engine / 'Engine/Plugins/Marketplace/PCGEx'
+        (project / 'RespawnAndRage.uproject').write_text(json.dumps({'Plugins': [{'Name': 'SamplePlugin', 'Enabled': True}]}))
+        plugin = engine / 'Engine/Plugins/Marketplace/SamplePlugin'
         for name in ('Source/game.cpp', 'Binaries/Win64/fixture.dll', 'Intermediate/fixture'):
             path = plugin / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('fixture')
-        (plugin / 'PCGEx.uplugin').write_text(json.dumps({'Installed': True, 'Modules': [{'Name': 'PCGEx'}]}))
+        (plugin / 'SamplePlugin.uplugin').write_text(json.dumps({'Installed': True, 'Modules': [{'Name': 'SamplePlugin'}]}))
         (project / '.git').mkdir()
         return project, engine, plugin
 
@@ -59,10 +59,10 @@ class DesktopWorkspaceTests(unittest.TestCase):
             self.assertTrue((workspace / 'Content').is_symlink())
             self.assertEqual((workspace / 'Build/SourceCommit.txt').read_text().strip(), 'a' * 40)
             self.assertFalse((workspace / 'Build/GameVersion.txt').exists())
-            self.assertFalse((workspace / 'Plugins/PCGEx/Binaries').exists())
-            self.assertFalse((workspace / 'Plugins/PCGEx/Intermediate').exists())
-            self.assertFalse(json.loads((workspace / 'Plugins/PCGEx/PCGEx.uplugin').read_text())['Installed'])
-            self.assertTrue(json.loads((original_plugin / 'PCGEx.uplugin').read_text())['Installed'])
+            self.assertFalse((workspace / 'Plugins/SamplePlugin/Binaries').exists())
+            self.assertFalse((workspace / 'Plugins/SamplePlugin/Intermediate').exists())
+            self.assertFalse(json.loads((workspace / 'Plugins/SamplePlugin/SamplePlugin.uplugin').read_text())['Installed'])
+            self.assertTrue(json.loads((original_plugin / 'SamplePlugin.uplugin').read_text())['Installed'])
             (workspace / 'Source/game.cpp').write_text('build-only change')
             self.assertEqual((project / 'Source/game.cpp').read_text(), 'fixture')
             self.assertTrue((workspace / 'Branding/Fonts/Teko/Fonts/Teko-SemiBold.ttf').is_file())

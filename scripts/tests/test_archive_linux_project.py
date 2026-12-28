@@ -34,12 +34,12 @@ class LinuxPluginSnapshot(unittest.TestCase):
             root = Path(temporary)
             project, engine = root / 'project', root / 'engine'
             project.mkdir()
-            (project / 'RespawnAndRage.uproject').write_text(json.dumps({'Plugins': [{'Name': 'PCGEx', 'Enabled': True}]}))
+            (project / 'RespawnAndRage.uproject').write_text(json.dumps({'Plugins': [{'Name': 'SamplePlugin', 'Enabled': True}]}))
             plugin = engine / 'Engine/Plugins/Marketplace/Plugin'
             for name in ('Source', 'Binaries/Mac', 'Intermediate/Build'):
                 (plugin / name).mkdir(parents=True)
                 (plugin / name / 'fixture').write_text('fixture')
-            descriptor = plugin / 'PCGEx.uplugin'
+            descriptor = plugin / 'SamplePlugin.uplugin'
             descriptor.write_text(json.dumps({'Installed': True, 'VersionName': 'fixture'}))
             for name in ('scripts/stamp-build-version.py', 'scripts/export-match-stats.py',
                          'scripts/stage-match-stats.py', 'Branding/icon.png', 'Branding/logo.png',
@@ -54,14 +54,14 @@ class LinuxPluginSnapshot(unittest.TestCase):
                 module.main()
             with tarfile.open(output) as archive:
                 names = archive.getnames()
-                self.assertIn('Plugins/PCGEx/Source/fixture', names)
+                self.assertIn('Plugins/SamplePlugin/Source/fixture', names)
                 self.assertIn('Branding/Fonts/Teko/Fonts/Teko-SemiBold.ttf', names)
                 self.assertIn('Branding/Fonts/Teko/ThirdPartyLicenses/Teko-OFL.txt', names)
                 self.assertIn('Branding/Credits.txt', names)
                 self.assertIn('scripts/export-match-stats.py', names)
                 self.assertIn('scripts/stage-match-stats.py', names)
                 self.assertFalse(any('Binaries' in n or 'Intermediate' in n for n in names))
-                self.assertFalse(json.load(archive.extractfile('Plugins/PCGEx/PCGEx.uplugin'))['Installed'])
+                self.assertFalse(json.load(archive.extractfile('Plugins/SamplePlugin/SamplePlugin.uplugin'))['Installed'])
             self.assertTrue(json.loads(descriptor.read_text())['Installed'])
             # stdout is an upload stream: diagnostic text must never corrupt gzip.
             binary = io.BytesIO()
@@ -70,7 +70,7 @@ class LinuxPluginSnapshot(unittest.TestCase):
                 module.main()
             stdout.flush()
             with tarfile.open(fileobj=io.BytesIO(binary.getvalue())) as archive:
-                self.assertIn('Plugins/PCGEx/Source/fixture', archive.getnames())
+                self.assertIn('Plugins/SamplePlugin/Source/fixture', archive.getnames())
 
 
 if __name__ == '__main__':

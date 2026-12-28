@@ -16,6 +16,7 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "PCGDataAsset.h"
 #include "Materials/Material.h"
+#include <limits>
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCentralAnnexAccessTest,"EclipseRecoil.Maps.CentralAnnexAccess",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FERCentralAnnexAccessTest::RunTest(const FString& Parameters)
@@ -81,6 +82,24 @@ bool FERCentralAnnexAccessTest::RunTest(const FString& Parameters)
         }
     }
     return Reached==Attempts;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCentralRouteTest,"EclipseRecoil.Destruction.CentralBuildingRoutes",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FERCentralRouteTest::RunTest(const FString& Parameters)
+{
+    TArray<FVector> Route;
+    TestFalse(TEXT("empty route"),ERProcedural::IsValidCrossingRoute(Route));
+    Route.Add(FVector::ZeroVector);
+    TestFalse(TEXT("single point"),ERProcedural::IsValidCrossingRoute(Route));
+    Route.Add(FVector(60,0,0));
+    TestFalse(TEXT("no closing segment"),ERProcedural::IsValidCrossingRoute(Route));
+    Route.Add(FVector(60,0,40));
+    TestTrue(TEXT("one metre including vertical travel"),ERProcedural::IsValidCrossingRoute(Route));
+    Route.Add(FVector(60,0,40));
+    TestFalse(TEXT("coincident neighbours"),ERProcedural::IsValidCrossingRoute(Route));
+    Route.Last().X=std::numeric_limits<double>::infinity();
+    TestFalse(TEXT("non-finite route"),ERProcedural::IsValidCrossingRoute(Route));
+    return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FERCentralBuildingLayoutTest,"EclipseRecoil.Destruction.CentralBuildingLayout",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -186,7 +205,7 @@ bool FERCentralBuildingLayoutTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("all Central Building families share one rotation entry"),
         Algo::Count(Rotation,FName(TEXT("/Game/EclipseRecoil/Maps/L_CentralBuilding"))),SIZE_T(1));
     TestTrue(TEXT("depot excluded from rotation"),!ERMaps::At(1).InRotation);
-    auto* Preview=T->CreatePCGPreview(42);TestNotNull(TEXT("PCGEx authoring data"),Preview);
+    auto* Preview=T->CreatePCGPreview(42);TestNotNull(TEXT("PCG authoring data"),Preview);
     if(Preview)TestTrue(TEXT("spawns, crossings and fixed volumes exported"),Preview->Data.TaggedData.Num()>=4);
     AddInfo(FString::Printf(TEXT("ER_CENTRAL_LAYOUT seeds=%d shapes=%d cover_compositions=%d"),Seeds.Num(),Shapes.Num(),Compositions.Num()));
     return true;

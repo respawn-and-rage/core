@@ -2,7 +2,6 @@
 #include "ERProceduralMap.h"
 #include "ERIndustrialFence.h"
 #include "Engine/StaticMesh.h"
-#include "Paths/PCGExPath.h"
 #include "Data/PCGPointData.h"
 #include "PCGDataAsset.h"
 #include "Metadata/PCGMetadata.h"
@@ -19,6 +18,19 @@
 
 namespace ERProcedural
 {
+bool IsValidCrossingRoute(TConstArrayView<FVector> Route)
+{
+    // Open path in centimetres. Every consecutive pair must define a segment.
+    double Length=0;
+    for(int32 I=1;I<Route.Num();++I)
+    {
+        const double Segment=FVector::Distance(Route[I-1],Route[I]);
+        if(!FMath::IsFinite(Segment) || Segment<=0)return false;
+        Length+=Segment;
+    }
+    return FMath::IsFinite(Length) && Length>=100;
+}
+
 bool BuildCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERMapTemplatePiece>& Pieces,FERProceduralLayout& L,TArray<FVector>& Patrol,int32 CrossingOverride)
 {
     if(T.CentralBuilding.CircularTerrain)return BuildCircularCentralBuilding(T,Seed,Pieces,L,Patrol,CrossingOverride);
@@ -487,15 +499,8 @@ bool BuildCentralBuilding(const UERMapTemplate& T,int32 Seed,TArray<FERMapTempla
             const int32 Kind=R.RandRange(0,7);const float Yaw=R.RandRange(-2,2)*15.f;
             if(!Cover({X,Y,0},Yaw,Kind))Cover({X,Y,0},0,8);
         }
-    // PCGEx's path representation is shared with the authoring preview. Reject
-    // degenerate paths before they can become patrol or crossing instructions.
     for(const auto& Route:L.CrossingRoutes)
-    {
-        TArray<FTransform> Transforms;for(const auto& P:Route)Transforms.Add(FTransform(P));
-        const PCGExPaths::FPath Path(TConstPCGValueRange<FTransform>(MakeConstStridedView(Transforms)),false);
-        if(Path.TotalLength<100 || !FMath::IsFinite(Path.TotalLength))return false;
-        for(const auto& Edge:Path.Edges)if(!Path.IsEdgeValid(Edge))return false;
-    }
+        if(!IsValidCrossingRoute(Route))return false;
     return Pieces.Num()<=1536;
 }
 }

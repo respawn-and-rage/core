@@ -115,8 +115,6 @@ def check_plugins(engine):
         if (descriptor in local or 'Marketplace' in descriptor.parts) and data.get('Modules'):
             if not (descriptor.parent / 'Source').is_dir():
                 raise RuntimeError('Install plugin source for the Game build: ' + name)
-        if name == 'PCGExtendedToolkit' and data.get('VersionName') != '0.80':
-            raise RuntimeError('PCGExtendedToolkit 0.80 required')
 
 
 def check_build(args, test):

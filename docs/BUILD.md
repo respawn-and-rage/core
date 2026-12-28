@@ -16,11 +16,6 @@ Daily compile and run. Packaging: [PACKAGE_MAC.md](PACKAGE_MAC.md), [PACKAGE_DES
   python3 scripts/setup-assets.py --init
   python3 scripts/setup-assets.py --check
   ```
-
-- PCGExtendedToolkit 0.80 with source. Extract the [UE 5.9 source archive](https://github.com/PCGEx/PCGExtendedToolkit/archive/a6252b20e68ebf88c2b8bc15251df67ab5b48b92.tar.gz)
-  into the ignored `Plugins/PCGExtendedToolkit/` directory, with
-  `PCGExtendedToolkit.uplugin` directly inside it. The same version installed
-  through Fab with source also works as a build input. Install only one copy.
 - EOS guest play uses a generated, ignored plugin (`Plugins/OnlineSubsystemEOS`).
   Build and open helpers create it; before a manual IDE/UBT build run
   `python3 scripts/prepare-eos-guest.py --engine "/path/to/UE_5.9"`.

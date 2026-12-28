@@ -27,7 +27,7 @@ public class fdm : ModuleRules
         PrivateDependencyModuleNames.AddRange(new [] { "ApplicationCore", "AudioMixer" });
         PrivateDependencyModuleNames.AddRange(new [] { "PhysicsCore", "CascadeRuntime" });
         PrivateDependencyModuleNames.AddRange(new [] { "ClothingSystemRuntimeCommon", "ClothingSystemRuntimeInterface", "ChaosCloth" });
-        PrivateDependencyModuleNames.AddRange(new [] { "PCG", "PCGExCore" });
+        PrivateDependencyModuleNames.AddRange(new [] { "PCG" });
         PrivateDependencyModuleNames.AddRange(new [] { "GeometryCore", "GeometryFramework", "NetCore" });
         if (Target.bBuildEditor) PrivateDependencyModuleNames.AddRange(new [] { "MeshDescription", "StaticMeshDescription", "SkeletalMeshDescription", "AnimationCore", "AssetRegistry", "NiagaraEditor", "ClothingSystemEditor", "ClothingSystemEditorInterface", "SkeletalMeshEditor", "AnimGraph", "AnimGraphRuntime", "BlueprintGraph", "SourceControl", "UnrealEd" });
     }

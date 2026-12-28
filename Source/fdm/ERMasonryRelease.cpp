@@ -4,7 +4,6 @@
 
 namespace
 {
-constexpr double Reach=1; // how far beyond a face another solid still counts as touching
 struct FBlock
 {
     FTransform Frame; // centre, unit scale
@@ -128,6 +127,7 @@ FERCellPanelDesc Join(const TArray<const FERLayoutFixedPiece*>& Pieces,const FER
 // The support graph holds panels only, so contact with a fixed solid becomes an anchor.
 void Anchor(FERCellPanelDesc& Panel,const TArray<FBlock>& Fixed,const FERProceduralLayout& L)
 {
+    constexpr double Reach=1; // how far beyond a face another solid still counts as touching
     const FVector Size=Panel.Size;
     const auto Near=Around(Fixed,FBox(FVector::ZeroVector,Size).TransformBy(Panel.Transform).ExpandBy(Reach+1));
     const auto Solid=[&](FVector Local)

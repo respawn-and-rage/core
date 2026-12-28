@@ -284,12 +284,6 @@ function Assert-EnabledPlugins([string]$EngineRoot, [string]$ProjectRoot) {
         if (($platforms -contains 'Linux' -or $platforms -contains 'Server') -and $plugin.SupportedTargetPlatforms -and 'Linux' -notin $plugin.SupportedTargetPlatforms) {
             throw "Plugin $($reference.Name) does not support Linux. Install a compatible source version."
         }
-        if ($reference.Name -eq 'PCGExtendedToolkit') {
-            if ($plugin.VersionName -ne '0.80') { throw "PCGExtendedToolkit 0.80 required; found $($plugin.VersionName)." }
-            if (-not (Test-Path -LiteralPath (Join-Path $descriptor.DirectoryName 'Source'))) {
-                throw 'Install PCGExtendedToolkit with Source, needed to compile the Game target.'
-            }
-        }
     }
 }
 
@@ -695,7 +689,7 @@ try {
                 Write-Host "Server engine: $resolvedServerEngine"
             }
         }
-        Test-Dependency 'Enabled plugins, including PCGEx 0.80' {
+        Test-Dependency 'Enabled plugins' {
             Assert-EnabledPlugins $resolvedEngine $projectRoot
         }
     }

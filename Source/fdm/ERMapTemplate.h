@@ -294,7 +294,7 @@ public:
     UFUNCTION(BlueprintCallable, Category="Template|Maintenance") static bool PrepareAlleyHouseCollision(class UStaticMesh* Mesh);
     // Warehouse sheets collide exactly as drawn (two-sided, complex as simple).
     UFUNCTION(BlueprintCallable, Category="Template|Maintenance") static bool PrepareWarehouseCollision(class UStaticMesh* Mesh);
-    // PCG/PCGEx authoring receives the same validated recipe as runtime collision.
+    // PCG authoring receives the same validated recipe as runtime collision.
     UFUNCTION(BlueprintCallable, Category="Template|PCG") class UPCGDataAsset* CreatePCGPreview(int32 Seed=42) const;
     UFUNCTION(BlueprintCallable, Category="Template|PCG") class UPCGDataAsset* SavePCGPreview(const FString& PackageName,int32 Seed=42) const;
     UFUNCTION(BlueprintCallable, Category="Template|Maintenance") static bool DeleteArchivedProceduralLab();

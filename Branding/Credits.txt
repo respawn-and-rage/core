@@ -123,9 +123,7 @@ https://sonniss.com/gameaudiogdc
 
 ENGINE & TOOLS
 Unreal Engine — Epic Games.
-PCG Extended Toolkit (PCGEx) — Timothé Lapetite (Nebukam).
 https://www.unrealengine.com
-https://github.com/Nebukam/PCGExtendedToolkit
 
 ADDITIONAL SOURCE CREDITS
 Low Poly Weapons VOL.1 — Simon Mercuzot. Additional arsenal assets and source materials.

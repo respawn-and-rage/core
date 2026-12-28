@@ -1,5 +1,5 @@
 """Read-only validation of active maps, private art, PCG and preserved assets."""
-import hashlib,json,runpy
+import hashlib,json,math,runpy
 from pathlib import Path
 import unreal as ue
 root=Path(ue.Paths.project_dir());assets=ue.EditorAssetLibrary
@@ -26,7 +26,7 @@ mask_input='none (opaque steel geometry)'
 snapshot='DA_CentralBuilding_42_SketchfabTextures' if template.get_editor_property('revision')>=7 else 'DA_CentralBuilding_42_DenseCover'
 preview=assets.load_asset('/Game/EclipseRecoil/Art/MapTemplates/IndustrialPCG/'+snapshot)
 graph=assets.load_asset('/Game/EclipseRecoil/Art/MapTemplates/IndustrialPCG/PCG_CentralBuildingRoutes')
-if not preview or not graph:raise RuntimeError('Missing PCGEx authoring assets')
+if not preview or not graph:raise RuntimeError('Missing PCG authoring assets')
 pins={str(item.get_editor_property('pin')) for item in preview.get_editor_property('data').get_editor_property('tagged_data')}
 if not {'CellVolumes','CoverPockets'}.issubset(pins):raise RuntimeError('PCG snapshot lacks destructible cells')
 if template.get_editor_property('revision')<6:raise RuntimeError('Stale recipe revision')
@@ -60,9 +60,26 @@ elif 'M_ER_FactoryGraySteel' not in steel.get_path_name() or recipe.get_editor_p
 if len(palette)!=4 or len({m.get_path_name() for m in palette})!=4:raise RuntimeError('Missing container paint colors')
 
 nodes=graph.get_editor_property('nodes')
-if len(nodes)!=2 or not any(isinstance(n.get_settings(),ue.PCGExWritePathPropertiesSettings) for n in nodes):raise RuntimeError('Invalid PCGEx route-analysis graph')
-loaders=[n.get_settings() for n in nodes if isinstance(n.get_settings(),ue.PCGLoadDataAssetSettings)]
-if len(loaders)!=1 or snapshot not in str(loaders[0].get_editor_property('asset')):raise RuntimeError('PCG graph uses a stale snapshot')
+if len(nodes)!=1 or not isinstance(nodes[0].get_settings(),ue.PCGLoadDataAssetSettings):
+    raise RuntimeError('Expected one native PCG loader')
+if snapshot not in str(nodes[0].get_settings().get_editor_property('asset')):
+    raise RuntimeError('PCG graph uses a stale snapshot')
+edges=graph.get_all_edges()
+if (len(edges)!=1 or edges[0].input_pin.get_outer()!=nodes[0]
+        or str(edges[0].input_pin.properties.label)!='Crossings'
+        or edges[0].output_pin.get_outer()!=graph.get_output_node()):
+    raise RuntimeError('PCG graph must output the crossing routes')
+crossings,_=preview.get_editor_property('data').get_typed_inputs_by_pin_label('Crossings')
+if not crossings:raise RuntimeError('Missing preview routes')
+for route in crossings:
+    points=route.get_points()
+    positions=[point.transform.translation for point in points]
+    segments=[(b-a).length() for a,b in zip(positions,positions[1:])]
+    length=sum(segments)
+    if not segments or min(segments)<=0 or not math.isfinite(length) or length<100 or not all(math.isclose(
+            ue.PCGMetadataAccessorHelpers.get_double_attribute(point,route.const_metadata(),'PathLength'),length)
+            for point in points):
+        raise RuntimeError('Wrong PCG route length')
 receipt=json.loads((root/'Saved/MapRefactorBackup/2026-10-19/receipt.json').read_text())
 for name,sha in receipt['preserved_sha256'].items():
     if hashlib.sha256((root/name).read_bytes()).hexdigest()!=sha:raise RuntimeError('Preserved asset changed '+name)

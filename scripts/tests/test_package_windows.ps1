@@ -117,20 +117,21 @@ try {
 
     # A Marketplace regex used to overwrite $matches and produce a null Path.
     $pluginProject = Join-Path $temporary 'Plugin project'
-    $marketplace = Join-Path $engineFolder 'Engine\Plugins\Marketplace\PCGEx'
+    $marketplace = Join-Path $engineFolder 'Engine\Plugins\Marketplace\SamplePlugin'
     New-Item -ItemType Directory -Path (Join-Path $marketplace 'Source'), $pluginProject -Force | Out-Null
-    @{ Plugins = @(@{ Name = 'PCGExtendedToolkit'; Enabled = $true }) } | ConvertTo-Json -Depth 5 |
+    @{ Plugins = @(@{ Name = 'SamplePlugin'; Enabled = $true }) } | ConvertTo-Json -Depth 5 |
         Set-Content (Join-Path $pluginProject 'RespawnAndRage.uproject')
-    $pluginFile = Join-Path $marketplace 'PCGExtendedToolkit.uplugin'
-    @{ VersionName = '0.80'; Modules = @(@{ Name = 'PCGEx' }); SupportedTargetPlatforms = @('Win64', 'Linux') } |
+    $pluginFile = Join-Path $marketplace 'SamplePlugin.uplugin'
+    @{ Modules = @(@{ Name = 'SamplePlugin' }); SupportedTargetPlatforms = @('Win64', 'Linux') } |
         ConvertTo-Json -Depth 5 | Set-Content $pluginFile
     $platforms = @('Windows', 'Linux')
     Assert-EnabledPlugins $engineFolder $pluginProject
     Remove-Item (Join-Path $marketplace 'Source')
     Assert-Throws { Assert-EnabledPlugins $engineFolder $pluginProject } 'Plugin source required'
     New-Item -ItemType Directory (Join-Path $marketplace 'Source') | Out-Null
-    @{ VersionName = '0.79.2'; Modules = @(@{ Name = 'PCGEx' }) } | ConvertTo-Json -Depth 5 | Set-Content $pluginFile
-    Assert-Throws { Assert-EnabledPlugins $engineFolder $pluginProject } '0.80 required'
+    @{ Modules = @(@{ Name = 'SamplePlugin' }); SupportedTargetPlatforms = @('Win64') } |
+        ConvertTo-Json -Depth 5 | Set-Content $pluginFile
+    Assert-Throws { Assert-EnabledPlugins $engineFolder $pluginProject } 'does not support Linux'
 
     # Mock only external Unreal invocations to verify that an Editor failure
     # never starts UAT, and that a Game failure propagates to the caller.

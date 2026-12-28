@@ -102,6 +102,12 @@ removes the obsolete pair of fixed fill lights from older level assets.
 in `ERCentralBuilding.cpp`: open yard, destructible wall with timber crossings, or
 fixed fence crossed through elevated routes. `MapCrossing` can force the three rules for non-shipping authoring probes.
 
+Crossing routes are open polylines. Each segment must have positive finite length
+and the entire route must span at least 100 cm along the path. The native PCG
+preview loads the seed 42 snapshot and sends `Crossings` directly to the output.
+`setup_industrial_pcg_preview.py` records each crossing's length in centimetres as
+the constant `PathLength` attribute on its points.
+
 ## Verify
 
 Native: `EclipseRecoil.Maps.VillaGroundWindow` breaks all ground-floor panes and sweeps a crouched capsule against the exposed concrete frame.

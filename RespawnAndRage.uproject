@@ -9,10 +9,6 @@
       "Enabled": true
     },
     {
-      "Name": "PCGExtendedToolkit",
-      "Enabled": true
-    },
-    {
       "Name": "Cascade",
       "Enabled": true
     },
